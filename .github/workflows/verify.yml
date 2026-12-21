@@ -1,0 +1,87 @@
+name: Verify
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            sdk/package-lock.json
+            site/package-lock.json
+            site/mcp/package-lock.json
+            example/package-lock.json
+      - run: npm run deps:check -- --offline
+      - run: |
+          for project in . sdk site site/mcp example; do
+            npm ci --prefix "$project" --ignore-scripts
+          done
+      - run: npm run deps:check
+      - run: npm run deps:sbom
+      - run: npm run format:check
+      - run: npm --prefix example run tsc && npm --prefix example run lint && npm --prefix example test -- --runInBand
+      - run: npm run verify
+      - run: npm run test:example
+      - run: node scripts/demo.mjs && node scripts/demo-modules.mjs
+      - run: npm run site:build && npm run docs:build && npm run docs:check
+      - run: npm run test:mcp
+      - name: Check Console and both documentation builds in Chrome
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
+        run: npm run test:browser
+      - run: npm run pack:release
+      - name: Check packaged CLI against a fresh React Native project
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
+        run: npm run test:init
+      - name: Check release archives
+        working-directory: artifacts
+        run: sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: rovi-packages
+          path: |
+            artifacts/react-native-rovi-*.tgz
+            artifacts/rovi-cli-*.tgz
+            artifacts/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rovi-packages
+          path: release
+      - name: Publish the tested SDK and CLI on GitHub
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${GITHUB_REF_NAME#v}"
+          files=("react-native-rovi-$version.tgz" "rovi-cli-$version.tgz")
+          sha256sum "${files[@]}" | diff - SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "Rovi $GITHUB_REF_NAME" --generate-notes "${files[@]}" SHA256SUMS
