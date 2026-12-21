@@ -1,0 +1,41 @@
+---
+title: CLI checks and AWS KMS
+description: Check the native loader, runtime and public keys before signing.
+---
+
+Run from the app root. Supply the paths to the public PEM files. `--strict` treats warnings as errors. Review custom hosts and build-time version substitutions manually.
+
+```sh
+rovi doctor
+rovi doctor Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
+  --public-key "$RELEASE_PUBLIC_PEM" --config-public-key "$CONFIG_PUBLIC_PEM" \
+  --strict --json
+```
+
+## Validate a package locally
+
+Place `main.jsbundle` or `index.android.bundle` and assets in `prepared`. Use the [app signing key](/docs/cli/#signing-keys) stored outside the project. Check `packageHash`, `signingKeyId` and warnings. The temporary ZIP is removed.
+
+```sh
+rovi push Wallet-iOS 1.0.0 --input ./prepared --offline --json
+```
+
+## Preview a rollout
+
+Use [server preview](/docs/preview/) to test eligibility before upload.
+
+## Sign with AWS KMS
+
+Use AWS CLI v2 with `kms:GetPublicKey` and `kms:Sign` on a dedicated RSA signing key. Register and pin its public key. Set `KEY_ARN` to the full key ARN, unset `CODEPUSH_PRIVATE_KEY_PATH` and omit `-k`.
+
+**`--allow-kms-sign` performs a real signing operation even in a dry run.** It cannot be used with `--offline`.
+
+```sh
+rovi push Wallet-iOS 1.0.0 --input ./prepared --kms-key-id "$KEY_ARN" --dry-run --allow-kms-sign
+```
+
+For an offline rollback artifact, replace `v41` with the trusted label. Signing still calls KMS.
+
+```sh
+rovi rollback Wallet-iOS Staging --target v41 --kms-key-id "$KEY_ARN" --out rollback.jwt
+```

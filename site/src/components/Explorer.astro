@@ -1,0 +1,223 @@
+---
+import { routes } from '../api.mjs';
+import { explorer, operation } from '../i18n/explorer';
+import type { Language } from '../i18n/languages';
+
+const lang = Astro.locals.starlightRoute.lang as Language;
+const labels = explorer[lang];
+const requests = routes.map(({ summary, ...request }) => request);
+---
+
+<section
+  class="explorer"
+  aria-label={labels.builder}
+  data-labels={JSON.stringify(labels)}
+  data-routes={JSON.stringify(requests)}
+>
+  <label>
+    {labels.endpoint}
+    <select id="endpoint">
+      {routes.map(({ method, summary }, i) => (
+        <option value={i}>
+          {method} · {operation(lang, summary)}
+        </option>
+      ))}
+    </select>
+  </label>
+  <div id="variables"></div>
+  <label id="example-label" hidden>
+    {labels.example}
+    <select id="example"></select>
+  </label>
+  <label id="payload">
+    {labels.body}
+    <textarea id="body" spellcheck="false" rows="8"></textarea>
+  </label>
+  <div class="bar">
+    <strong>cURL</strong>
+    <button id="copy" type="button">
+      {labels.copy}
+    </button>
+  </div>
+  <pre id="preview" aria-live="polite"></pre>
+</section>
+<style>
+  .explorer {
+    padding: 1.15rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.6rem;
+  }
+  label,
+  .explorer :global(label) {
+    display: block;
+    overflow-wrap: anywhere;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  select,
+  textarea,
+  .explorer :global(input) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-top: 0.35rem;
+    padding: 0.7rem;
+    font: 400 0.9rem/1.5 var(--sl-font-mono);
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.4rem;
+    color: var(--sl-color-white);
+  }
+  .bar,
+  #variables {
+    display: flex;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #variables :global(label) {
+    flex: 1 1 9rem;
+    min-width: 0;
+    margin: 0;
+  }
+  button {
+    border: none;
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+    padding: 0.55rem 0.9rem;
+    border-radius: 0.35rem;
+    cursor: pointer;
+    margin: 0;
+  }
+  pre {
+    margin: 0.75rem 0 0;
+    padding: 1rem;
+    background: var(--sl-color-gray-6);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.82rem;
+  }
+</style>
+<script>
+  import type { ExplorerLabels } from '../i18n/explorer';
+  import type { routes } from '../api.mjs';
+  const get = (id: string) => document.getElementById(id)!;
+  const select = get('endpoint') as HTMLSelectElement;
+  const { routes: data, labels } = document.querySelector<HTMLElement>('.explorer')!.dataset;
+  const all = JSON.parse(data!) as typeof routes;
+  const t = JSON.parse(labels!) as ExplorerLabels;
+  const example = get('example') as HTMLSelectElement;
+  const area = get('body') as HTMLTextAreaElement;
+  const button = get('copy') as HTMLButtonElement;
+  const preview = get('preview');
+  const defaults: Record<string, string> = {
+    app: 'Wallet-iOS',
+    projectId: 'PROJECT_ID',
+    appId: 'APP_ID',
+    deployment: 'Staging',
+    label: 'v1',
+    target: 'Production',
+    key: 'newHome',
+    name: 'training',
+    version: '1.0.0',
+    runtime: 'ios-42',
+    change: 'CHANGE_ID',
+  };
+  const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
+  const route = () => all[Number(select.value)];
+  function render() {
+    const { path, method, query, auth, body, upload } = route();
+    const args = ['curl --fail-with-body -X ' + method];
+    const url = path.replace(/{(\w+)}/g, (_: string, k: string) =>
+      encodeURIComponent((get('arg-' + k) as HTMLInputElement).value).replaceAll("'", '%27'),
+    );
+    const params = new URLSearchParams();
+    for (const key of Object.keys(query ?? {})) {
+      const value = (get('query-' + key) as HTMLInputElement).value;
+      if (value) params.set(key, value);
+    }
+    const suffix = params.size ? '?' + params.toString() : '';
+    args.push('"$CODEPUSH_SERVER_URL' + url + suffix + '"');
+    if (auth)
+      args.push(
+        '-H "Authorization: Bearer $' +
+          (auth === 'metrics' ? 'METRICS_TOKEN' : 'CODEPUSH_ACCESS_KEY') +
+          '"',
+      );
+    button.disabled = false;
+    button.textContent = t.copy;
+    if (body) {
+      try {
+        const data = JSON.stringify(JSON.parse(area.value));
+        if (upload === 'module') {
+          const { file, proof } = JSON.parse(data);
+          if (
+            typeof proof !== 'string' ||
+            !proof ||
+            (file !== undefined && typeof file !== 'boolean')
+          )
+            throw Error();
+          args.push('--form-string ' + quote('proof=' + proof));
+          if (file) args.push("-F 'file=@module.js'");
+        } else if (upload)
+          args.push("-F 'package=@update.zip'", '--form-string ' + quote('packageInfo=' + data));
+        else args.push("-H 'Content-Type: application/json'", '--data ' + quote(data));
+      } catch {
+        preview.textContent = t.invalid;
+        button.disabled = true;
+        return;
+      }
+    }
+    preview.textContent = args.join(' ' + String.fromCharCode(92) + '\n  ');
+  }
+  function choose() {
+    const { body, path, query, examples } = route();
+    get('example-label').hidden = !examples;
+    example.replaceChildren(
+      ...Object.keys(examples ?? {}).map(
+        (name) => new Option(t.examples[name as keyof typeof t.examples] ?? name, name),
+      ),
+    );
+    area.value = body ? JSON.stringify(body, null, 2) : '';
+    get('payload').hidden = !body;
+    const container = get('variables');
+    container.replaceChildren();
+    function field(key: string, prefix: string, value: string) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.id = prefix + key;
+      input.value = value;
+      input.oninput = render;
+      const id =
+        key === 'app_version' ? 'appVersion' : key === 'deployment_key' ? 'deploymentKey' : key;
+      const title = t.fields[id as keyof typeof t.fields];
+      label.textContent = title ? title + ' (' + key + ')' : key;
+      label.append(input);
+      container.append(label);
+    }
+    for (const [, key] of path.matchAll(/{(\w+)}/g)) field(key, 'arg-', defaults[key] ?? key);
+    for (const [key, value] of Object.entries(query ?? {})) field(key, 'query-', String(value));
+    render();
+  }
+  select.onchange = choose;
+  example.onchange = () => {
+    const examples = route().examples;
+    if (!examples) return;
+    area.value = JSON.stringify(examples[example.value as keyof typeof examples], null, 2);
+    render();
+  };
+  area.oninput = render;
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(preview.textContent!);
+      button.textContent = t.copied;
+    } catch {
+      button.textContent = t.manual;
+    }
+  };
+  choose();
+</script>

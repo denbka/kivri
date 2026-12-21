@@ -1,0 +1,14 @@
+---
+import Landing from '../../components/Landing.astro';
+import { translatedPages, type Language } from '../../i18n/languages';
+
+interface Props {
+  lang: Language;
+}
+
+export function getStaticPaths() {
+  return translatedPages();
+}
+---
+
+<Landing lang={Astro.props.lang} />

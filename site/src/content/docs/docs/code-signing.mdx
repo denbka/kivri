@@ -1,0 +1,18 @@
+---
+title: Code signing for ZIP releases
+description: Sign a legacy release and verify the archive with a public key.
+---
+
+For the current SDK follow [signed OTA](/docs/signed-ota/). On a [CodePush compatibility server](/docs/quick-start/) register the public key and embed it in the [client](/docs/client/). Keep the private key in a protected signing job.
+
+```sh
+rovi keygen --out ~/.codepush-keys
+rovi app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
+rovi app signing MyApp-iOS
+```
+
+The CLI signs the package hash with RS256 and writes `CodePush/.codepushrelease`. The client checks the signature and unpacked contents. A previously signed ZIP can still be replayed.
+
+## If the private key leaks
+
+Stop publication, replace the key pair and ship a new binary with the new public key. Existing installations still trust the old key until updated.

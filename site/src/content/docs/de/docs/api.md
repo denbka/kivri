@@ -1,0 +1,41 @@
+---
+title: HTTP-API
+description: Wählen Sie den passenden Endpunkt und das Authentifizierungsverfahren.
+---
+
+[Erstellen Sie eine cURL-Anfrage](/de/docs/explorer/) oder [laden Sie OpenAPI herunter](/openapi.json). Der Explorer arbeitet lokal und sendet nichts.
+
+## Geräte-API [#device-api]
+
+Nutzen Sie das [SDK](/de/docs/sdk/) über HTTPS. Der Deployment-Schlüssel kennzeichnet die Umgebung. Senden Sie niemals ein Verwaltungstoken. Beispiel für `POST /device/resolve` vor dem Hinzufügen einer frischen Nonce.
+
+```json
+{
+  "deploymentKey": "public-deployment-key",
+  "clientUniqueId": "random-installation-id",
+  "appVersion": "1.0.0",
+  "platform": "ios",
+  "runtime": "ios-42",
+  "sequence": 0,
+  "attributes": {"tier": "pro"},
+  "settingsOnly": false
+}
+```
+
+- `values` enthält Einstellungen. Ohne passendes Release ist `update` gleich `null`. Split-Clients senden zusätzlich `moduleContract`.
+- `GET /device/chunks/{hash}` liefert einen Block. Prüfen Sie vor der Bereitstellung Signatur, Geltungsbereich, Ablauf, Sequenz und alle Datei- und Block-Hashes.
+- `POST /device/events` erfasst Starts, Downloads und Experimente. Meldungen belegen keine Identität.
+
+## Signierte Antwort [#signed-resolve]
+
+Senden Sie für signierte Einstellungen eine neue zufällige `nonce` aus 16–128 Buchstaben, Ziffern oder `._-`. Prüfen Sie `configProof.signature` mit dem hinterlegten RSA-Schlüssel (RS256) über die folgenden UTF-8-Bytes. Behalten Sie die Schlüsselreihenfolge bei. Verwerfen Sie abgelaufene Signaturen und Laufzeiten über 330 Sekunden einschließlich Uhrtoleranz.
+
+```js
+const meta = update && [update.label, update.proof, update.isMandatory, update.description];
+const message = JSON.stringify(['now-config-v1', expires, request, values, meta])
+  .replace(/[^\x20-\x7e]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+```
+
+## Verwaltungs-API [#management-api]
+
+Senden Sie für interne `/management/`-Routen einen [eingeschränkten Schlüssel](/de/docs/access/) in `Authorization: Bearer <token>`. Deployment-Pfade beginnen mit `/management/apps/{app}/deployments/{deployment}`. Lesen Sie bei Revisionskonflikten (409) den aktuellen Stand erneut. `/metrics` benötigt ein eigenes `METRICS_TOKEN`.

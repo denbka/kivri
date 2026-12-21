@@ -1,0 +1,47 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { docsFor } from '../docs';
+import type { Language } from '../i18n/languages';
+
+interface Props {
+  lang: Language;
+}
+
+const { lang } = Astro.props;
+const start = docsFor(lang)();
+const text = {
+  en: {
+    title: 'Page not found',
+    intro: 'Open the documentation or search for a guide.',
+    docs: 'Documentation',
+    api: 'API explorer',
+  },
+  ru: {
+    title: 'Страница не найдена',
+    intro: 'Откройте документацию или воспользуйтесь поиском.',
+    docs: 'Документация',
+    api: 'Конструктор запросов API',
+  },
+  de: {
+    title: 'Seite nicht gefunden',
+    intro: 'Öffnen Sie die Dokumentation oder suchen Sie nach einer Anleitung.',
+    docs: 'Dokumentation',
+    api: 'API-Explorer',
+  },
+}[lang];
+---
+
+<StarlightPage
+  frontmatter={{
+    title: text.title,
+    tableOfContents: false,
+    pagefind: false,
+    prev: false,
+    next: false,
+  }}
+>
+  <p data-not-found>{text.intro}</p>
+  <p>
+    <a href={start}>{text.docs}</a> · <a href={start + 'explorer/'}>{text.api}</a>
+  </p>
+</StarlightPage>

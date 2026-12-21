@@ -1,0 +1,27 @@
+---
+title: Rovi Dokumentation
+description: Signieren Sie React-Native-Updates, steuern Sie Rollouts und überwachen Sie Feature-Flags.
+---
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+React-Native-Updates und Feature-Flags sind [auf Ihrem Server kostenlos](/de/docs/licensing/). Für die [lokale Demo](/de/docs/signed-ota/#run-the-local-demo) brauchen Sie Node 24. Sie verwendet temporäre Schlüssel und simuliert ein Gerät.
+
+## Einstieg [#start-here]
+
+<CardGrid>
+  <LinkCard title="Signiertes Update veröffentlichen" description="Erstellen Sie eine App, testen Sie ein Release in Staging und setzen Sie es zurück." href="/de/docs/signed-ota/" />
+  <LinkCard title="React Native verbinden" description="Richten Sie iOS und Android ein und bestätigen Sie den erfolgreichen Start." href="/de/docs/sdk/" />
+  <LinkCard title="Server starten" description="Planen Sie die Kapazität und starten Sie API und Console." href="/de/docs/server/" />
+  <LinkCard title="API-Explorer" description="Passen Sie eine Anfrage an und kopieren Sie sie für Ihre Pipeline." href="/de/docs/explorer/" />
+</CardGrid>
+
+## Integration auswählen [#choose-an-integration]
+
+- **Ein Bundle** – [Prüfen Sie das Release](/de/docs/preview/) und [rollen Sie es schrittweise aus](/de/docs/rollout/). Nativer Code erfordert einen neuen Build.
+- **Mehrere Teams** – [Setzen Sie ein einzelnes Modul zurück](/de/docs/modules/#try-a-selective-rollback) mit `npm run demo:console`.
+- **Nur Flags** – [Rufen Sie Einstellungen ab](/de/docs/sdk/#signed-settings-without-react) und [prüfen Sie Änderungen](/de/docs/settings-review/).
+- **Bestehender CodePush-Client** – Nutzen Sie einen [separaten ZIP-Server](/de/docs/quick-start/). Im strikten Modus ist dieses Protokoll deaktiviert.
+
+## Entwickeln und prüfen [#develop-and-verify]
+
+[Produktionscheckliste](/de/docs/production/) · [Docs MCP](/de/docs/ai/) · [Anleitungen in Markdown](/llms.txt)

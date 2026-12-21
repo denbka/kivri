@@ -1,0 +1,57 @@
+---
+import Footer from '@astrojs/starlight/components/Footer.astro';
+import LanguageLinks from './LanguageLinks.astro';
+import { sitePath } from '../origins.mjs';
+import { docsFor, guideAddress } from '../docs';
+import Support from './Support.astro';
+import type { Language } from '../i18n/languages';
+
+const { entry, lang } = Astro.locals.starlightRoute;
+const page = guideAddress(entry.id);
+const isPublic = page.slug !== '404' && !entry.data.draft && entry.data.pagefind !== false;
+---
+
+{isPublic && <Support lang={lang as Language} compact />}
+<Footer />
+{isPublic && (
+  <div class="formats" data-pagefind-ignore>
+    <div>
+      <a href={page.markdown} type="text/markdown">
+        Markdown
+      </a>
+      <a href={sitePath + '/llms.txt'} type="text/plain">
+        llms.txt
+      </a>
+      <a href={sitePath + '/openapi.json'} type="application/json">
+        OpenAPI
+      </a>
+    </div>
+    <LanguageLinks
+      lang={lang as Language}
+      href={(code) => docsFor(code)(page.slug === 'index' ? '' : page.slug + '/')}
+    />
+  </div>
+)}
+<style>
+  .formats,
+  .formats > div,
+  .formats :global(nav) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8rem 1.4rem;
+  }
+  .formats {
+    justify-content: space-between;
+    margin-block: 2.5rem;
+    font-size: 0.9rem;
+  }
+  .formats :global(a) {
+    color: var(--sl-color-gray-2);
+    text-underline-offset: 0.25em;
+  }
+  .formats :global(a[aria-current]) {
+    font-weight: 600;
+    color: var(--sl-color-white);
+    text-decoration: none;
+  }
+</style>

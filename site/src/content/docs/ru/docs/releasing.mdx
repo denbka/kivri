@@ -1,0 +1,30 @@
+---
+title: Публикация ZIP-обновления
+description: Выпустите обновление для клиентов CodePush и остановите проблемный релиз.
+---
+
+Выполните из корня приложения с [ключом для ZIP](/ru/docs/code-signing/). В `-t` укажите версию установленной нативной сборки. Для актуального SDK нужна [подпись с runtime](/ru/docs/signed-ota/).
+
+```sh
+rovi release-react MyApp-iOS Staging -p ios -t 1.0.0 \
+  -k ~/.codepush-keys/codepush-private.pem
+rovi ls MyApp-iOS Staging
+```
+
+Проверьте сборку Release после загрузки и перезапуска. При необходимости создайте Production. Перенесите проверенный архив и получите [независимое одобрение](/ru/docs/rollout/).
+
+```sh
+rovi promote MyApp-iOS Staging Production --rollout 10
+```
+
+Для остановки подставьте фактическую метку вместо `v8`.
+
+```sh
+rovi patch MyApp-iOS Production v8 --disabled
+```
+
+Откат ZIP использует прежний архив под новой обязательной меткой и требует одобрения в Production.
+
+```sh
+rovi rollback MyApp-iOS Production --target v5
+```

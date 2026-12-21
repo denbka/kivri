@@ -1,0 +1,23 @@
+{
+  "name": "@rovi/docs-mcp",
+  "version": "0.1.0",
+  "license": "FSL-1.1-ALv2",
+  "private": true,
+  "description": "Read-only MCP for the published Rovi guides and CLI help",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node start.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denbka/rovi.git",
+    "directory": "site/mcp"
+  }
+}

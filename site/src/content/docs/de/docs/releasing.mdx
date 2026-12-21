@@ -1,0 +1,30 @@
+---
+title: ZIP-Update veröffentlichen
+description: Veröffentlichen Sie ein Update für CodePush-Clients und stoppen Sie ein fehlerhaftes Release.
+---
+
+Starten Sie im App-Verzeichnis mit einem [ZIP-Signaturschlüssel](/de/docs/code-signing/). Geben Sie die installierte native Version mit `-t` an. Für das aktuelle SDK verwenden Sie die [Signatur mit Laufzeit](/de/docs/signed-ota/).
+
+```sh
+rovi release-react MyApp-iOS Staging -p ios -t 1.0.0 \
+  -k ~/.codepush-keys/codepush-private.pem
+rovi ls MyApp-iOS Staging
+```
+
+Prüfen Sie den Release-Build nach Download und Neustart. Erstellen Sie bei Bedarf Production. Übernehmen Sie das geprüfte Archiv und holen Sie die [unabhängige Freigabe](/de/docs/rollout/) ein.
+
+```sh
+rovi promote MyApp-iOS Staging Production --rollout 10
+```
+
+Zum Stoppen ersetzen Sie `v8` durch das aktuelle Label.
+
+```sh
+rovi patch MyApp-iOS Production v8 --disabled
+```
+
+Ein ZIP-Rollback verwendet das frühere Archiv als neues Pflichtupdate und erfordert in Production eine Freigabe.
+
+```sh
+rovi rollback MyApp-iOS Production --target v5
+```

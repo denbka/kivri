@@ -1,0 +1,166 @@
+---
+title: React-Native-SDK
+description: Installieren Sie den nativen Loader, bestätigen Sie den Start und legen Sie den Downloadzeitpunkt fest.
+---
+
+## Neue Architektur von React Native [#react-native-new-architecture]
+
+Das SDK `react-native-rovi` unterstützt iOS und Android über die Interop-Schicht für native Module. Nutzen Sie einen Release-Build. Debug-Builds überspringen OTA. [Bestehende CodePush-Clients](/de/docs/quick-start/) verwenden ein eigenes Protokoll.
+
+## Beispiel-App [#sample-app]
+
+Mit dem Timer in `example/` testen Sie ein signiertes Update und einen Rollback. Sie brauchen Node 24 und eine Build-Umgebung für React Native 0.87.1. Wählen Sie im Projektverzeichnis `ios`, `android` oder `both`.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix sdk
+npm ci --ignore-scripts --prefix example
+npm run demo:example -- both
+```
+
+Der Befehl erstellt eine temporäre Kopie der App, einen lokalen Server mit strikter Auslieferung und separate Signaturschlüssel. Lassen Sie den Prozess laufen. Wechseln Sie in einem zweiten Terminal in das Verzeichnis unter **Release project**. Verwenden Sie einen Testsimulator oder Emulator.
+
+- **iOS** — führen Sie `(cd ios && pod install) && npm run ios:release` aus.
+- **Android** — führen Sie den angezeigten Befehl `adb reverse` und dann `npm run android:release` aus.
+
+Sobald **25:00** erscheint, geben Sie im ersten Terminal `ios` oder `android` ein. Tippen Sie auf **Nach Updates suchen**. Schließen Sie die App nach der Signaturprüfung vollständig und öffnen Sie sie erneut. Der grüne Timer zeigt **15:00**. Wiederholen Sie den Vorgang für **45:00** und dann für den signierten Rollback auf **15:00**. Mit `stats` prüfen Sie die Startberichte. Entfernen Sie unter Android die Portweiterleitung mit `adb reverse --remove tcp:PORT`. Setzen Sie den angezeigten Port ein. Mit `quit` löschen Sie die temporären Serverdaten, Schlüssel und Projektkopie.
+
+Das Beispiel im Repository hat ein leeres Profil und funktioniert offline. Für Ihren eigenen Server folgen Sie den nächsten Schritten. Lassen Sie `--sdk` weg, wenn das SDK bereits installiert ist.
+
+## Natives Projekt verbinden [#connect-a-native-project]
+
+[Erstellen Sie das Deployment](/de/docs/signed-ota/#server-and-keys). Setzen Sie im Rovi-Verzeichnis `APP` auf den absoluten App-Pfad, `IOS_STAGE_KEY` auf die öffentliche Deployment-ID und `CONFIG_PUBLIC_PEM` auf den Pfad zum öffentlichen Konfigurationsschlüssel. Ersetzen Sie die Geräte-URL.
+
+Für signierte Einstellungen [richten Sie zuerst den Serverschlüssel ein](/de/docs/access/#pin-configuration-responses). Beim lokalen Minimalbetrieb lassen Sie `--config-public-key "$CONFIG_PUBLIC_PEM"` weg. Dann schützt nur HTTPS die Einstellungen.
+
+Auf dem Rechner, auf dem Sie `rovi keygen Wallet-iOS` ausgeführt haben, findet `init` den öffentlichen Release-Schlüssel. Andernfalls ergänzen Sie `--public-key "$RELEASE_PUBLIC_PEM"` mit dem Pfad zur öffentlichen PEM-Datei.
+
+```sh
+mkdir -p "$APP/vendor"
+npm --prefix sdk ci --ignore-scripts
+(cd sdk && npm pack --pack-destination "$APP/vendor")
+cd "$APP"
+rovi init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
+  --sdk ./vendor/react-native-rovi-0.1.0.tgz \
+  --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
+  --config-public-key "$CONFIG_PUBLIC_PEM"
+(cd ios && pod install)
+```
+
+Mit `--dry-run` sehen Sie Änderungen an `nowpush.config.json` und am Swift- oder Kotlin-Host. Wiederholen Sie `init` für Android mit `-p android`, eigener App, eigenen Schlüsseln und eigener Laufzeit. Lassen Sie `--sdk` nach der Installation weg. Prüfen Sie eigene Loader manuell, führen Sie [doctor](/de/docs/doctor/) aus und bauen Sie die App neu. Native Änderungen erfordern eine neue Laufzeit und einen neuen Build.
+
+## React 18+ einbinden [#connect-react-18]
+
+Erstellen Sie einen Client je JS-Laufzeit. Geben Sie in `getInstallationId` eine dauerhaft gespeicherte zufällige ID zurück. Verwenden Sie Ihren eigenen `Screen` und setzen Sie `healthy` erst, wenn der erste nutzbare Bildschirm seine lokalen Daten geladen hat.
+
+```tsx
+import { useEffect, useState } from 'react'
+import { NativeModules, Platform } from 'react-native'
+import {
+  createNativeClient, useOTA, useFeatureFlag, useRemoteConfig,
+} from 'react-native-rovi/react'
+import config from './nowpush.config.json'
+
+const startup = createNativeClient(config, {
+  platform: Platform.OS,
+  debug: __DEV__,
+  module: NativeModules.NowPush,
+  installationId: getInstallationId,
+}).catch(() => null)
+
+function Home({ healthy }: { healthy: boolean }) {
+  const [client, setClient] = useState<Awaited<typeof startup>>(null)
+  useEffect(() => { void startup.then(setClient) }, [])
+  const updates = useOTA(client, healthy)
+  const enabled = useFeatureFlag(client, 'newHome', false)
+  const title = useRemoteConfig(client, 'welcome', 'Welcome',
+    value => typeof value === 'string' && value.length <= 80)
+
+  return <Screen title={title} enabled={enabled} retry={updates.sync} />
+}
+```
+
+## Wiederherstellung beim Start [#launch-recovery]
+
+Standardmäßig ruft `useOTA` zuerst `ready()` und dann `sync()` auf. Der nächste Kaltstart testet das geprüfte Update. Endet der Prozess vor der Bestätigung, lädt der nächste Start das letzte funktionierende oder das integrierte Bundle. Das gilt auch beim erzwungenen Schließen. Die Mindestsequenz bleibt bestehen.
+
+## Zeitpunkt der Auslieferung [#delivery-timing]
+
+Für Updates beim ersten Öffnen ergänzen Sie `init` bei einer neuen Laufzeit um `--delivery push,startup,foreground`. Bauen Sie die App neu und verwenden Sie die folgende Root-Komponente in jedem Bundle. Sie können einzelne Optionen wählen. Der generierte Android-Host benötigt Hermes und die neue Architektur von React Native.
+
+- `push` bereitet ein geprüftes Update im Hintergrund vor. Der Hinweis kann ausbleiben.
+- `startup` prüft den Cache und wartet dann höchstens **zwei Sekunden** auf das Netz, einschließlich eines laufenden Push-Downloads. Initialisierung und Neuladen dauern zusätzlich.
+- `foreground` beendet längere Downloads und prüft beim Aktivieren sowie alle drei aktiven Minuten auf Updates. Ein spätes Update wartet auf den Neustart. Ohne diese Option endet die Startanfrage beim Zeitlimit.
+
+```tsx
+import { useEffect, useState } from 'react'
+import { AppState, NativeModules, Platform } from 'react-native'
+import { createNativeClient, useLaunch, useOTA } from 'react-native-rovi/react'
+import config from './nowpush.config.json'
+
+const startup = createNativeClient(config, {
+  platform: Platform.OS,
+  debug: __DEV__,
+  module: NativeModules.NowPush,
+  installationId: getInstallationId,
+  onError: recordLocalError,
+}).catch(error => {
+  recordLocalError(error)
+  return null
+})
+
+export function Root() {
+  const [client, setClient] = useState<Awaited<typeof startup>>()
+  const [healthy, setHealthy] = useState(false)
+  useEffect(() => { void startup.then(setClient) }, [])
+
+  const opened = useLaunch(client, AppState)
+  useOTA(client, opened && healthy, AppState)
+  if (!opened) return null
+  return <App onUsable={() => setHealthy(true)} />
+}
+
+export async function onPushData(data: unknown) {
+  const client = await startup
+  await client?.handlePush(data)
+}
+```
+
+Platzieren Sie die Navigation in `App` und implementieren Sie `recordLocalError` lokal. Rufen Sie `onUsable` erst bei nutzbarem Bildschirm auf. Mit `delivery` bestätigt `useOTA` den Start ohne automatischen Pflichtdownload. `--delivery none` deaktiviert automatische Abrufe und behält den Loader. Ohne Angabe bleiben die Einstellungen erhalten.
+
+Nach einem automatischen Download im selben JavaScript-Client meldet `useOTA` den Status `staged`. Unter `result.label`, `result.bytes` und `result.saved` finden Sie die Release-Kennung, die übertragenen Bytes und die Bytes aus dem Cache. Die aktuelle Ansicht bleibt geöffnet. Außerhalb von React registrieren Sie mit `const stop = client.onStaged(listener)` einen Listener für geprüfte automatische Downloads. Wenn bereits ein Ergebnis vorliegt, erhält der Listener es sofort. Mit `stop()` beenden Sie das Abonnement. Die Meldung bestätigt nur die lokale Vorbereitung. Ein manueller Aufruf von `sync()` liefert ein eigenes Ergebnis.
+
+### Stille Push-Nachrichten [#connect-a-silent-push]
+
+Warten Sie im [Push-Handler](/de/docs/notifications/#silent-update-hints) auf `onPushData(message.data)`. Senden Sie nur `{"type":"nowpush.update"}`. Starten Sie im Hintergrund keinen Testlauf und rufen Sie dort nie `ready()` auf. Testen Sie Offline-Starts, langsame Downloads und Startabbrüche auf beiden Plattformen.
+
+## Signierte Einstellungen ohne React [#signed-settings-without-react]
+
+Verwenden Sie einen [fest hinterlegten Konfigurationsschlüssel](/de/docs/access/#pin-configuration-responses) und eine stabile zufällige Installations-ID. Dieses Node-Beispiel braucht keinen nativen Speicher. [Aktualisieren Sie Einstellungen](/de/docs/settings-review/#refresh-on-active-devices) unabhängig vom Code.
+
+```js
+import { verify } from 'node:crypto'
+import { createClient } from 'react-native-rovi'
+
+const client = createClient({
+  server: 'https://updates.example.org',
+  deploymentKey,
+  clientUniqueId: installationId,
+  appVersion: '1.0.0',
+  configPublicKey: pinnedPem,
+  verifyConfig: async (key, message, signature) =>
+    verify('sha256', Buffer.from(message), key, Buffer.from(signature, 'base64')),
+})
+
+await client.refresh({ tier: 'pro' })
+const showPreview = client.flag('routePreview', false)
+await client.flush()
+```
+
+## Hermes und Kaltstarts [#hermes-and-cold-starts]
+
+Verwenden Sie für ein vollständiges Bundle dieselbe Hermes-Compilerversion wie im Ziel-Build. Ein [Split-Host](/de/docs/modules/) benötigt unverändertes JavaScript von Metro.
+
+## Wiederverwendung von Blöcken [#block-reuse]
+
+Nach der Änderung einer Beschriftung im iOS-Simulator verwendete das SDK 4.502.467 von 4.544.384 Byte erneut und lud 41.917 Byte (0,92 %) herunter. Metadaten und Protokollaufwand sind ausgenommen. Bei leerem Cache kann das gesamte Paket erforderlich sein.

@@ -1,0 +1,13 @@
+---
+title: Console
+description: Finden Sie ein Deployment, prüfen Sie die aktive Version und geben Sie Änderungen frei.
+---
+
+Prüfen Sie in der Browser-Demo v4 für Wallet-iOS, geben Sie den Rollout für 10 % frei und simulieren Sie die nächste Stufe. Vergleichen Sie Starts, pausieren Sie die Auslieferung und kehren Sie zu v3 zurück. Wechseln Sie zur unabhängigen Prüfung von Alex zu Sam. Dateien, Signaturen, Benachrichtigungen und Messwerte sind simuliert. Beim Neuladen werden alle Änderungen zurückgesetzt.
+
+Öffnen Sie nach dem [Compose-Start](/de/docs/server/) `http://127.0.0.1:8080` oder nutzen Sie `npm run demo:console`. Melden Sie sich mit [persönlichem Schlüssel](/de/docs/access/) oder [Firmenkonto](/de/docs/identity/) an. Halten Sie die Console intern.
+
+1. Wählen Sie unter [Projekte](/de/docs/projects/) Plattform und Deployment. Prüfen Sie App-Name und Laufzeit.
+2. Laden Sie das signierte ZIP und `.zip.json` aus [CI](/de/docs/cli/) hoch. Prüfen Sie Hash, Zielgruppe und Rollout in der Vorschau. Private Schlüssel bleiben in CI.
+3. Teilen Sie den Prüfungslink mit einer anderen Person. Das Öffnen erteilt keine [Freigabe](/de/docs/rollout/). [Einstellungen](/de/docs/settings-review/) werden separat geprüft.
+4. Prüfen Sie Starts, Fehler und Downloads in der [Analyse](/de/docs/comparison/). Pausieren Sie ein fehlerhaftes Release und prüfen Sie [Benachrichtigungen](/de/docs/notifications/).

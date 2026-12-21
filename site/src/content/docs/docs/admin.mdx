@@ -1,0 +1,13 @@
+---
+title: Console
+description: Find a deployment, check its active version and review changes.
+---
+
+In the browser demo, review v4 in Wallet-iOS, approve a 10% rollout and simulate the next stage. Compare launches, pause delivery and roll back to v3. Switch from Alex to Sam to review your own requests independently. Files, signatures, notifications and metrics are simulated. Reload to reset the tab.
+
+Open `http://127.0.0.1:8080` after [starting Compose](/docs/server/), or use `npm run demo:console`. Sign in with a [personal key](/docs/access/) or [corporate account](/docs/identity/). Keep Console private.
+
+1. In [Projects](/docs/projects/), select a platform and deployment. Check the app name and runtime.
+2. Upload the signed ZIP and `.zip.json` from [CI](/docs/cli/). Check the hash, audience and rollout in the preview. Keep private keys in CI.
+3. Share the review link with a different approver. Opening a link never grants [approval](/docs/rollout/). [Settings review](/docs/settings-review/) is separate.
+4. Check launches, failures and downloaded bytes in [analytics](/docs/comparison/). Pause a failing release and inspect [notifications](/docs/notifications/).

@@ -1,0 +1,37 @@
+---
+title: Docs MCP для ИИ-агентов
+description: Ищите инструкции и справку CLI из редактора.
+---
+
+import AgentInstall from '../../../../components/AgentInstall.astro';
+
+Для чтения без подключения откройте [список Markdown](/llms.txt), [руководство SDK](/ru/docs/sdk.md) или [OpenAPI](/openapi.json). Docs MCP даёт доступ только к публичной справке. Он не видит проекты и релизы. Не отправляйте секреты и данные клиентов.
+
+[Все руководства одним файлом](/ru/llms-full.txt)
+
+## Подключение клиента [#connect-a-client]
+
+Выберите клиент и проверьте адрес. Оставьте авторизацию пустой. Codex сохранит подключение в профиле пользователя, Claude Code — в текущем проекте.
+
+<AgentInstall />
+
+## Пример вопроса [#try-a-question]
+
+> Как откатить один модуль, сохранив остальные версии? Дай ссылку на инструкцию и покажи команды без выполнения.
+
+В `search_docs` укажите `lang` со значением `ru`, `en` или `de`. Передайте полученные `slug` и `section` в `read_doc`. `get_cli_help` вернёт оригинальную справку CLI этой сборки. Укажите в `topic` значение `push` для выпуска обновлений, `module` для модулей или `all` для всех команд. Перед выполнением команд проверьте [инструкцию по откату](/ru/docs/module-release/#5-roll-back-one-module).
+
+## Локальный запуск и размещение [#run-locally-or-self-host]
+
+Запустите из корня проекта с Node 24 и откройте адрес из терминала. При размещении перенаправляйте только `POST /mcp` на `127.0.0.1:8787` с исходными Host и Origin. Одних статических файлов для MCP недостаточно.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix site
+npm ci --ignore-scripts --prefix site/mcp
+npm run demo:mcp
+```
+
+## Отключение доступа [#keep-access-limited]
+
+Удалите `rovi-docs` в редакторе или выполните `codex mcp remove rovi-docs` либо `claude mcp remove --scope local rovi-docs` в том же проекте.

@@ -1,0 +1,166 @@
+---
+title: SDK для React Native
+description: Установите нативный загрузчик, подтвердите успешный старт и выберите время загрузки обновлений.
+---
+
+## Новая архитектура React Native [#react-native-new-architecture]
+
+SDK `react-native-rovi` работает на iOS и Android через слой совместимости нативных модулей. Используйте сборку Release. В Debug обновления отключены. [Старые клиенты CodePush](/ru/docs/quick-start/) используют отдельный протокол.
+
+## Пример приложения [#sample-app]
+
+В `example/` есть таймер на React Native 0.87.1. На нём можно проверить подписанное обновление и откат. Подготовьте Node 24 и среду сборки React Native. В корне проекта выберите `ios`, `android` или `both`.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix sdk
+npm ci --ignore-scripts --prefix example
+npm run demo:example -- both
+```
+
+Команда создаст временную копию приложения, локальный сервер со строгой доставкой и отдельные ключи подписи. Оставьте процесс запущенным. Во втором терминале перейдите в каталог из строки **Release project**. Используйте тестовый симулятор или эмулятор.
+
+- **iOS** — выполните `(cd ios && pod install) && npm run ios:release`.
+- **Android** — выполните напечатанную команду `adb reverse`, затем `npm run android:release`.
+
+Когда увидите **25:00**, введите `ios` или `android` в первом терминале. Нажмите **Проверить обновления**. После проверки подписи полностью закройте и снова откройте приложение. Таймер станет зелёным и покажет **15:00**. Повторите для **45:00**, затем для подписанного отката к **15:00**. Команда `stats` покажет отчёты о запусках. На Android закройте проброс командой `adb reverse --remove tcp:PORT`, подставив напечатанный порт. Введите `quit`, чтобы удалить временные данные сервера, ключи и копию проекта.
+
+У исходного примера пустой профиль, таймер работает без сети. Для своего сервера выполните шаги ниже. Если SDK уже установлен, пропустите `--sdk`.
+
+## Подключение проекта [#connect-a-native-project]
+
+[Создайте окружение](/ru/docs/signed-ota/#server-and-keys). В корне Rovi задайте абсолютный путь к приложению в `APP`, публичный идентификатор окружения в `IOS_STAGE_KEY` и путь к открытому ключу конфигурации в `CONFIG_PUBLIC_PEM`. Подставьте адрес для устройств.
+
+Для подписанных настроек сначала [задайте ключ на сервере](/ru/docs/access/#pin-configuration-responses). Если запустили минимальный локальный сервер, уберите `--config-public-key "$CONFIG_PUBLIC_PEM"`. Тогда настройки защищает только HTTPS.
+
+На машине, где запускали `rovi keygen Wallet-iOS`, команда `init` найдёт открытый ключ релиза. В остальных случаях добавьте `--public-key "$RELEASE_PUBLIC_PEM"` с путём к открытому ключу.
+
+```sh
+mkdir -p "$APP/vendor"
+npm --prefix sdk ci --ignore-scripts
+(cd sdk && npm pack --pack-destination "$APP/vendor")
+cd "$APP"
+rovi init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
+  --sdk ./vendor/react-native-rovi-0.1.0.tgz \
+  --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
+  --config-public-key "$CONFIG_PUBLIC_PEM"
+(cd ios && pod install)
+```
+
+С `--dry-run` проверьте изменения в `nowpush.config.json` и загрузчике Swift или Kotlin. Для Android повторите `init` с `-p android`, своим приложением, ключами и runtime. После установки уберите `--sdk`. Проверьте нестандартный загрузчик вручную, запустите [doctor](/ru/docs/doctor/) и пересоберите приложение. Изменения нативного кода требуют нового runtime и сборки.
+
+## Подключение React 18+ [#connect-react-18]
+
+Создайте один клиент на среду JS. В `getInstallationId` возвращайте сохранённый случайный ID установки. Подставьте свой `Screen` и задайте `healthy` только после того, как первый рабочий экран загрузит локальные данные.
+
+```tsx
+import { useEffect, useState } from 'react'
+import { NativeModules, Platform } from 'react-native'
+import {
+  createNativeClient, useOTA, useFeatureFlag, useRemoteConfig,
+} from 'react-native-rovi/react'
+import config from './nowpush.config.json'
+
+const startup = createNativeClient(config, {
+  platform: Platform.OS,
+  debug: __DEV__,
+  module: NativeModules.NowPush,
+  installationId: getInstallationId,
+}).catch(() => null)
+
+function Home({ healthy }: { healthy: boolean }) {
+  const [client, setClient] = useState<Awaited<typeof startup>>(null)
+  useEffect(() => { void startup.then(setClient) }, [])
+  const updates = useOTA(client, healthy)
+  const enabled = useFeatureFlag(client, 'newHome', false)
+  const title = useRemoteConfig(client, 'welcome', 'Welcome',
+    value => typeof value === 'string' && value.length <= 80)
+
+  return <Screen title={title} enabled={enabled} retry={updates.sync} />
+}
+```
+
+## Восстановление при запуске [#launch-recovery]
+
+По умолчанию `useOTA` вызывает `ready()`, затем `sync()`. Следующий холодный старт запускает проверенное обновление. Если процесс завершится до подтверждения, при следующем запуске загрузится последний рабочий или встроенный бандл. Принудительное закрытие тоже считается сбоем. Нижняя граница `sequence` сохраняется.
+
+## Когда загружать обновления [#delivery-timing]
+
+Для доставки при первом открытии добавьте `--delivery push,startup,foreground` к `init` с новым runtime, пересоберите приложение и используйте корневой компонент ниже во всех бандлах. Можно выбрать часть параметров. Для сгенерированного загрузчика Android нужны Hermes и новая архитектура React Native.
+
+- `push` готовит проверенное обновление в фоне. Сигнал может не прийти.
+- `startup` проверяет кеш и даёт сети до **двух секунд**, включая одновременную загрузку по push. Инициализация и перезапуск JS занимают дополнительное время.
+- `foreground` завершает долгую загрузку и проверяет обновления при активации и каждые три минуты работы. Поздний патч дождётся перезапуска. Без этой опции запрос при старте прервётся по тайм-ауту.
+
+```tsx
+import { useEffect, useState } from 'react'
+import { AppState, NativeModules, Platform } from 'react-native'
+import { createNativeClient, useLaunch, useOTA } from 'react-native-rovi/react'
+import config from './nowpush.config.json'
+
+const startup = createNativeClient(config, {
+  platform: Platform.OS,
+  debug: __DEV__,
+  module: NativeModules.NowPush,
+  installationId: getInstallationId,
+  onError: recordLocalError,
+}).catch(error => {
+  recordLocalError(error)
+  return null
+})
+
+export function Root() {
+  const [client, setClient] = useState<Awaited<typeof startup>>()
+  const [healthy, setHealthy] = useState(false)
+  useEffect(() => { void startup.then(setClient) }, [])
+
+  const opened = useLaunch(client, AppState)
+  useOTA(client, opened && healthy, AppState)
+  if (!opened) return null
+  return <App onUsable={() => setHealthy(true)} />
+}
+
+export async function onPushData(data: unknown) {
+  const client = await startup
+  await client?.handlePush(data)
+}
+```
+
+Разместите навигацию в `App`. Реализуйте локальный обработчик `recordLocalError`. Вызывайте `onUsable` после готовности экрана. С `delivery` хук `useOTA` подтверждает запуск без обязательной загрузки. `--delivery none` отключает автоматические запросы и сохраняет загрузчик. Пропуск параметра сохраняет текущие настройки.
+
+Когда тот же клиент JavaScript завершает автоматическую загрузку, `useOTA` возвращает `staged`. Покажите метку релиза в `result.label`, объём загрузки в `result.bytes` и число байтов из кеша в `result.saved`. Текущий экран остаётся открытым. Вне React подпишитесь через `const stop = client.onStaged(listener)`. Обработчик сразу получит последний результат, если этот клиент уже подготовил обновление автоматически. Для отписки вызовите `stop()`. Событие подтверждает только подготовку пакета. Ручной `sync()` возвращает собственный результат.
+
+### Тихие push-уведомления [#connect-a-silent-push]
+
+В [обработчике push](/ru/docs/notifications/#silent-update-hints) дождитесь `onPushData(message.data)`. Передавайте только `{"type":"nowpush.update"}`. В фоне нельзя начинать пробный запуск и вызывать `ready()`. Проверьте старт без сети, медленную загрузку и прерывание запуска на обеих платформах.
+
+## Подписанные настройки без React [#signed-settings-without-react]
+
+Используйте [закреплённый ключ конфигурации](/ru/docs/access/#pin-configuration-responses) и постоянный случайный ID установки. Этому примеру для Node не нужно нативное хранилище. [Обновляйте настройки](/ru/docs/settings-review/#refresh-on-active-devices) отдельно от кода.
+
+```js
+import { verify } from 'node:crypto'
+import { createClient } from 'react-native-rovi'
+
+const client = createClient({
+  server: 'https://updates.example.org',
+  deploymentKey,
+  clientUniqueId: installationId,
+  appVersion: '1.0.0',
+  configPublicKey: pinnedPem,
+  verifyConfig: async (key, message, signature) =>
+    verify('sha256', Buffer.from(message), key, Buffer.from(signature, 'base64')),
+})
+
+await client.refresh({ tier: 'pro' })
+const showPreview = client.flag('routePreview', false)
+await client.flush()
+```
+
+## Hermes и холодный старт [#hermes-and-cold-starts]
+
+Для единого бандла используйте ту же версию компилятора Hermes, что и в нативной сборке. Для [хоста с модулями](/ru/docs/modules/) нужен обычный JavaScript из Metro.
+
+## Повторное использование блоков [#block-reuse]
+
+После изменения одной надписи на симуляторе iOS SDK взял из кеша 4 502 467 из 4 544 384 байт и скачал 41 917 байт (0,92 %). Метаданные и служебный трафик не учтены. При пустом кеше может потребоваться весь пакет.

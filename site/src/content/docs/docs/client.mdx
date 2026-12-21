@@ -1,0 +1,19 @@
+---
+title: ZIP client setup
+description: Configure the deployment, server and public key on iOS or Android.
+---
+
+Use a [compatibility server](/docs/quick-start/) and the CodePush library already integrated in your native app. The [sample app](/docs/sdk/#sample-app) uses the separate `react-native-rovi` protocol. Verify library support for your React Native version before rebuilding.
+
+- iOS (`Info.plist`) — `CodePushServerURL`, `CodePushDeploymentKey`, `CodePushPublicKey`.
+- Android (`strings.xml`) — `CodePushServerUrl`, `CodePushDeploymentKey`, `CodePushPublicKey`.
+
+Use the public deployment ID from `rovi deployment ls MyApp-iOS` and the full [public PEM](/docs/code-signing/). Keep private keys out of the app. Each platform needs its own settings.
+
+## Checking the connection
+
+After [publishing](/docs/releasing/), set `KEY` to the deployment key and replace the example host. Check `is_available` and `download_url`.
+
+```bash
+curl "https://codepush.example.com/v0.1/public/codepush/update_check?deployment_key=$KEY&app_version=1.0.0&package_hash=none&client_unique_id=test"
+```

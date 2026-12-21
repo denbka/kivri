@@ -1,0 +1,16 @@
+---
+title: Schnellstart für CodePush
+description: Verbinden Sie einen bestehenden CodePush-Client mit einem separaten ZIP-Dienst.
+---
+
+**Nur für bestehende CodePush-Clients.** Nutzen Sie für neue Apps [signierte OTA-Updates](/de/docs/signed-ota/). Der strikte Modus sperrt das ZIP-Protokoll. Schwächen Sie dafür niemals den Schutz des Hauptservers.
+
+1. Starten Sie einen [separaten Server](/de/docs/server/) mit `STRICT_DELIVERY=false`, neuen Schlüsseln und leerem Speicher. Geben Sie Kompatibilitätsrouten über HTTPS frei. Die Verwaltung bleibt intern.
+2. [Verbinden Sie die CLI](/de/docs/cli/). Erstellen Sie die App und kopieren Sie den Deployment-Schlüssel.
+
+```sh
+rovi app add MyApp-iOS
+rovi deployment add MyApp-iOS Staging
+```
+
+[Registrieren Sie einen Signaturschlüssel](/de/docs/code-signing/), [richten Sie den Client ein](/de/docs/client/) und [veröffentlichen Sie ein ZIP](/de/docs/releasing/). Testen Sie im Release-Build ohne Metro.

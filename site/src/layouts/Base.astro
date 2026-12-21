@@ -1,0 +1,148 @@
+---
+import { sitePath } from '../origins.mjs';
+import { docsFor, homeFor } from '../docs';
+import LanguageSelect from '../components/LanguageSelect.astro';
+import LanguageLinks from '../components/LanguageLinks.astro';
+import { codes, type Language } from '../i18n/languages';
+import { landing } from '../i18n/landing';
+import '../styles/site.css';
+
+interface Props {
+  lang: Language;
+  jsonLd: object[];
+}
+
+const { lang, jsonLd } = Astro.props;
+const t = landing[lang];
+const { title, description } = t;
+const docs = docsFor(lang);
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL(sitePath + '/og.png', Astro.site);
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {codes.map((code) => (
+      <link rel="alternate" hreflang={code} href={new URL(homeFor(code), Astro.site)} />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={new URL(homeFor('en'), Astro.site)} />
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href={new URL(homeFor(lang) + 'index.md', Astro.site)}
+    />
+    <link
+      rel="describedby"
+      type="text/plain"
+      href={new URL(sitePath + '/llms.txt', Astro.site)}
+    />
+    <link rel="icon" href={sitePath + '/favicon.svg'} type="image/svg+xml" />
+    <link rel="sitemap" href={sitePath + '/sitemap-index.xml'} />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta property="og:locale" content={{ en: 'en_US', ru: 'ru_RU', de: 'de_DE' }[lang]} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Rovi" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:alt" content={title} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={title} />
+
+    {jsonLd.map((data) => (
+      <script
+        type="application/ld+json"
+        set:html={JSON.stringify(data).replaceAll('<', '\\u003c')}
+      />
+    ))}
+  </head>
+  <body>
+    <a class="skip" href="#main">
+      {t.skip}
+    </a>
+    <header class="nav">
+      <div class="wrap nav-inner">
+        <a href={homeFor(lang)} class="wordmark" aria-label={t.home}>
+          Rovi
+        </a>
+        <nav aria-label={t.primary}>
+          <a class="doc-link" href={docs('')} aria-label={t.docs}>
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15" />
+            </svg>
+            <span>{t.docs}</span>
+          </a>
+          <a href="#features">{t.featuring}</a>
+          <a href={docs('security/')}>{t.security}</a>
+        </nav>
+        <LanguageSelect lang={lang} />
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <a class="wordmark" href={homeFor(lang)} aria-label={t.home}>
+            Rovi
+          </a>
+          <a href={docs('licensing/')}>{t.licensing}</a>
+          <LanguageLinks lang={lang} href={homeFor} />
+        </div>
+        <nav class="footer-links" aria-label={t.footer}>
+          <div>
+            <strong>{t.learn}</strong>
+            <a href={docs('')}>{t.documentation}</a>
+            <a href={docs('server/')}>{t.serverSetup}</a>
+            <a href={docs('sdk/')}>{t.clientSetup}</a>
+            <a href={docs('cli/#local-staging')}>{t.localStaging}</a>
+          </div>
+          <div>
+            <strong>{t.tools}</strong>
+            <a href="https://github.com/denbka/rovi">GitHub</a>
+            <a href={docs('cli/')}>{t.cli}</a>
+            <a href={docs('explorer/')}>{t.explorer}</a>
+            <a href={sitePath + '/openapi.json'} type="application/json">
+              OpenAPI
+            </a>
+          </div>
+          <div>
+            <strong>{t.agents}</strong>
+            <a href={sitePath + '/llms.txt'} type="text/plain">
+              llms.txt
+            </a>
+            <a href={sitePath + '/llms-full.txt'} type="text/plain">
+              {t.allGuides}
+            </a>
+            <a href={docs('ai/')}>{t.setupAI}</a>
+          </div>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+---
+title: Signatur für ZIP-Releases
+description: Signieren Sie ein älteres Release-Format und prüfen Sie das Archiv mit einem öffentlichen Schlüssel.
+---
+
+Für das aktuelle SDK folgen Sie [signierten OTA-Updates](/de/docs/signed-ota/). Registrieren Sie auf dem [Kompatibilitätsserver](/de/docs/quick-start/) den öffentlichen Schlüssel und hinterlegen Sie ihn im [Client](/de/docs/client/). Verwahren Sie den privaten Schlüssel im geschützten Signaturjob.
+
+```sh
+rovi keygen --out ~/.codepush-keys
+rovi app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
+rovi app signing MyApp-iOS
+```
+
+Die CLI signiert den Paket-Hash mit RS256 und schreibt `CodePush/.codepushrelease`. Der Client prüft Signatur und entpackte Dateien. Ein früher signiertes ZIP kann erneut angeboten werden.
+
+## Bei Verlust des privaten Schlüssels [#if-the-private-key-leaks]
+
+Stoppen Sie die Veröffentlichung, ersetzen Sie das Schlüsselpaar und liefern Sie einen neuen Build mit dem neuen öffentlichen Schlüssel aus. Bestehende Installationen vertrauen bis zum Update dem alten Schlüssel.

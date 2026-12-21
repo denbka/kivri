@@ -1,0 +1,27 @@
+---
+title: Документация Rovi
+description: Подпишите обновление React Native, управляйте раскаткой и следите за флагами функций.
+---
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+Обновления React Native и флаги функций [бесплатны на вашем сервере](/ru/docs/licensing/). [Попробуйте демо](/ru/docs/signed-ota/#run-the-local-demo) с Node 24. Оно создаст временные ключи и имитирует работу устройства.
+
+## Начало работы [#start-here]
+
+<CardGrid>
+  <LinkCard title="Выпустить обновление" description="Создайте приложение, подпишите релиз для Staging и проверьте откат." href="/ru/docs/signed-ota/" />
+  <LinkCard title="Подключить React Native" description="Настройте iOS и Android и подтвердите успешный запуск." href="/ru/docs/sdk/" />
+  <LinkCard title="Запустить сервер" description="Оцените ресурсы и запустите API и Console." href="/ru/docs/server/" />
+  <LinkCard title="Конструктор запросов API" description="Измените пример и скопируйте запрос для CI." href="/ru/docs/explorer/" />
+</CardGrid>
+
+## Выбор интеграции [#choose-an-integration]
+
+- **Один бандл** — [проверьте релиз](/ru/docs/preview/) и [увеличивайте охват поэтапно](/ru/docs/rollout/). Для изменений нативного кода нужна новая сборка.
+- **Несколько команд** — [попробуйте откатить один модуль](/ru/docs/modules/#try-a-selective-rollback) с помощью `npm run demo:console`.
+- **Только флаги** — [получайте настройки](/ru/docs/sdk/#signed-settings-without-react) и [согласовывайте изменения](/ru/docs/settings-review/).
+- **Существующий клиент CodePush** — используйте [отдельный сервер для ZIP](/ru/docs/quick-start/). В строгом режиме этот протокол отключён.
+
+## Разработка и проверка [#develop-and-verify]
+
+[Подготовка к продакшену](/ru/docs/production/) · [Docs MCP](/ru/docs/ai/) · [Руководства в Markdown](/llms.txt)

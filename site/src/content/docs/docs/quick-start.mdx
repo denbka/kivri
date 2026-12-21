@@ -1,0 +1,16 @@
+---
+title: CodePush compatibility quick start
+description: Connect an existing CodePush client to an isolated ZIP service.
+---
+
+**Existing CodePush clients only.** For a new app use [signed OTA](/docs/signed-ota/). Strict delivery blocks the ZIP protocol. Never weaken a strict server for a legacy client.
+
+1. Start a [separate server](/docs/server/) with `STRICT_DELIVERY=false`, new keys and empty storage. Expose the compatibility routes over HTTPS and keep management private.
+2. [Connect the CLI](/docs/cli/). Create the app and copy the deployment key.
+
+```sh
+rovi app add MyApp-iOS
+rovi deployment add MyApp-iOS Staging
+```
+
+[Register a signing key](/docs/code-signing/), [configure the client](/docs/client/) and [publish a ZIP](/docs/releasing/). Test in a Release build without Metro.

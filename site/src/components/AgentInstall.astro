@@ -1,0 +1,273 @@
+---
+import { docsOrigin as origin } from '../origins.mjs';
+import { agentOptions } from '../agent-config.mjs';
+import { agent } from '../i18n/agent';
+import type { Language } from '../i18n/languages';
+
+interface Props {
+  lang?: Language;
+}
+
+const lang = Astro.props.lang ?? (Astro.locals.starlightRoute.lang as Language);
+const labels = agent[lang];
+const options = agentOptions(origin, labels);
+---
+
+<div
+  class="not-content installer"
+  data-installer
+  data-agent-origin={new URL(origin).origin}
+  data-copy={labels.copy}
+  data-copied={labels.copied}
+  data-manual={labels.manual}
+>
+  <div class="clients" role="radiogroup" aria-label={labels.client}>
+    {options.map(({ id, label }, index) => (
+      <label>
+        <input type="radio" name="mcp-client" value={id} checked={index === 0} />
+        <span>{label}</span>
+      </label>
+    ))}
+  </div>
+  {options.map(({ id, label, title, hint, value, href }) => (
+    <div data-client={id}>
+      <strong class="fallback">{label}</strong>
+      <p>{hint}</p>
+      {href && (
+        <a class="open" href={href}>
+          {labels.open} {label}
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+        </a>
+      )}
+      <div class="sample">
+        <div class="bar">
+          <span>{title}</span>
+          <button type="button" class="copy">
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M6 6h8v8H6zM10 4V2H2v8h2"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              />
+            </svg>
+            <span aria-live="polite">{labels.copy}</span>
+          </button>
+        </div>
+        <pre tabindex="0"><code>{value}</code></pre>
+      </div>
+      <div role="status"></div>
+    </div>
+  ))}
+</div>
+
+<script>
+  import { bindCodeCopy } from '../copy-code';
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-installer]')) {
+    const choices = root.querySelectorAll<HTMLElement>('[data-client]');
+
+    function select() {
+      const current = root.querySelector<HTMLInputElement>('input:checked')!;
+      for (const panel of choices) panel.hidden = panel.dataset.client !== current.value;
+    }
+
+    root.addEventListener('change', select);
+    select();
+    root.classList.add('ready');
+
+    for (const panel of choices) bindCodeCopy(panel, root.dataset);
+  }
+</script>
+
+<style>
+  .installer {
+    --fg: var(--ink, var(--sl-color-white));
+    --bg: var(--paper, var(--sl-color-black));
+    --muted: var(--ink-2, var(--sl-color-gray-3));
+    --border: var(--line, var(--sl-color-gray-5));
+    --field: var(--wash, var(--sl-color-gray-6));
+    --code: var(--mono, var(--sl-font-mono));
+    color: var(--fg);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .clients,
+  .copy,
+  .ready .fallback,
+  [hidden] {
+    display: none;
+  }
+
+  .ready .clients {
+    display: flex;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    column-gap: clamp(14px, 3vw, 26px);
+  }
+
+  label {
+    position: relative;
+    cursor: pointer;
+  }
+
+  input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  label span {
+    display: block;
+    padding: 11px 0;
+    margin-bottom: -1px;
+    font-weight: 500;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+  }
+
+  label:hover span,
+  input:checked + span {
+    color: var(--fg);
+    border-color: currentColor;
+  }
+
+  input:focus-visible + span,
+  .copy:focus-visible,
+  .open:focus-visible {
+    outline: 2px solid var(--fg);
+    outline-offset: 3px;
+  }
+
+  .fallback {
+    display: block;
+    margin-top: 24px;
+  }
+
+  p {
+    margin: 20px 0 14px;
+  }
+
+  .open,
+  .ready .copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    font: inherit;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .open {
+    padding: 10px 16px;
+    margin-bottom: 18px;
+    background: var(--fg);
+    color: var(--bg);
+  }
+
+  .open:hover {
+    opacity: 0.85;
+  }
+
+  .sample {
+    background: var(--field);
+    border: 1px solid var(--border);
+  }
+
+  .bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 40px;
+    padding-left: 16px;
+    font: 13px var(--code);
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .copy {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .copy:hover {
+    background: var(--border);
+  }
+
+  .sample pre,
+  .sample code {
+    font: 14px/1.6 var(--code);
+    word-break: keep-all;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--fg);
+    background: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .sample pre {
+    padding: 16px;
+  }
+
+  [role='status']:not(:empty) {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+
+  @media (max-width: 520px) {
+    .ready .clients {
+      gap: 4px;
+      border: 0;
+    }
+
+    label {
+      flex: 1 1 auto;
+      text-align: center;
+    }
+
+    label:nth-child(n + 4) {
+      flex-basis: 40%;
+    }
+
+    label span {
+      border: 1px solid var(--border);
+      padding: 9px 5px;
+      font-size: 14px;
+    }
+
+    input:checked + span {
+      color: var(--bg);
+      background: var(--fg);
+    }
+
+    .bar {
+      padding-left: 10px;
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+
+    .ready .copy {
+      padding: 0 10px;
+    }
+
+    .sample pre {
+      padding: 12px;
+    }
+
+    .sample pre,
+    .sample code {
+      font-size: 13px;
+    }
+  }
+</style>

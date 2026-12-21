@@ -1,0 +1,23 @@
+---
+import { codes, languages, type Language } from '../i18n/languages';
+
+interface Props {
+  lang: Language;
+  href: (language: Language) => string;
+}
+
+const { lang, href } = Astro.props;
+---
+
+<nav aria-label={languages[lang].label} lang={lang}>
+  {codes.map((code) => (
+    <a
+      lang={code}
+      href={href(code)}
+      aria-current={lang === code ? 'page' : undefined}
+      data-locale-link={code}
+    >
+      {languages[code].name}
+    </a>
+  ))}
+</nav>

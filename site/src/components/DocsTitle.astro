@@ -1,0 +1,50 @@
+---
+import PageTitle from '@astrojs/starlight/components/PageTitle.astro';
+import { docsFor, guideAddress, homeFor } from '../docs';
+import { standalone, landingOrigin, sitePath } from '../origins.mjs';
+import { landing } from '../i18n/landing';
+import type { Language } from '../i18n/languages';
+
+const { entry } = Astro.locals.starlightRoute;
+const lang = Astro.locals.starlightRoute.lang as Language;
+const t = landing[lang];
+const { slug } = guideAddress(entry.id);
+---
+
+<nav class="trail" lang={lang} aria-label={t.primary} data-pagefind-ignore>
+  <a href={homeFor(lang)} rel="home">
+    {t.about}
+  </a>
+  <span aria-hidden="true">/</span>
+  {slug === 'index' ? (
+    <span aria-current="page">{t.documentation}</span>
+  ) : (
+    <a href={docsFor(lang)()}>{t.documentation}</a>
+  )}
+</nav>
+<PageTitle />
+
+<style>
+  .trail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.8rem;
+    color: var(--sl-color-gray-3);
+    font-size: 0.88rem;
+  }
+  .trail a {
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+  }
+  .trail a:is(:hover, :focus-visible) {
+    color: var(--sl-color-white);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+</style>
+
+{slug === 'admin' && (
+  <p>
+    <a href={`${standalone ? landingOrigin : sitePath}/demo/?lang=${lang}`}>{t.demo}</a>
+  </p>
+)}

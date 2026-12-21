@@ -1,0 +1,37 @@
+---
+title: Docs MCP for AI agents
+description: Search public guides and CLI help from your editor.
+---
+
+import AgentInstall from '../../../components/AgentInstall.astro';
+
+For direct reading use the [Markdown index](/llms.txt), [SDK guide](/docs/sdk.md) or [OpenAPI](/openapi.json). Docs MCP provides read-only search. It has no access to your projects or releases. Never send secrets or customer data.
+
+[All guides in one file](/llms-full.txt)
+
+## Connect a client
+
+Choose a client and check the URL. Leave authentication empty. Codex stores the connection for your user, Claude Code for this project.
+
+<AgentInstall />
+
+## Try a question
+
+> How do I roll back one module and keep all other versions? Cite the guide and show the commands without running them.
+
+Use `search_docs` with `lang` set to `en`, `ru` or `de`. Pass the returned `slug` and `section` to `read_doc`. `get_cli_help` returns the original CLI help for this build. Set `topic` to `push` for release options, `module` for modules or `all` for every command. Check the [rollback instructions](/docs/module-release/#5-roll-back-one-module) before running commands.
+
+## Run locally or self-host
+
+From the repository root with Node 24, open the printed address after startup. For hosting, forward only `POST /mcp` to `127.0.0.1:8787` and preserve Host and Origin. Static files alone cannot answer MCP requests.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix site
+npm ci --ignore-scripts --prefix site/mcp
+npm run demo:mcp
+```
+
+## Keep access limited
+
+Remove `rovi-docs` in your editor, or run `codex mcp remove rovi-docs` or `claude mcp remove --scope local rovi-docs` in the same project.

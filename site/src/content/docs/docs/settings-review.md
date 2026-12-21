@@ -1,0 +1,59 @@
+---
+title: Review flags and configuration
+description: Approve a revision, restore a snapshot or activate the fallback.
+---
+
+## Propose and decide
+
+As administrator, enable review for the deployment. Set `REQUIRE_SETTING_REVIEW=true` to cover all deployments. Release approval is separate.
+
+```sh
+rovi setting-review Wallet-iOS Staging --set true
+```
+
+As operator, submit a proposal. `--require-review` prevents direct changes if protection was removed.
+
+```sh
+rovi settings Wallet-iOS Staging quickPay --revision 0 --require-review \
+  --set '{"kind":"flag","value":true,"fallback":false,"rollout":5,"owner":"payments"}'
+rovi setting-history Wallet-iOS Staging quickPay --status pending
+```
+
+As a different reviewer, set `CHANGE_ID` to the proposal ID and inspect the diff.
+
+```sh
+rovi setting-history Wallet-iOS Staging --id "$CHANGE_ID"
+```
+
+Approve only the revision you checked. On HTTP 409, reload and review it again.
+
+```sh
+rovi setting-decide Wallet-iOS Staging "$CHANGE_ID" approve --revision 0
+```
+
+## Emergency fallback
+
+Disable the live revision. This cancels pending edits. Devices receive the approved fallback on refresh.
+
+```sh
+rovi setting-disable Wallet-iOS Staging quickPay --revision 1
+rovi setting-history Wallet-iOS Staging quickPay --status disabled --json
+```
+
+To restore the previous value, set `DISABLE_ID` to the matching ID from history and use the new revision. The proposal requires approval.
+
+```sh
+rovi setting-restore Wallet-iOS Staging quickPay "$DISABLE_ID" \
+  --side before --revision 2 --require-review
+```
+
+## Refresh on active devices
+
+Mount once near the React root. `AppState` pauses polling in the background. The default interval is three minutes. Failed attempts never extend a [signed response](/docs/access/#pin-configuration-responses). After expiry local defaults apply.
+
+```tsx
+import { AppState } from 'react-native'
+import { useConfigRefresh } from 'react-native-rovi/react'
+
+useConfigRefresh(client, { appState: AppState, intervalMs: 120000 })
+```

@@ -1,0 +1,80 @@
+---
+import { sitePath } from '../origins.mjs';
+import { docsFor, guideAddress, homeFor } from '../docs';
+import { landing } from '../i18n/landing';
+import { publishedGuides } from '../public-docs';
+
+const { head, entry } = Astro.locals.starlightRoute;
+const defaults = head.filter(({ tag, attrs }) => {
+  if (tag === 'link') return attrs.rel !== 'canonical' && attrs.rel !== 'alternate';
+  if (tag === 'meta')
+    return (
+      attrs.property !== 'og:url' && attrs.property !== 'og:locale' && attrs.name !== 'robots'
+    );
+  return true;
+});
+
+const { title, description } = entry.data;
+const page = guideAddress(entry.id);
+const isPublic = page.slug !== '404' && !entry.data.draft && entry.data.pagefind !== false;
+const canonical = new URL(page.html, Astro.site);
+const translations = isPublic
+  ? (await publishedGuides()).filter(({ slug }) => slug === page.slug)
+  : [];
+const original = translations.find(({ lang }) => lang === 'en');
+const root = new URL(docsFor(page.lang)(), Astro.site);
+const product = new URL(homeFor(page.lang), Astro.site);
+const article = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  inLanguage: page.lang,
+  url: canonical,
+  mainEntityOfPage: canonical,
+  isPartOf: { '@id': new URL(sitePath + '/#website', product) },
+  about: { '@id': new URL(sitePath + '/#software', product) },
+  isAccessibleForFree: true,
+};
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Rovi', item: product },
+    { '@type': 'ListItem', position: 2, name: landing[page.lang].documentation, item: root },
+    ...(page.slug === 'index'
+      ? []
+      : [{ '@type': 'ListItem', position: 3, name: title, item: canonical }]),
+  ],
+};
+---
+
+{defaults.map(({ tag: Tag, attrs, content }) => (
+  <Tag {...attrs} set:html={content} />
+))}
+{isPublic ? (
+  <>
+    <link rel="canonical" href={canonical} />
+    {translations.length > 1 &&
+      translations.map(({ lang, html }) => (
+        <link rel="alternate" hreflang={lang} href={new URL(html, Astro.site)} />
+      ))}
+    {translations.length > 1 && original && (
+      <link rel="alternate" hreflang="x-default" href={new URL(original.html, Astro.site)} />
+    )}
+    <link rel="alternate" type="text/markdown" href={new URL(page.markdown, Astro.site)} />
+    <link rel="describedby" type="text/plain" href={new URL(sitePath + '/llms.txt', canonical)} />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={{ en: 'en_US', ru: 'ru_RU', de: 'de_DE' }[page.lang]} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={new URL(sitePath + '/og.png', canonical)} />
+    <script
+      type="application/ld+json"
+      set:html={JSON.stringify([article, breadcrumb]).replaceAll('<', '\\u003c')}
+    />
+  </>
+) : (
+  <meta name="robots" content="noindex,follow" />
+)}

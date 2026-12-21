@@ -1,0 +1,27 @@
+---
+title: Rovi documentation
+description: Ship a signed React Native update, control a rollout and monitor feature flags.
+---
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+Self-host React Native updates and feature flags [for free](/docs/licensing/). Try the [local demo](/docs/signed-ota/#run-the-local-demo) with Node 24. It uses temporary keys and a simulated device.
+
+## Start here
+
+<CardGrid>
+  <LinkCard title="Ship a signed update" description="Create an app, release to Staging and roll back." href="/docs/signed-ota/" />
+  <LinkCard title="Connect a React Native app" description="Set up iOS and Android and confirm a healthy launch." href="/docs/sdk/" />
+  <LinkCard title="Run a server" description="Size the host and start the API and console." href="/docs/server/" />
+  <LinkCard title="Explore the API" description="Edit a request and copy it for your pipeline." href="/docs/explorer/" />
+</CardGrid>
+
+## Choose an integration
+
+- **One bundle** — [preview the release](/docs/preview/) and [roll it out in stages](/docs/rollout/). Native changes require a new binary.
+- **Several teams** — [try a selective rollback](/docs/modules/#try-a-selective-rollback) with `npm run demo:console`.
+- **Flags only** — [refresh settings](/docs/sdk/#signed-settings-without-react) and [review changes](/docs/settings-review/).
+- **Existing CodePush client** — use a [separate ZIP server](/docs/quick-start/). Strict delivery disables this protocol.
+
+## Develop and verify
+
+[Production checklist](/docs/production/) · [Docs MCP](/docs/ai/) · [Markdown index](/llms.txt)

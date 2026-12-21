@@ -1,0 +1,112 @@
+---
+import { landing } from '../i18n/landing';
+import { contact } from '../contact';
+import type { Language } from '../i18n/languages';
+
+interface Props {
+  lang: Language;
+  compact?: boolean;
+}
+
+const { lang, compact = false } = Astro.props;
+const t = {
+  ru: {
+    body: 'Я Денис, автор Rovi. Помогу подключить SDK, настроить CI и проверить откат на вашем стенде. Внедрение и поддержка платные.',
+    mail: 'Электронная почта',
+  },
+  en: {
+    body: 'I’m Denis, the author of Rovi. I can help integrate the SDK, set up CI and test a rollback in staging. Setup and ongoing support are paid services.',
+    mail: 'Email',
+  },
+  de: {
+    body: 'Ich bin Denis, der Entwickler von Rovi. Ich helfe bei der SDK-Integration, der CI und einem Rollback im Testsystem. Einführung und Support sind kostenpflichtig.',
+    mail: 'E-Mail',
+  },
+}[lang];
+---
+
+<aside
+  id={compact ? undefined : 'implementation'}
+  class:list={['support', { compact }]}
+  aria-label={landing[lang].support}
+  data-support-offer
+  data-pagefind-ignore
+>
+  <div>
+    {compact ? <strong>{landing[lang].support}</strong> : <h2>{landing[lang].support}</h2>}
+    <p>{t.body}</p>
+  </div>
+  <div class="links">
+    <a href={contact.telegram}>
+      Telegram <span aria-hidden="true">↗</span>
+    </a>
+    <a href={contact.email}>
+      {t.mail} <span aria-hidden="true">↗</span>
+    </a>
+  </div>
+</aside>
+<style>
+  .support {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.4rem 3rem;
+    margin-top: clamp(5rem, 9vw, 8rem);
+    padding: clamp(1.5rem, 4vw, 3rem);
+    background: var(--wash);
+    border-radius: 18px;
+  }
+  h2 {
+    margin: 0;
+    font-size: clamp(1.45rem, 2.4vw, 1.8rem);
+    line-height: 1.15;
+    letter-spacing: -0.035em;
+    font-weight: 600;
+  }
+  p {
+    max-width: 62ch;
+    margin: 0.75rem 0 0;
+    line-height: 1.55;
+    color: var(--ink-2, var(--sl-color-gray-2));
+    text-wrap: pretty;
+  }
+  .links {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    font-size: 0.95rem;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+    font-weight: 550;
+  }
+  a:is(:hover, :focus-visible) {
+    text-underline-offset: 4px;
+    text-decoration: underline 2px var(--accent);
+  }
+  .compact {
+    --accent: #ff5c00;
+    display: block;
+    margin: 3rem 0 0;
+    padding: 0.2rem 0 0.2rem 1rem;
+    background: transparent;
+    color: var(--sl-color-white);
+    border-radius: 0;
+    border-inline-start: 2px solid var(--accent);
+    font-size: 0.94rem;
+  }
+  .compact p {
+    margin: 0.3rem 0;
+  }
+  .compact .links {
+    margin: 0;
+  }
+  @media (max-width: 950px) {
+    .support {
+      flex-direction: column;
+      align-items: start;
+    }
+  }
+</style>

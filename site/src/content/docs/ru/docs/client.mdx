@@ -1,0 +1,19 @@
+---
+title: Настройка ZIP-клиента
+description: Настройте окружение, адрес сервера и открытый ключ на iOS или Android.
+---
+
+Используйте [сервер совместимости](/ru/docs/quick-start/) и библиотеку CodePush, уже подключённую к приложению. [Пример приложения](/ru/docs/sdk/#sample-app) работает по отдельному протоколу `react-native-rovi`. До пересборки проверьте поддержку вашей версии React Native.
+
+- iOS (`Info.plist`) — `CodePushServerURL`, `CodePushDeploymentKey`, `CodePushPublicKey`.
+- Android (`strings.xml`) — `CodePushServerUrl`, `CodePushDeploymentKey`, `CodePushPublicKey`.
+
+Возьмите публичный ID из `rovi deployment ls MyApp-iOS` и полный [открытый PEM](/ru/docs/code-signing/). Не добавляйте закрытые ключи в приложение. Каждой платформе нужны свои настройки.
+
+## Проверка соединения [#checking-the-connection]
+
+После [публикации](/ru/docs/releasing/) задайте в `KEY` ключ окружения и замените домен примера. Проверьте `is_available` и `download_url`.
+
+```bash
+curl "https://codepush.example.com/v0.1/public/codepush/update_check?deployment_key=$KEY&app_version=1.0.0&package_hash=none&client_unique_id=test"
+```

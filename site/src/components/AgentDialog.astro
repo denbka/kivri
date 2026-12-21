@@ -1,0 +1,165 @@
+---
+import { docsFor } from '../docs';
+import { agent } from '../i18n/agent';
+import type { Language } from '../i18n/languages';
+import AgentInstall from './AgentInstall.astro';
+
+interface Props {
+  lang: Language;
+}
+
+const { lang } = Astro.props;
+const labels = agent[lang];
+const guide = docsFor(lang)('ai/');
+---
+
+<a class="btn" id="install-agent" href={guide}>
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M9 3v5m6-5v5M5 8h14M7 8v3a5 5 0 0 0 10 0V8m-5 8v5" />
+  </svg>
+  {labels.install}
+</a>
+
+<dialog id="agent-dialog" aria-labelledby="agent-title" aria-describedby="agent-about">
+  <div class="sheet">
+    <header>
+      <h2 id="agent-title">Rovi Docs MCP</h2>
+      <form method="dialog">
+        <button type="submit" aria-label={labels.close}>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path d="m4 4 12 12M4 16 16 4" />
+          </svg>
+        </button>
+      </form>
+    </header>
+    <p id="agent-about">{labels.about}</p>
+    <AgentInstall lang={lang} />
+    <a class="guide" href={guide}>
+      {labels.guide} <span aria-hidden="true">→</span>
+    </a>
+  </div>
+</dialog>
+
+<script>
+  const trigger = document.querySelector<HTMLAnchorElement>('#install-agent')!;
+  const dialog = document.querySelector<HTMLDialogElement>('#agent-dialog')!;
+  if (typeof dialog.showModal === 'function') {
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button)
+        return;
+      event.preventDefault();
+      dialog.showModal();
+      dialog.querySelector<HTMLInputElement>('input:checked')?.focus();
+    });
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => trigger.focus());
+  }
+</script>
+
+<style>
+  #install-agent {
+    gap: 8px;
+  }
+
+  dialog {
+    width: min(600px, 100% - 24px);
+    max-width: none;
+    /* Keep the selector in place when switching to a longer editor config. */
+    --top: clamp(12px, 50dvh - 285px, 22dvh);
+    max-height: calc(100dvh - var(--top) - 12px);
+    margin: var(--top) auto auto;
+    padding: 0;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--ink);
+    overscroll-behavior: contain;
+  }
+
+  :global(html:has(#agent-dialog[open])) {
+    overflow: hidden;
+  }
+
+  @media (max-width: 520px) {
+    dialog {
+      --top: clamp(12px, 50dvh - 380px, 12dvh);
+    }
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 54%);
+  }
+
+  .sheet {
+    padding: clamp(18px, 4vw, 32px);
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  h2 {
+    margin: 0;
+    font: 600 clamp(21px, 4vw, 26px)/1.22 var(--sans);
+    letter-spacing: -0.035em;
+    hyphens: manual;
+  }
+
+  button {
+    background: transparent;
+    color: inherit;
+    border: 0;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    margin: -6px -9px 0 0;
+    cursor: pointer;
+  }
+
+  button:hover {
+    background: var(--wash);
+  }
+
+  p {
+    margin: 10px 0 18px;
+    color: var(--ink-2);
+    font-size: 15px;
+  }
+
+  .guide {
+    display: inline-block;
+    margin-top: 20px;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .guide:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+</style>

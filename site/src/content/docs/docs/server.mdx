@@ -1,0 +1,48 @@
+---
+title: Server setup
+description: Start the API and console with Docker Compose and estimate resource needs.
+---
+
+## Minimal local setup
+
+For a fresh installation use an empty data directory. In the repository root create a private `.env`. Replace each placeholder with a separate value from `openssl rand -hex 32`. Keep a separate copy of the storage key.
+
+```ini
+ADMIN_ACCESS_KEY=REPLACE_ADMIN
+STORAGE_ENCRYPTION_KEY=REPLACE_STORAGE
+PUBLIC_BASE_URL=https://updates.example.org
+STRICT_DELIVERY=true
+```
+
+Set `PUBLIC_BASE_URL` to your device HTTPS origin. Configure a [device-only proxy](/docs/production/#separate-public-and-private-routes) before connecting phones. For [legacy ZIP clients](/docs/quick-start/) use a separate installation.
+
+```sh
+docker compose up -d --build
+curl -fsS http://127.0.0.1:3000/health
+```
+
+Check for `db: ok`. Open the [Console](/docs/admin/) at `http://127.0.0.1:8080`. The private API listens on port 3000. Compose syncs the schema on startup. [Back up](/docs/operations/#back-up-and-restore) SQLite and packages in `./data` together before upgrades.
+
+## Server sizing
+
+| Profile | vCPU | RAM | SSD |
+| --- | --- | --- | --- |
+| Pilot, SQLite | 2 | 4 GiB | 40 GiB |
+| Small production service, PostgreSQL | 4 | 8 GiB | 80 GiB |
+
+These estimates assume one 10–20 MiB ZIP at a time. Budget separately for builds, replicas and backups. Test peak traffic, upload memory and restore time on your hardware.
+
+- 104 releases × (15 MiB ZIP + 4 MiB new blocks) ≈ 1.93 GiB. Add module sources, database, logs and 30% free space. Retained history still occupies disk.
+- 10,000 downloads of 5 MiB in 15 minutes need about 466 Mbit/s before overhead. Spread traffic with [staged delivery](/docs/rollout/).
+- A 4 GiB snapshot needs over 8 GiB of temporary space in the [restricted profile](/docs/production/#restrict-container-privileges). Provide extra RAM or a separate backup worker.
+
+## Running without Docker
+
+With Node 24, export the [environment variables](/docs/configuration/) above in the shell. Use an empty `data` directory.
+
+```sh
+npm ci --ignore-scripts
+export LISTEN_HOST=127.0.0.1
+export DATABASE_URL="file:$PWD/data/codepush.db" PACKAGES_DIR="$PWD/data/packages"
+npm run build && npm start
+```

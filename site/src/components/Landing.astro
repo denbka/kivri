@@ -1,0 +1,124 @@
+---
+import { sitePath } from '../origins.mjs';
+import { docsFor } from '../docs';
+import { features } from '../landing-content';
+import { landing } from '../i18n/landing';
+import type { Language } from '../i18n/languages';
+import Base from '../layouts/Base.astro';
+import AgentDialog from './AgentDialog.astro';
+import Examples from './Examples.astro';
+import Support from './Support.astro';
+
+interface Props {
+  lang: Language;
+}
+
+const { lang } = Astro.props;
+const t = landing[lang];
+const docs = docsFor(lang);
+
+const url = new URL(Astro.url.pathname, Astro.site).href;
+const website = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  '@id': new URL(sitePath + '/#website', Astro.site).href,
+  name: 'Rovi',
+  url: Astro.site!.href,
+  inLanguage: ['en', 'ru', 'de'],
+};
+const application = {
+  '@id': new URL(sitePath + '/#software', Astro.site).href,
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Rovi',
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Linux, macOS, Docker',
+  description: t.description,
+  featureList: features.map(([key]) => t.features[key][0]),
+  url,
+  mainEntityOfPage: url,
+  license: new URL(docs('licensing/'), Astro.site).href,
+  softwareHelp: new URL(docs(), Astro.site).href,
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: 0, url: new URL(docs('licensing/'), Astro.site).href },
+  inLanguage: lang,
+};
+---
+
+<Base lang={lang} jsonLd={[website, application]}>
+  <div class="wrap">
+    <section class="hero">
+      <div>
+        <p class="platform">{t.platform}</p>
+        <h1>
+          {t.headline}
+          <br />
+          {t.secondLine}
+          <span aria-hidden="true">.</span>
+        </h1>
+        <p class="lede">{t.lede}</p>
+        <div class="cta">
+          <a class="btn primary" href={`${sitePath}/demo/?lang=${lang}`}>
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+              <path
+                d="M5 3.5v13L16 10z"
+                fill="none"
+                stroke="currentColor"
+                stroke-linejoin="round"
+                stroke-width="1.8"
+              />
+            </svg>
+            {t.demo}
+          </a>
+          {sitePath ? (
+            <a class="btn" href={docs('ai/')}>
+              {t.agents}
+            </a>
+          ) : (
+            <AgentDialog lang={lang} />
+          )}
+        </div>
+        <div class="hero-links">
+          <a class="free start-local" href={docs('signed-ota/#run-the-local-demo')}>
+            {t.start}
+          </a>
+          <a class="free" href={docs('licensing/')}>
+            {t.free}
+          </a>
+        </div>
+      </div>
+      <Examples lang={lang} />
+    </section>
+
+    <section class="features" aria-labelledby="features">
+      <h2 id="features">{t.featuring}</h2>
+      <ul>
+        {features.map(([key, path, icon]) => (
+          <li>
+            <a href={docs(path)}>
+              <svg
+                width="23"
+                height="23"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.65"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d={icon} />
+              </svg>
+              <span>
+                <strong>{t.features[key][0]}</strong>
+                {t.features[key][1]}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <Support lang={lang} />
+  </div>
+</Base>

@@ -1,0 +1,109 @@
+---
+import { codes, languages, type Language } from '../i18n/languages';
+
+interface Props {
+  lang?: Language;
+}
+
+const lang = Astro.props.lang ?? (Astro.locals.starlightRoute.lang as Language);
+---
+
+<label class="locale">
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.7"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="9" />
+    <ellipse cx="12" cy="12" rx="4" ry="9" />
+    <path d="M3 12h18" />
+  </svg>
+  <select data-language aria-label={languages[lang].label} autocomplete="off">
+    {codes.map((code) => (
+      <option lang={code} value={code} selected={lang === code}>
+        {languages[code].name}
+      </option>
+    ))}
+  </select>
+</label>
+
+<style>
+  .locale {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: inherit;
+    font: 500 0.875rem/1.4 var(--sans, var(--sl-font));
+  }
+  select {
+    min-height: 2.5rem;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  option {
+    color: CanvasText;
+    background: Canvas;
+  }
+</style>
+
+<script>
+  import { isLanguage, localPath, type Language } from '../i18n/languages';
+  const prefix = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const preference = 'rovi.locale';
+  const lang = document.documentElement.lang;
+  const selectors = document.querySelectorAll<HTMLSelectElement>('select[data-language]');
+
+  function translatedUrl(next: Language) {
+    const url = new URL(location.href);
+    if (document.querySelector('[data-not-found]')) {
+      url.pathname = prefix + (next === 'en' ? '/404.html' : localPath(next, '/404/'));
+    } else {
+      url.pathname = prefix + localPath(next, url.pathname.slice(prefix.length));
+    }
+    return url;
+  }
+
+  // A fresh request to a canonical address must be stable in any browser locale.
+  if (location.pathname === prefix + '/') {
+    try {
+      const saved = localStorage.getItem(preference);
+      if (isLanguage(saved) && saved !== lang) location.replace(translatedUrl(saved));
+    } catch {
+      // The unprefixed site stays usable in English when storage is disabled.
+    }
+  }
+
+  function remember(next: Language) {
+    try {
+      localStorage.setItem(preference, next);
+    } catch {
+      // The URL also carries the selection.
+    }
+  }
+
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-locale-link]')) {
+    link.addEventListener('click', () => {
+      const language = link.dataset.localeLink;
+      if (language && isLanguage(language)) remember(language);
+    });
+  }
+
+  for (const select of selectors) {
+    select.addEventListener('change', () => {
+      const next = select.value;
+      if (!isLanguage(next)) return;
+      remember(next);
+      location.assign(translatedUrl(next));
+    });
+  }
+  window.addEventListener('pageshow', () => {
+    for (const select of selectors) select.value = lang;
+  });
+</script>

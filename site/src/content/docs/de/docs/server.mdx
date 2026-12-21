@@ -1,0 +1,48 @@
+---
+title: Server einrichten
+description: Starten Sie API und Console mit Docker Compose und schätzen Sie den Ressourcenbedarf.
+---
+
+## Lokale Einrichtung [#minimal-local-setup]
+
+Verwenden Sie für eine neue Installation ein leeres Datenverzeichnis. Erstellen Sie im Projektverzeichnis eine geschützte `.env`. Ersetzen Sie jeden Platzhalter durch einen eigenen Wert aus `openssl rand -hex 32`. Sichern Sie den Speicherschlüssel separat.
+
+```ini
+ADMIN_ACCESS_KEY=REPLACE_ADMIN
+STORAGE_ENCRYPTION_KEY=REPLACE_STORAGE
+PUBLIC_BASE_URL=https://updates.example.org
+STRICT_DELIVERY=true
+```
+
+Setzen Sie `PUBLIC_BASE_URL` auf die HTTPS-Adresse für Geräte. Richten Sie vor dem Verbinden einen [Geräte-Proxy](/de/docs/production/#separate-public-and-private-routes) ein. Für [ältere ZIP-Clients](/de/docs/quick-start/) ist eine eigene Installation nötig.
+
+```sh
+docker compose up -d --build
+curl -fsS http://127.0.0.1:3000/health
+```
+
+Prüfen Sie, ob `db` den Wert `ok` hat. Öffnen Sie die [Console](/de/docs/admin/) unter `http://127.0.0.1:8080`. Die interne API nutzt Port 3000. Compose synchronisiert beim Start das Schema. [Sichern Sie](/de/docs/operations/#back-up-and-restore) SQLite und Pakete in `./data` vor Updates gemeinsam.
+
+## Serverkapazität [#server-sizing]
+
+| Profil | vCPU | RAM | SSD |
+| --- | --- | --- | --- |
+| Pilot, SQLite | 2 | 4 GiB | 40 GiB |
+| Kleiner Produktivbetrieb, PostgreSQL | 4 | 8 GiB | 80 GiB |
+
+Die Schätzungen gelten für jeweils ein ZIP mit 10–20 MiB. Planen Sie Builds, Replikate und Sicherungen separat. Messen Sie Spitzenlast, Speicherbedarf beim Upload und Wiederherstellungszeit auf Ihrer Hardware.
+
+- 104 Releases × (15 MiB ZIP + 4 MiB neue Blöcke) ≈ 1,93 GiB. Berücksichtigen Sie Modulquellen, Datenbank, Protokolle und 30 % Reserve. Die Historie belegt weiterhin Speicher.
+- 10.000 Downloads zu je 5 MiB in 15 Minuten erfordern rund 466 Mbit/s ohne Protokollaufwand. Verteilen Sie die Last mit [Rollout-Stufen](/de/docs/rollout/).
+- Ein 4-GiB-Abbild braucht im [eingeschränkten Profil](/de/docs/production/#restrict-container-privileges) über 8 GiB temporären Speicher. Stellen Sie zusätzlichen RAM oder einen separaten Sicherungsdienst bereit.
+
+## Start ohne Docker [#running-without-docker]
+
+Exportieren Sie die genannten [Variablen](/de/docs/configuration/) in einer Shell mit Node 24. Verwenden Sie ein leeres Verzeichnis `data`.
+
+```sh
+npm ci --ignore-scripts
+export LISTEN_HOST=127.0.0.1
+export DATABASE_URL="file:$PWD/data/codepush.db" PACKAGES_DIR="$PWD/data/packages"
+npm run build && npm start
+```

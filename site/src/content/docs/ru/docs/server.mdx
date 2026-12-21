@@ -1,0 +1,48 @@
+---
+title: Установка сервера
+description: Запустите API и Console через Docker Compose и оцените ресурсы.
+---
+
+## Локальная установка [#minimal-local-setup]
+
+Для новой установки используйте пустой каталог данных. В корне проекта создайте закрытый файл `.env`. Замените каждую заглушку отдельным результатом `openssl rand -hex 32`. Сохраните копию ключа хранилища отдельно.
+
+```ini
+ADMIN_ACCESS_KEY=REPLACE_ADMIN
+STORAGE_ENCRYPTION_KEY=REPLACE_STORAGE
+PUBLIC_BASE_URL=https://updates.example.org
+STRICT_DELIVERY=true
+```
+
+В `PUBLIC_BASE_URL` укажите доступный устройствам адрес HTTPS. До подключения телефонов настройте [прокси для устройств](/ru/docs/production/#separate-public-and-private-routes). Для [старых ZIP-клиентов](/ru/docs/quick-start/) используйте отдельную установку.
+
+```sh
+docker compose up -d --build
+curl -fsS http://127.0.0.1:3000/health
+```
+
+Проверьте, что поле `db` равно `ok`. Откройте [Console](/ru/docs/admin/) по адресу `http://127.0.0.1:8080`. Закрытый API доступен на порту 3000. Compose синхронизирует схему при запуске. Перед обновлением [сохраните вместе](/ru/docs/operations/#back-up-and-restore) SQLite и пакеты из `./data`.
+
+## Ресурсы сервера [#server-sizing]
+
+| Профиль | vCPU | ОЗУ | SSD |
+| --- | --- | --- | --- |
+| Пилот, SQLite | 2 | 4 ГиБ | 40 ГиБ |
+| Небольшой продакшен, PostgreSQL | 4 | 8 ГиБ | 80 ГиБ |
+
+Оценки предполагают загрузку по одному ZIP размером 10–20 МиБ. Сборки, реплики и резервные копии считайте отдельно. Измерьте пиковый трафик, память при загрузке и время восстановления на своём оборудовании.
+
+- 104 релиза × (15 МиБ ZIP + 4 МиБ новых блоков) ≈ 1,93 ГиБ. Добавьте исходники модулей, базу, логи и 30 % запаса. История занимает место и после остановки релиза.
+- 10 000 загрузок по 5 МиБ за 15 минут потребуют около 466 Мбит/с без служебного трафика. Распределите нагрузку [по этапам](/ru/docs/rollout/).
+- Для снимка 4 ГиБ [изолированному профилю](/ru/docs/production/#restrict-container-privileges) нужно больше 8 ГиБ временного пространства. Добавьте память или выделите отдельный узел резервного копирования.
+
+## Запуск без Docker [#running-without-docker]
+
+В оболочке с Node 24 экспортируйте указанные выше [переменные](/ru/docs/configuration/). Используйте пустой каталог `data`.
+
+```sh
+npm ci --ignore-scripts
+export LISTEN_HOST=127.0.0.1
+export DATABASE_URL="file:$PWD/data/codepush.db" PACKAGES_DIR="$PWD/data/packages"
+npm run build && npm start
+```

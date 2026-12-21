@@ -1,0 +1,14 @@
+---
+title: API explorer
+description: Build a curl request for a device, management or monitoring endpoint.
+tableOfContents: false
+---
+import Explorer from '../../../components/Explorer.astro';
+
+Choose a request and edit its path, query fields or JSON. Clear optional query fields to use server defaults. The page builds a local cURL command. It never sends your example to the API.
+
+<Explorer />
+
+[Download OpenAPI 3.0](/openapi.json) · [Read the HTTP reference](/docs/api/)
+
+Set `CODEPUSH_SERVER_URL` and `CODEPUSH_ACCESS_KEY` in your shell. Metrics use `METRICS_TOKEN`. Review writes before running them. Replace sample hashes, public keys, signatures and device identifiers with values from your environment.

@@ -1,0 +1,37 @@
+---
+title: Docs MCP für KI-Agenten
+description: Durchsuchen Sie Anleitungen und CLI-Hilfe im Editor.
+---
+
+import AgentInstall from '../../../../components/AgentInstall.astro';
+
+Öffnen Sie zum direkten Lesen den [Markdown-Index](/llms.txt), die [SDK-Anleitung](/de/docs/sdk.md) oder [OpenAPI](/openapi.json). Docs MCP bietet nur lesenden Zugriff auf öffentliche Dokumentation. Es hat keinen Zugriff auf Projekte oder Releases. Senden Sie keine Geheimnisse oder Kundendaten.
+
+[Alle Anleitungen in einer Datei](/de/llms-full.txt)
+
+## Client verbinden [#connect-a-client]
+
+Wählen Sie einen Client und prüfen Sie die Adresse. Lassen Sie die Authentifizierung leer. Codex speichert die Verbindung im Benutzerprofil, Claude Code im aktuellen Projekt.
+
+<AgentInstall />
+
+## Beispielfrage [#try-a-question]
+
+> Wie setze ich ein einzelnes Modul zurück und behalte alle anderen Versionen bei? Verlinke die Anleitung und zeige die Befehle, ohne sie auszuführen.
+
+Setzen Sie `lang` in `search_docs` auf `de`, `en` oder `ru`. Übergeben Sie `slug` und `section` aus dem Ergebnis an `read_doc`. `get_cli_help` liefert die originale CLI-Hilfe dieses Builds. Setzen Sie `topic` auf `push` für Release-Optionen, `module` für Module oder `all` für alle Befehle. Prüfen Sie vor der Ausführung die [Rollback-Anleitung](/de/docs/module-release/#5-roll-back-one-module).
+
+## Lokal testen oder selbst hosten [#run-locally-or-self-host]
+
+Starten Sie im Projektverzeichnis mit Node 24 und öffnen Sie die angezeigte Adresse. Leiten Sie beim Hosting nur `POST /mcp` an `127.0.0.1:8787` weiter. Behalten Sie Host und Origin bei. Statische Dateien allein beantworten keine MCP-Anfragen.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix site
+npm ci --ignore-scripts --prefix site/mcp
+npm run demo:mcp
+```
+
+## Zugriff beenden [#keep-access-limited]
+
+Entfernen Sie `rovi-docs` im Editor oder führen Sie `codex mcp remove rovi-docs` oder `claude mcp remove --scope local rovi-docs` im selben Projekt aus.

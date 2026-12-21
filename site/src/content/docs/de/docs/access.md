@@ -1,0 +1,59 @@
+---
+title: Zugriff und Schlüsselrotation
+description: Trennen Sie Betrieb, Prüfung und CI. Hinterlegen und wechseln Sie öffentliche Schlüssel.
+---
+
+## Persönliche Schlüssel [#personal-keys]
+
+Verwenden Sie den Startschlüssel nur für die Einrichtung. Vergeben Sie eigene Identitäten pro Person und Dienst. Verwahren Sie Zugangsdaten sicher. Die gleichen Rollen sind über die [Unternehmensanmeldung](/de/docs/identity/) verfügbar.
+
+| Rolle | Rechte |
+| --- | --- |
+| `viewer` | Deployments und Analysen lesen |
+| `operator` | Veröffentlichen, Einstellungen und Rollout ändern |
+| `approver` | Änderungen anderer prüfen |
+| `ci` | Eingeschränkt veröffentlichen, keine Freigabe oder Schlüsselverwaltung |
+| `admin` | Globale Verwaltung |
+
+```sh
+rovi keys create operator --role operator \
+  --scope '{"app":"Wallet-iOS","deployments":["Staging","Production"]}'
+rovi keys create reviewer --role approver \
+  --scope '{"app":"Wallet-iOS","deployments":["Staging","Production"]}'
+rovi keys create build --role ci \
+  --scope '{"app":"Wallet-iOS","deployments":["Staging","Production"]}'
+```
+
+Mit `teams` begrenzen Sie Modulveröffentlichungen oder Eigentümerfreigaben. Die abschließende Prüfung braucht Zugriff auf das gesamte Deployment. `keys rotate` entwertet den alten Schlüssel sofort.
+
+### Audit-Protokoll exportieren [#export-audit-records]
+
+Nutzen Sie eine Identität ohne App-Einschränkung und unabhängigen Speicher. Ein fortgesetzter Export liest ältere Einträge. Entfernen Sie Duplikate anhand der ID.
+
+```sh
+rovi audit --limit 500 --export audit.ndjson
+rovi audit --export audit.ndjson --resume
+rovi audit --after "$PREVIOUS_NEWEST_ID" --export recent.ndjson
+```
+
+## Konfigurationssignaturen prüfen [#pin-configuration-responses]
+
+Erzeugen Sie außerhalb der App ein eigenes RSA-Schlüsselpaar mit `rovi keygen --out ~/.config-keys`. Binden Sie die private PEM-Datei unter `CONFIG_SIGNING_KEY_FILE` schreibgeschützt ein oder setzen Sie `CONFIG_SIGNING_KEY_BASE64`. Prüfen Sie den öffentlichen Fingerabdruck unabhängig und übergeben Sie den öffentlichen PEM-Pfad mit `init --config-public-key`.
+
+Aktivieren Sie `REQUIRE_SIGNED_CONFIG=true`, sobald die Clients bereit sind. Jede Anfrage benötigt eine neue Nonce. Signierte Werte gelten fünf Minuten. [Aktualisieren](/de/docs/settings-review/#refresh-on-active-devices) Sie diese rechtzeitig.
+
+## Release-Schlüssel wechseln [#rotate-a-release-key]
+
+Veröffentlichen Sie vor dem Wechsel einen Build mit beiden Schlüsseln. Nutzen Sie `--keep-previous` für den geplanten Übergang. Entfernen Sie den alten Schlüssel erst nach dem Umstieg aus Server und nächstem Build. Bei Kompromittierung wechseln Sie ohne Übergang zu neuem Vertrauensanker und neuer Laufzeit. Der Server kann eingebettete Schlüssel nicht widerrufen.
+
+```sh
+rovi app signing Wallet-iOS --public-key next.pem --keep-previous
+```
+
+Entfernen Sie den alten Schlüssel erst, wenn die Clients umgestellt sind.
+
+```sh
+rovi app signing Wallet-iOS --retire-previous
+```
+
+Für Konfigurationen verwenden Sie `init --previous-config-public-key old.pem` zusammen mit dem neuen Hauptschlüssel. Wechseln Sie nach dem Umstieg den Signaturschlüssel und entfernen Sie den alten im nächsten Build.

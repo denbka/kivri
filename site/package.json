@@ -1,0 +1,34 @@
+{
+  "name": "@rovi/site",
+  "version": "0.1.0",
+  "license": "FSL-1.1-ALv2",
+  "private": true,
+  "description": "Public landing page and documentation for Rovi",
+  "type": "module",
+  "scripts": {
+    "console:demo": "npm --prefix ../admin run build:demo",
+    "dev": "npm run console:demo && astro dev",
+    "build": "npm run console:demo && astro build && node scripts/build-mcp.mjs dist",
+    "preview": "astro preview",
+    "build:pages": "node scripts/build-pages.mjs",
+    "build:docs": "node scripts/build-docs.mjs && node scripts/build-mcp.mjs dist-docs"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "3.7.4",
+    "@astrojs/starlight": "0.42.7",
+    "astro": "7.5.2",
+    "sharp": "0.35.5"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
+  },
+  "devDependencies": {
+    "pagefind": "1.5.2",
+    "playwright": "1.66.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denbka/rovi.git",
+    "directory": "site"
+  }
+}

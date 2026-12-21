@@ -1,0 +1,12 @@
+**
+!LICENSE
+!cli/LICENSE
+!infra/images/debian.sh
+!site/dist/mcp-docs.json
+!site/dist-docs/mcp-docs.json
+!site/mcp/package.json
+!site/mcp/package-lock.json
+!site/mcp/catalog.mjs
+!site/mcp/http.mjs
+!site/mcp/service.mjs
+!site/mcp/start.mjs
