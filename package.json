@@ -1,0 +1,67 @@
+{
+  "name": "rovi",
+  "version": "0.1.0",
+  "license": "FSL-1.1-ALv2",
+  "private": true,
+  "description": "Self-hosted OTA updates for React Native with signed releases, staged rollouts, rollbacks and feature flags.",
+  "workspaces": [
+    "server",
+    "cli",
+    "admin"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace server",
+    "start": "npm run start:prod --workspace server",
+    "dev": "npm run start:dev --workspace server",
+    "test": "npm test --workspace server",
+    "cli": "node cli/bin/rovi.mjs",
+    "console:dev": "npm run dev --workspace admin",
+    "admin:dev": "npm run console:dev",
+    "console:build": "npm run build --workspace admin",
+    "admin:build": "npm run console:build",
+    "site:dev": "npm --prefix site run dev",
+    "site:build": "npm --prefix site run build",
+    "site:pages": "npm --prefix site run build:pages",
+    "sdk:build": "npm --prefix sdk run build",
+    "test:e2e": "node --test tests/*.mjs",
+    "verify": "npm run build && npm --prefix sdk test && npm test --workspace server -- --runInBand && npm run console:build && npm run test:e2e",
+    "docs:build": "npm --prefix site run build:docs",
+    "pack:release": "node scripts/pack-release.mjs",
+    "pack:kit": "node scripts/pack-kit.mjs",
+    "docs:check": "node site/scripts/check-docs.mjs",
+    "test:example": "node --test infra/qa/mobile/example.test.mjs",
+    "test:init": "node --test infra/qa/mobile/init.test.mjs",
+    "test:browser": "NODE_PATH=./site/node_modules node --test admin/tests/*.cjs && node site/scripts/browser-check.cjs",
+    "demo": "npm run build && npm run sdk:build && node scripts/demo.mjs",
+    "demo:modules": "npm run build && npm run sdk:build && node scripts/demo-modules.mjs",
+    "demo:admin": "npm run demo:console",
+    "demo:console": "npm run console:build && npm run demo:modules -- --console",
+    "format": "prettier --write --config .prettierrc.json \"{admin,server,cli,sdk,site,infra,scripts,tests,example}/**/*.{js,jsx,ts,tsx,cjs,mjs,css,astro,json}\" package.json .prettierrc.json",
+    "format:check": "prettier --check --config .prettierrc.json \"{admin,server,cli,sdk,site,infra,scripts,tests,example}/**/*.{js,jsx,ts,tsx,cjs,mjs,css,astro,json}\" package.json .prettierrc.json",
+    "deps:check": "node scripts/check-dependencies.mjs",
+    "storage": "node server/dist/infra/storage.js",
+    "production:check": "node scripts/production-check.mjs",
+    "deps:sbom": "node scripts/sbom.mjs",
+    "demo:example": "npm run build && npm run sdk:build && node infra/qa/mobile/start.mjs --example",
+    "demo:mobile": "npm run build && npm run sdk:build && node infra/qa/mobile/start.mjs",
+    "docs:mcp": "node site/mcp/start.mjs",
+    "demo:mcp": "node site/scripts/demo-mcp.mjs",
+    "test:pages": "node site/scripts/check-pages.mjs",
+    "test:mcp": "node --test site/mcp/tests/*.mjs"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "overrides": {
+    "glob": "14.0.6",
+    "minimatch@>=7": "11.0.13"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3",
+    "prettier-plugin-astro": "1.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denbka/rovi.git"
+  }
+}
