@@ -1,0 +1,5 @@
+# Example for an app repository with this fixture at its root.
+*                     @example/mobile-platform
+/training/            @example/practice
+/progress/            @example/learning
+/.github/             @example/mobile-platform

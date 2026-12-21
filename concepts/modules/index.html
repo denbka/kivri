@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>LinguaPath — Модули · Макет now-codepush</title>
+    <style>
+      :root {
+        --ink: #171717;
+        --muted: #60636a;
+        --line: #dedfe3;
+        --tray: #f6f7f9;
+        --accent: #244ec5;
+        --tint: #ecf1ff;
+        --good: #096745;
+        --warning: #914004;
+        font:
+          15px/1.48 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          Arial,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      p,
+      h1,
+      h2,
+      h3,
+      ul,
+      dl,
+      dd {
+        margin: 0;
+      }
+      body {
+        background: white;
+      }
+      button,
+      select {
+        color: inherit;
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+        padding: 9px 14px;
+        border: 1px solid var(--line);
+        background: white;
+        border-radius: 8px;
+        font-weight: 550;
+        min-height: 40px;
+      }
+      button:hover,
+      select:hover {
+        background: var(--tray);
+        border-color: #a1a5b0;
+      }
+      button:disabled {
+        background: var(--tray);
+        color: var(--muted);
+        border-color: var(--line);
+        cursor: not-allowed;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      button.primary {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: white;
+      }
+      button.primary:hover {
+        background: #363636;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h1 {
+        font-size: clamp(28px, 3vw, 34px);
+        letter-spacing: -0.05em;
+        line-height: 1.15;
+      }
+      h2 {
+        font-size: 22px;
+        letter-spacing: -0.035em;
+        line-height: 1.25;
+      }
+      p,
+      small,
+      dt {
+        color: var(--muted);
+      }
+      small,
+      dt {
+        font-size: 13px;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .spread {
+        justify-content: space-between;
+      }
+      .wrap {
+        width: min(1150px, 93%);
+        margin: auto;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+      }
+      header .wrap {
+        min-height: 70px;
+        gap: 16px;
+        padding: 12px 0;
+      }
+      .brand {
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.06em;
+        gap: 10px;
+      }
+      .brand::before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border: 8px solid var(--ink);
+      }
+      header small {
+        border-left: 1px solid var(--line);
+        padding-left: 17px;
+      }
+      #reset {
+        margin-left: auto;
+        font-size: 13px;
+        gap: 7px;
+        min-height: 34px;
+        padding: 6px 10px;
+      }
+      .title {
+        margin: 38px 0 25px;
+        align-items: baseline;
+      }
+      .crumb {
+        font-weight: 550;
+        font-size: 17px;
+        gap: 14px;
+      }
+      .crumb > span {
+        color: #b0b0b0;
+      }
+      .env {
+        font-size: 14px;
+        gap: 5px;
+      }
+      .env svg {
+        width: 15px;
+        height: 15px;
+      }
+      .label {
+        color: var(--accent);
+        font-weight: 600;
+        font-size: 13px;
+        background: var(--tint);
+        padding: 4px 10px;
+        border-radius: 6px;
+      }
+      .work {
+        display: grid;
+        grid-template-columns: 1.33fr 1fr;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .composition,
+      .controls {
+        min-width: 0;
+        padding: clamp(20px, 2.4vw, 32px);
+      }
+      .controls {
+        border-left: 1px solid var(--line);
+        background: #fafafa;
+      }
+      .summary {
+        font-size: 14px;
+        margin-top: 8px;
+        max-width: 60ch;
+      }
+      .matrix {
+        margin: 25px 0 26px;
+      }
+      .version-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) repeat(2, 1fr);
+        align-items: center;
+        text-align: center;
+        gap: 4px;
+      }
+      .version-row > :first-child {
+        text-align: left;
+      }
+      .columns {
+        font-size: 13px;
+        color: var(--muted);
+        padding: 0 12px 12px;
+      }
+      .columns strong {
+        font-weight: 600;
+        display: block;
+        font-size: 16px;
+        color: var(--ink);
+      }
+      .columns .alt,
+      .columns .alt strong {
+        color: var(--accent);
+      }
+      .module {
+        width: 100%;
+        border: 0;
+        border-top: 1px solid var(--line);
+        border-radius: 0;
+        padding: 14px 12px;
+        font-size: 15px;
+        font-weight: 450;
+      }
+      .module:hover {
+        background: var(--tray);
+        border-color: var(--line);
+      }
+      .module[aria-pressed='true'] {
+        border-radius: 7px;
+        background: var(--tint);
+        color: var(--accent);
+        box-shadow: inset 3px 0 0 var(--accent);
+        border-top-color: transparent;
+      }
+      .module[aria-pressed='true'] + .module {
+        border-color: transparent;
+      }
+      .module b {
+        font-weight: 600;
+        display: block;
+      }
+      .module small {
+        font-size: 12px;
+      }
+      .changed {
+        font-weight: 700;
+        color: var(--accent);
+      }
+      .meter-head {
+        margin: 2px 0 10px;
+        font-size: 14px;
+      }
+      .meter-head b {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .meter {
+        display: grid;
+        grid-template-columns: repeat(100, 1fr);
+        gap: 2px;
+      }
+      .meter i {
+        background: #dfe2e8;
+        height: 32px;
+        border-radius: 2px;
+      }
+      .meter i.new {
+        background: var(--accent);
+      }
+      #distribution {
+        margin: 12px 0 0;
+        font-size: 13px;
+        min-height: 40px;
+      }
+      .state {
+        font-weight: 550;
+        font-size: 13px;
+        color: var(--good);
+        gap: 7px;
+      }
+      .state::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .warning {
+        color: var(--warning);
+      }
+      label {
+        display: block;
+        font-size: 13px;
+        color: var(--muted);
+        margin: 22px 0 6px;
+      }
+      select {
+        width: 100%;
+        font-size: 15px;
+        padding: 10px;
+      }
+      .checks {
+        list-style: none;
+        padding: 0;
+        margin: 18px 0;
+        font-size: 14px;
+      }
+      .checks li {
+        display: flex;
+        gap: 9px;
+        align-items: baseline;
+        margin: 8px 0;
+      }
+      .checks li::before {
+        content: '✓';
+        font-weight: 700;
+        color: var(--good);
+      }
+      .checks .warning::before {
+        content: '×';
+        color: var(--warning);
+      }
+      .stats {
+        display: flex;
+        gap: 32px;
+        margin: 18px 0 5px;
+        padding-top: 16px;
+        border-top: 1px solid var(--line);
+      }
+      dd {
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 21px;
+      }
+      .reason {
+        font-size: 13px;
+        margin-top: 14px;
+      }
+      .reason:empty {
+        display: none;
+      }
+      .details {
+        margin-top: 22px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+        font-size: 14px;
+      }
+      .details p {
+        margin: 8px 0 18px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 550;
+      }
+      .explain {
+        margin: 24px 0 32px;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+      .explain details {
+        border-top: 1px solid var(--line);
+        padding: 16px 3px;
+      }
+      .explain p {
+        max-width: 82ch;
+        margin-top: 10px;
+      }
+      .history {
+        margin: 14px 0 0;
+        padding-left: 22px;
+        color: var(--muted);
+      }
+      .history li {
+        margin: 6px 0;
+      }
+      dialog {
+        color: inherit;
+        border: 0;
+        border-radius: 15px;
+        width: min(92%, 480px);
+        padding: 26px;
+      }
+      dialog::backdrop {
+        background: #0b0d1759;
+      }
+      dialog p {
+        margin: 16px 0;
+        font-size: 14px;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      @media (max-width: 940px) {
+        .work {
+          grid-template-columns: 1fr;
+        }
+        .controls {
+          border: 0;
+          border-top: 1px solid var(--line);
+        }
+        .wrap {
+          max-width: 700px;
+        }
+        .title {
+          margin-top: 24px;
+        }
+        .module {
+          padding: 10px 12px;
+        }
+        #distribution {
+          min-height: auto;
+        }
+        .meter i {
+          height: 24px;
+        }
+      }
+      @media (max-width: 570px) {
+        .wrap {
+          width: calc(100% - 28px);
+        }
+        header .wrap {
+          gap: 8px;
+        }
+        header small {
+          width: 100%;
+          order: 3;
+          border: 0;
+          padding: 0;
+        }
+        .title {
+          margin-bottom: 18px;
+        }
+        .title,
+        .crumb {
+          gap: 8px;
+        }
+        .title > .row:last-child {
+          width: 100%;
+        }
+        .composition,
+        .controls {
+          padding: 18px 14px;
+        }
+        .module,
+        .columns {
+          padding-left: 8px;
+          padding-right: 2px;
+          font-size: 13px;
+        }
+        .columns {
+          font-size: 11px;
+        }
+        .module small {
+          font-size: 11px;
+        }
+        .version-row {
+          grid-template-columns: minmax(0, 1.65fr) repeat(2, 1fr);
+        }
+        .matrix {
+          margin: 18px 0;
+        }
+        .meter {
+          gap: 1px;
+        }
+        .meter-head {
+          font-size: 12px;
+        }
+        h2 {
+          font-size: 20px;
+        }
+        .actions button {
+          flex-grow: 1;
+        }
+        .stats {
+          gap: 22px;
+        }
+        .summary {
+          font-size: 13px;
+        }
+        select {
+          font-size: 14px;
+        }
+        .reason {
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <div class="brand row">now-codepush</div>
+        <small>Макет · Вымышленные данные, без подключения к серверу</small>
+        <button id="reset" class="row">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 5v6h6M3 11a9 9 0 1 1 2 7" /></svg
+          >Сбросить
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="title row spread">
+        <div class="row crumb">
+          <h1>LinguaPath</h1>
+          <span>/</span>
+          <div class="row env">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg
+            >Production
+          </div>
+          <span>/</span>Модули
+        </div>
+        <div class="row">
+          <small>Базовое приложение</small><span class="label">iOS 6.4.0</span>
+        </div>
+      </div>
+      <div class="work">
+        <section class="composition" aria-labelledby="composition-title">
+          <h2 id="composition-title">Состав приложения</h2>
+          <p class="summary">Выберите раздел, чтобы посмотреть его версии и зависимости.</p>
+          <div class="matrix">
+            <div class="version-row columns">
+              <span>Модуль и команда</span>
+              <span>Основная <strong id="baseShare"></strong></span>
+              <span class="alt">Раскатка <strong id="newShare"></strong></span>
+            </div>
+            <div id="modules" role="group" aria-label="Выбор модуля"></div>
+          </div>
+          <div class="row spread meter-head">
+            <b id="meterNew"></b><span id="meterBase"></span>
+          </div>
+          <div class="meter" id="meter" aria-hidden="true"></div>
+          <p id="distribution"></p>
+        </section>
+
+        <section class="controls" aria-labelledby="moduleTitle">
+          <div class="row spread">
+            <h2 id="moduleTitle"></h2>
+            <span class="state row" id="status"></span>
+          </div>
+          <p class="summary" id="description"></p>
+          <div id="release">
+            <label for="version">Сборка из CI</label>
+            <select id="version">
+              <option value="2.5.0">2.5.0 — Повторение слов</option>
+              <option value="2.6.0">2.6.0 — Оценка произношения</option>
+            </select>
+            <ul class="checks">
+              <li>Подпись пакета подтверждена</li>
+              <li id="contract"></li>
+              <li id="payload"></li>
+            </ul>
+            <div id="metrics">
+              <dl class="stats">
+                <div>
+                  <dt>Открытия</dt>
+                  <dd>2 000</dd>
+                </div>
+                <div>
+                  <dt>Ошибки</dt>
+                  <dd>0,2 %</dd>
+                </div>
+                <div>
+                  <dt>В 2.4.0</dt>
+                  <dd>0,3 %</dd>
+                </div>
+              </dl>
+              <small>Первый час на 5 % · Только открытия тренажёра</small>
+            </div>
+            <div class="actions">
+              <button id="advance" class="primary"></button>
+              <button id="pause">Пауза</button>
+              <button id="rollback">Откатить</button>
+              <button id="return" hidden>Вернуться к 2.5.0</button>
+            </div>
+            <p class="reason" id="reason"></p>
+          </div>
+          <div class="details" id="inspect" hidden>
+            <strong>Зависимости</strong>
+            <p id="dependency"></p>
+            <strong>Последняя сборка</strong>
+            <p id="stable"></p>
+            <button id="training">К раскатке тренажёра</button>
+          </div>
+        </section>
+      </div>
+      <div class="explain">
+        <details>
+          <summary>Как это сработает на устройстве</summary>
+          <p>
+            В приложении заранее есть точки входа в разделы и встроенный запасной набор. CI
+            подписывает сборки. После проверки совместимости и одобрения выпуска подписывается
+            полный список версий с хешами для каждой группы.
+          </p>
+          <p>
+            SDK проверяет список и файлы, загружает недостающие данные и переключает весь набор
+            при следующем запуске. Если загрузка оборвалась, остаётся прежний набор. При сбое
+            запуска нужен локальный возврат к последнему исправному набору.
+          </p>
+          <p>
+            Модули разделяют среду выполнения. Для платежей и прав доступа решение остаётся на
+            сервере приложения.
+          </p>
+        </details>
+        <details>
+          <summary>История действий в макете <span id="count"></span></summary>
+          <ol id="history" class="history"></ol>
+        </details>
+      </div>
+      <div id="announcement" class="sr-only" role="status"></div>
+    </main>
+    <dialog aria-labelledby="reviewTitle" aria-describedby="reviewText">
+      <h2 id="reviewTitle"></h2>
+      <p id="reviewText"></p>
+      <p>
+        В Production другой сотрудник проверяет состав и долю устройств. После одобрения сервис
+        подписи выпускает новую ревизию. Здесь оба шага имитируются.
+      </p>
+      <div class="actions">
+        <button id="cancel" autofocus>Отмена</button
+        ><button class="primary" id="approve">Имитировать одобрение</button>
+      </div>
+    </dialog>
+    <script>
+      const byId = (id) => document.getElementById(id);
+      const dialog = document.querySelector('dialog');
+      const trainer = 'Тренажёр';
+      const catalog = [
+        {
+          name: 'Уроки',
+          team: 'Курсы',
+          version: '3.8.1',
+          summary: 'Содержание урока и переход к упражнениям.',
+          depends: 'Навигация 2 и прогресс 1. Урок открывает тренажёр через маршрут приложения.',
+        },
+        { name: trainer, team: 'Практика', version: '2.4.0' },
+        {
+          name: 'Словарь',
+          team: 'Лексика',
+          version: '1.9.2',
+          summary: 'Списки слов и сохранённые выражения.',
+          depends: 'Хранилище слов 2. Тренажёр получает слова через тот же интерфейс приложения.',
+        },
+        {
+          name: 'Профиль',
+          team: 'Аккаунт',
+          version: '1.3.4',
+          summary: 'Настройки пользователя и его статистика.',
+          depends: 'Сессия 2 и прогресс 1. Доступ к данным проверяет сервер.',
+        },
+      ];
+
+      const stops = [0, 5, 25, 50, 100];
+      let selected, stage, paused, proposal;
+
+      function log(message) {
+        const event = document.createElement('li');
+        event.textContent = message;
+        byId('history').append(event);
+        byId('count').textContent = '(' + byId('history').childElementCount + ')';
+        byId('announcement').textContent = message;
+      }
+
+      function selectModule(entry) {
+        selected = entry;
+        byId('version').value = '2.5.0';
+        render();
+        byId('announcement').textContent = entry.name + '. ' + byId('description').textContent;
+      }
+
+      function makeModule(entry) {
+        const button = document.createElement('button');
+        button.className = 'version-row module';
+        button.innerHTML = '<span><b></b><small></small></span><span></span><span></span>';
+        button.querySelector('b').textContent = entry.name;
+        button.querySelector('small').textContent = entry.team;
+        button.children[1].textContent = entry.version;
+        button.addEventListener('click', () => {
+          selectModule(entry);
+          if (window.matchMedia('(max-width: 940px)').matches) {
+            document.querySelector('.controls').scrollIntoView({ block: 'nearest' });
+          }
+        });
+        byId('modules').append(button);
+        return button;
+      }
+
+      const rows = catalog.map(makeModule);
+      const ticks = Array.from({ length: 100 }, () =>
+        byId('meter').appendChild(document.createElement('i')),
+      );
+
+      function renderComposition() {
+        const offered = paused ? 0 : stage;
+        byId('baseShare').textContent = 100 - offered + ' %';
+        byId('newShare').textContent = offered + ' %';
+
+        catalog.forEach((entry, index) => {
+          const row = rows[index];
+          const change = entry.name === trainer && offered > 0;
+          const candidate = change ? '2.5.0' : entry.version;
+          row.setAttribute('aria-pressed', String(selected === entry));
+          row.children[2].textContent = offered ? candidate : '—';
+          row.children[2].classList.toggle('changed', change);
+          row.setAttribute(
+            'aria-label',
+            entry.name +
+              ', ' +
+              entry.team +
+              '. Основная версия ' +
+              entry.version +
+              (offered ? '. В раскатке ' + candidate : '. Раскатка остановлена'),
+          );
+        });
+
+        byId('meterNew').textContent = 'Тренажёр 2.5.0 · ' + offered + ' %';
+        byId('meterBase').textContent = '2.4.0 · ' + (100 - offered) + ' %';
+        ticks.forEach((tick, index) => tick.classList.toggle('new', index < offered));
+        let note =
+          'Доля совместимых устройств, которым предложат новый тренажёр. Остальные разделы одинаковы в обеих группах.';
+        if (paused)
+          note =
+            'Новые предложения 2.5.0 приостановлены. Уже полученные пакеты остаются на устройствах. До паузы доля составляла ' +
+            stage +
+            ' %.';
+        else if (!stage)
+          note =
+            'Всем предложен набор с тренажёром 2.4.0. Для применения отката устройство должно получить и активировать новую ревизию.';
+        else if (stage === 100)
+          note =
+            'Всем совместимым устройствам предложен тренажёр 2.5.0. Фактические установки могут отставать.';
+        byId('distribution').textContent = note;
+      }
+
+      function releaseStatus(blocked) {
+        if (blocked) return 'Несовместимо';
+        if (paused) return 'На паузе';
+        if (!stage) return 'Откат';
+        return stage === 100 ? 'Выпущено' : 'Идёт раскатка';
+      }
+
+      function render() {
+        renderComposition();
+        const isTrainer = selected.name === trainer;
+        const blocked = byId('version').value === '2.6.0';
+        const status = byId('status');
+        byId('moduleTitle').textContent = selected.name;
+        byId('release').hidden = !isTrainer;
+        byId('inspect').hidden = isTrainer;
+        status.classList.toggle('warning', isTrainer && (paused || blocked));
+
+        if (!isTrainer) {
+          status.textContent = 'Стабильно';
+          byId('description').textContent = selected.summary;
+          byId('dependency').textContent = selected.depends;
+          byId('stable').textContent =
+            selected.version + ' · Для всех групп. Новых сборок в CI нет.';
+          return;
+        }
+        status.textContent = releaseStatus(blocked);
+        byId('description').textContent = blocked
+          ? 'Проверка следующей сборки. Текущая раскатка не меняется.'
+          : 'Команда «Практика» обновляет только упражнения.';
+        byId('contract').textContent = blocked
+          ? 'Для 2.6.0 нужен модуль речи 2. В iOS 6.4.0 его нет.'
+          : 'Хранилище слов 2 и аудио 1 доступны в iOS 6.4.0';
+        byId('contract').classList.toggle('warning', blocked);
+        byId('payload').textContent = blocked
+          ? 'Остальные зависимости совместимы'
+          : 'К загрузке 184 КБ · Остальные модули из кеша';
+        byId('metrics').hidden = blocked || !stage;
+        byId('pause').hidden = blocked || paused || !stage;
+        byId('rollback').hidden = blocked || !stage;
+        byId('return').hidden = !blocked;
+        byId('advance').disabled = blocked;
+        byId('advance').hidden = !blocked && !paused && stage === 100;
+        const next = stops[stops.indexOf(stage) + 1] ?? 100;
+        byId('advance').textContent = blocked
+          ? 'Выпуск заблокирован'
+          : paused
+            ? 'Продолжить на ' + stage + ' %'
+            : (stage ? 'Расширить до ' : 'Запустить на ') + next + ' %';
+        let note = 'Для изменения доли и отката нужно второе одобрение. Пауза действует сразу.';
+        if (blocked)
+          note =
+            'Выпустите новую версию приложения с поддержкой речи или пересоберите тренажёр без этой зависимости.';
+        else if (paused)
+          note =
+            'Пауза останавливает новые предложения. Чтобы вернуть версию 2.4.0, оформите откат.';
+        else if (!stage)
+          note =
+            'Выпущена новая ревизия с тренажёром 2.4.0. Уроки, словарь и профиль остались прежними.';
+        else if (stage === 100)
+          note = 'Чтобы остановить новые предложения, поставьте раскатку на паузу.';
+        byId('reason').textContent = note;
+      }
+
+      function review(target) {
+        proposal = target;
+        byId('reviewTitle').textContent = target
+          ? 'Тренажёр 2.5.0 для ' + target + ' %'
+          : 'Вернуть тренажёр 2.4.0';
+        const action = target
+          ? 'Предложить 2.5.0 выбранной группе при следующей проверке.'
+          : 'Выпустить новую ревизию с 2.4.0 для всей группы. Уже открытое упражнение не прервётся.';
+        byId('reviewText').textContent =
+          action + ' Уроки, словарь и профиль сохранят текущие версии.';
+        dialog.showModal();
+      }
+
+      byId('advance').onclick = () => review(paused ? stage : stops[stops.indexOf(stage) + 1]);
+      byId('rollback').onclick = () => review(0);
+      byId('cancel').onclick = () => dialog.close();
+      byId('approve').onclick = () => {
+        dialog.close();
+        stage = proposal;
+        paused = false;
+        log(
+          stage
+            ? 'Одобрена выдача тренажёра 2.5.0 для ' + stage + ' %.'
+            : 'Одобрен откат на 2.4.0. Подписана новая ревизия набора.',
+        );
+        render();
+        (byId('advance').hidden ? byId('pause') : byId('advance')).focus();
+      };
+
+      byId('pause').onclick = () => {
+        paused = true;
+        log('Новые предложения 2.5.0 остановлены на этапе ' + stage + ' %.');
+        render();
+        byId('advance').focus();
+      };
+
+      byId('version').onchange = () => {
+        render();
+        byId('announcement').textContent = byId('contract').textContent;
+      };
+
+      function backToTrainer() {
+        selectModule(catalog.find((entry) => entry.name === trainer));
+        byId('version').focus();
+      }
+
+      byId('return').onclick = backToTrainer;
+      byId('training').onclick = backToTrainer;
+
+      function reset() {
+        stage = 5;
+        paused = false;
+        byId('history').replaceChildren();
+        selectModule(catalog.find((entry) => entry.name === trainer));
+        log('Тренажёр 2.5.0 одобрен для 5 % совместимых устройств.');
+      }
+      byId('reset').onclick = reset;
+      reset();
+    </script>
+  </body>
+</html>
