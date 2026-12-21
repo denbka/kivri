@@ -1,0 +1,319 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// A project groups platform apps without changing their signed identities.
+model Project {
+  id        String            @id @default(cuid())
+  name      String            @unique
+  revision  Int               @default(1)
+  platforms ProjectPlatform[]
+}
+
+model ProjectPlatform {
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  platform  String
+  appId     String  @unique
+  app       App     @relation(fields: [appId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, platform])
+}
+
+model App {
+  membership ProjectPlatform?
+  id          String       @id @default(cuid())
+  name        String       @unique
+  createdAt   DateTime     @default(now())
+  deployments Deployment[]
+
+  // Code signing: PEM (SPKI) of the RSA key the app binary trusts. When set,
+  // every upload must carry a valid CodePush/.codepushrelease JWT for it.
+  previousPublicKey String?
+  previousKeyId     String?
+  signingPublicKey  String?
+  signingKeyId      String?
+}
+
+model Deployment {
+  id             String          @id @default(cuid())
+  name           String
+  key            String          @unique
+  appId          String
+  app            App             @relation(fields: [appId], references: [id], onDelete: Cascade)
+  releases       Release[]
+  settings       Setting[]
+  tracks         ModuleTrack[]
+  changes        SettingChange[]
+  reviewSettings Boolean         @default(false)
+  policy         String?
+  protected      Boolean?
+  integrations   String?
+  deliveries     Delivery[]
+  events         Event[]
+  reach          Reach[]
+  createdAt      DateTime        @default(now())
+
+  @@unique([appId, name])
+}
+
+model Release {
+  id           String     @id @default(cuid())
+  deploymentId String
+  deployment   Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+
+  // Monotonic per-deployment label: v1, v2, ...
+  label String
+
+  // Target binary version range (semver range or exact version).
+  appVersion String
+
+  runtime        String?
+  audience       String?
+  sequence       Float?
+  proof          String?
+  manifest       String?
+  stoppedAt      DateTime?
+  submittedBy    String?
+  approval       String    @default("none")
+  requestedBy    String?
+  reviewedBy     String?
+  revision       Int       @default(1)
+  automation     String?
+  guardState     String?
+  composition    String?
+  moduleContract String?
+  stageStartedAt DateTime?
+  packageHash    String
+  blobId         String
+  size           Int
+  // sha256 of the release .zip as uploaded; re-checked on every download.
+  blobSha256     String?
+
+  // Did the archive carry a signature that verified against the app key?
+  signed       Boolean @default(false)
+  signingKeyId String?
+
+  description String?
+  isMandatory Boolean @default(false)
+  isDisabled  Boolean @default(false)
+
+  // null == 100 (everyone). Otherwise 1..100.
+  rollout Int?
+
+  // Upload | Promote | Rollback
+  releaseMethod      String  @default("Upload")
+  originalLabel      String?
+  originalDeployment String?
+
+  releasedAt DateTime @default(now())
+
+  @@unique([deploymentId, label])
+  @@index([deploymentId])
+  @@index([blobId])
+  @@index([deploymentId, runtime, moduleContract, sequence])
+}
+
+model StatusReport {
+  id             String   @id @default(cuid())
+  deploymentId   String?
+  clientUniqueId String?
+  label          String?
+  appVersion     String?
+  // DeploymentSucceeded | DeploymentFailed | Downloaded
+  status         String?
+  previous       String?
+  createdAt      DateTime @default(now())
+
+  @@index([deploymentId])
+  @@index([createdAt, status])
+  @@index([deploymentId, label, createdAt])
+}
+
+model Setting {
+  id                 String             @id @default(cuid())
+  deploymentId       String
+  deployment         Deployment         @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  key                String
+  kind               String
+  definition         String
+  revision           Int                @default(1)
+  updatedAt          DateTime           @updatedAt
+  deletedAt          DateTime?
+  experimentRevision Int?
+  samples            ExperimentSample[]
+
+  @@unique([deploymentId, key])
+}
+
+// One pseudonymous installation per experiment. No event payload or audience data.
+model ExperimentSample {
+  settingId          String
+  setting            Setting   @relation(fields: [settingId], references: [id], onDelete: Cascade)
+  experimentRevision Int
+  device             String
+  variant            String
+  exposedAt          DateTime  @default(now())
+  convertedAt        DateTime?
+
+  @@id([settingId, experimentRevision, device])
+  @@index([exposedAt])
+}
+
+model Event {
+  deliveries   Delivery[]
+  id           String     @id @default(cuid())
+  deploymentId String
+  deployment   Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  type         String
+  subject      String
+  variant      String?
+  changeId     String?
+  device       String?
+  bytes        Int        @default(0)
+  saved        Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@index([deploymentId, createdAt])
+  @@index([type, createdAt])
+  @@index([deploymentId, type, subject, createdAt])
+}
+
+model Chunk {
+  hash   String @id
+  blobId String
+}
+
+model AccessKey {
+  scope     String?
+  id        String    @id @default(cuid())
+  name      String    @unique
+  role      String
+  hash      String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime?
+  revokedAt DateTime?
+}
+
+model Audit {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  actor     String
+  role      String
+  method    String
+  detail    String?
+  path      String
+  status    Int
+
+  @@index([createdAt, id])
+}
+
+model Delivery {
+  id           String     @id @default(cuid())
+  deploymentId String
+  deployment   Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  eventId      String
+  event        Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  type         String
+  channel      String
+  payload      String
+  status       String     @default("queued")
+  attempts     Int        @default(0)
+  createdAt    DateTime   @default(now())
+  retryAt      DateTime   @default(now())
+  lastError    String?
+
+  @@unique([eventId, channel])
+  @@index([status, retryAt])
+}
+
+// Latest usable SDK runtime observation per pseudonymous installation.
+// Only numeric binary versions and runtime hashes, never raw attributes.
+model Reach {
+  deploymentId  String
+  deployment    Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  device        String
+  appVersion    String
+  platform      String
+  runtimeDigest String
+  contractDigest String?
+  seenAt        DateTime   @default(now())
+
+  @@id([deploymentId, device])
+  @@index([deploymentId, seenAt])
+  @@index([seenAt])
+}
+
+// OIDC state is one-time. Only token digests and a pseudonymous subject reach storage.
+model OidcSession {
+  scope     String?
+  hash      String   @id
+  expiresAt DateTime
+  role      String
+  actor     String
+  realm     String
+
+  @@index([expiresAt])
+}
+
+// One active composition per deployment and binary. The head is a sequence,
+// not a version number: restoring an old module always advances the head.
+model ModuleTrack {
+  id           String           @id @default(cuid())
+  deploymentId String
+  deployment   Deployment       @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  runtime      String
+  config       String
+  revision     Int              @default(1)
+  head         Float            @default(0)
+  pending      String?
+  artifacts    ModuleArtifact[]
+
+  @@unique([deploymentId, runtime])
+}
+
+model ModuleArtifact {
+  id        String      @id @default(cuid())
+  trackId   String
+  track     ModuleTrack @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  name      String
+  version   String
+  hash      String
+  proof     String
+  keyId     String
+  size      Int
+  blobId    String?
+  actor     String
+  createdAt DateTime    @default(now())
+
+  @@unique([trackId, name, version])
+  @@index([trackId, createdAt])
+}
+
+model SettingChange {
+  id           String     @id @default(cuid())
+  deploymentId String
+  deployment   Deployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  key          String
+  revision     Int
+  author       String
+  reviewer     String?
+  before       String?
+  after        String?
+  status       String
+  createdAt    DateTime   @default(now())
+  decidedAt    DateTime?
+
+  @@index([deploymentId, key, createdAt])
+}
+
+// A retired key remains bound to its original trust domain after rotation.
+model SigningPurpose {
+  keyId   String @id
+  purpose String
+}

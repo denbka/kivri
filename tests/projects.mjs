@@ -1,0 +1,195 @@
+import test from 'node:test';
+import { mkdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { isolated } from './fixtures/isolated.mjs';
+
+// E2E PROJECT-01 PROJECT-02 PROJECT-03
+test('project lifecycle, atomic platform provisioning, scoped metrics and safe removal', async (t) => {
+  const { db, manage, scoped, cli, options } = await isolated(t);
+  const project = (...args) => manage('project', ...args);
+  const viewer = cli(await scoped('wallet-read', 'viewer'));
+  const operator = cli((await manage('keys', 'create', 'operator', '--role', 'operator')).token);
+  await assert.rejects(operator('project', 'add', 'Denied'), /403/);
+  const other = await project(
+    'add',
+    'Maps',
+    '--set',
+    JSON.stringify([{ platform: 'ios', name: 'Maps-iOS' }]),
+  );
+  await assert.rejects(
+    project(
+      'add',
+      'Broken',
+      '--set',
+      JSON.stringify([
+        { platform: 'ios', name: 'Orphan' },
+        { platform: 'android', name: 'Wallet' },
+      ]),
+    ),
+    /409/,
+  );
+  assert.equal(await db.app.count({ where: { name: 'Orphan' } }), 0);
+  const { id } = await project('add', 'Банк');
+  const wallet = await db.app.findUniqueOrThrow({ where: { name: 'Wallet' } });
+  await project('attach', id, 'ios', wallet.id, '--revision', '1');
+  await assert.rejects(
+    project('attach', other.id, 'android', wallet.id, '--revision', '1'),
+    /409/,
+  );
+  await assert.rejects(project('rename', id, 'Stale', '--revision', '1'), /409/);
+  await assert.rejects(project('rm', id, '--revision', '2'), /409/);
+  await assert.rejects(viewer('project', 'rename', id, 'Denied', '--revision', '2'), /403/);
+  await assert.rejects(project('create-app', id, 'ios', 'Duplicate', '--revision', '2'), /409/);
+  await project('create-app', id, 'android', 'Wallet-Android', '--revision', '2');
+  await project('rename', id, 'Банк 2', '--revision', '3');
+  const android = await db.app.findUniqueOrThrow({
+    where: { name: 'Wallet-Android' },
+    include: { deployments: true },
+  });
+  assert.equal(android.deployments.length, 2);
+  assert.equal(android.deployments.find((d) => d.name === 'Production').protected, true);
+  const hidden = await manage('deployment', 'add', 'Wallet', 'Hidden');
+  const dep = await db.deployment.findUniqueOrThrow({ where: { key: options.deploymentKey } });
+  const seed = {
+    packageHash: 'hash',
+    size: 500,
+    blobId: 'archive',
+    appVersion: '1',
+    label: 'v1',
+  };
+  for (const d of [dep, hidden]) {
+    await db.release.create({ data: { ...seed, deploymentId: d.id } });
+    await db.event.create({
+      data: { deploymentId: d.id, device: 'secret-device', type: 'running', subject: 'v1' },
+    });
+  }
+  await db.release.create({
+    data: { ...seed, deploymentId: dep.id, label: 'v2', isDisabled: true, stoppedAt: new Date() },
+  });
+  await db.event.create({
+    data: { deploymentId: dep.id, device: 'secret-device', type: 'running', subject: 'v1' },
+  });
+  await db.event.create({
+    data: {
+      deploymentId: dep.id,
+      device: 'stale',
+      type: 'running',
+      subject: 'v1',
+      createdAt: new Date(Date.now() - 2 * 86400000),
+    },
+  });
+  await db.statusReport.create({
+    data: {
+      deploymentId: dep.id,
+      label: 'v1',
+      status: 'DeploymentFailed',
+      clientUniqueId: 'secret-device',
+    },
+  });
+  const data = await viewer('project', 'ls', '--days', '1');
+  assert.equal(data.capacity, null);
+  assert.equal(data.projects.length, 1);
+  assert.equal(data.projects[0].name, 'Банк 2');
+  assert.equal(data.apps.length, 1);
+  assert.equal(data.apps[0].bytes, 500);
+  assert.equal(data.apps[0].deployments.length, 1);
+  const metrics = data.apps[0].deployments[0];
+  assert.equal(metrics.devices, 1);
+  assert.equal(metrics.failures, 1);
+  assert.equal(metrics.stopped, true);
+  for (const text of ['secret-device', 'Hidden', 'Maps', 'Wallet-Android', options.deploymentKey])
+    assert(!JSON.stringify(data).includes(text));
+  const all = await project('ls');
+  assert.equal(
+    all.apps.find((a) => a.id === wallet.id).deployments.find((d) => d.name === 'Prod').devices,
+    2,
+  );
+  assert.equal(all.apps.find((a) => a.id === wallet.id).bytes, 500);
+  await assert.rejects(project('ls', '--days', '2'), /400/);
+  await project('detach', id, wallet.id, '--revision', '4');
+  await project('detach', id, android.id, '--revision', '5');
+  await project('rm', id, '--revision', '6');
+  assert.equal((await viewer('project', 'ls')).projects.length, 0);
+  assert.equal(
+    (await db.deployment.findUniqueOrThrow({ where: { id: dep.id } })).key,
+    options.deploymentKey,
+  );
+  assert.equal(await db.release.count({ where: { deploymentId: dep.id } }), 2);
+});
+
+// E2E PROJECT-06
+test('a pending upload keeps the approved signed release visible in the project', async (t) => {
+  const { db, manage, scoped, cli, put, appKey, dir } = await isolated(t);
+  const reviewer = cli(await scoped('review', 'approver'));
+  const [app] = await manage('app', 'ls');
+  await manage(
+    'project',
+    'add',
+    'Mobile',
+    '--set',
+    JSON.stringify([{ platform: 'ios', appId: app.id }]),
+  );
+  await assert.rejects(manage('app', 'rm', 'Wallet'), /409/);
+  mkdirSync(dir + '/host');
+  for (const sequence of ['1', '2']) {
+    put('host/main.jsbundle', 'module.exports=' + sequence + ';');
+    const row = await manage(
+      'release',
+      'Wallet',
+      'Prod',
+      '-p',
+      'ios',
+      '--input',
+      dir + '/host',
+      '-k',
+      appKey.key,
+      '-t',
+      '1.0.0',
+      '--runtime',
+      'ios-1',
+      '--sequence',
+      sequence,
+      '--rollout',
+      '10',
+    );
+    if (sequence === '1')
+      await reviewer(
+        'review',
+        'Wallet',
+        'Prod',
+        row.label,
+        'approve',
+        '--revision',
+        String(row.revision),
+      );
+  }
+  const result = await manage('project', 'ls');
+  const dep = result.apps[0].deployments[0];
+  assert.deepEqual(dep.active, [{ label: 'v1', runtime: 'ios-1', rollout: 10 }]);
+  assert.equal(dep.pending, 1);
+  assert(result.capacity.totalBytes > 0);
+  // Simulate older approval records whose proof has already expired.
+  const expired = Buffer.from(JSON.stringify({ ota: { expires: 1 } })).toString('base64url');
+  await db.release.updateMany({
+    where: { label: 'v2' },
+    data: { approval: 'approved', proof: 'fixture.' + expired + '.fixture' },
+  });
+  const after = (await manage('project', 'ls')).apps[0].deployments[0];
+  assert.equal(after.pending, 0);
+  assert.deepEqual(after.active, dep.active);
+
+  // The valid version can sit beyond a full page of expired releases.
+  const second = await db.release.findFirstOrThrow({ where: { label: 'v2' } });
+  const { id, ...template } = second;
+  await db.release.createMany({
+    data: Array.from({ length: 18 }, (_, index) => ({
+      ...template,
+      sequence: index + 3,
+      label: 'v' + (index + 3),
+      releasedAt: new Date(+second.releasedAt + index + 1),
+    })),
+  });
+  assert.deepEqual((await manage('project', 'ls')).apps[0].deployments[0].active, dep.active);
+  await db.release.updateMany({ where: { label: 'v1' }, data: { isDisabled: true } });
+  assert.deepEqual((await manage('project', 'ls')).apps[0].deployments[0].active, []);
+});

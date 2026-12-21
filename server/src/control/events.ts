@@ -1,0 +1,23 @@
+// The activity feed and deployment webhooks share the same control events.
+export const controlEvents = [
+  'Upload',
+  'Promote',
+  'Rollback',
+  'releaseEdited',
+  'approved',
+  'rejectedReview',
+  'ownerApproved',
+  'ownerRejected',
+  'autoStop',
+  'stageAdvanced',
+  'stageConfirmed',
+  'settingProposed',
+  'settingApproved',
+  'settingRejected',
+  'settingDisabled',
+  'settingReviewEnabled',
+  'settingReviewDisabled',
+  'settingSaved',
+  'settingDeleted',
+  'policy',
+];

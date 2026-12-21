@@ -1,0 +1,73 @@
+{
+  "name": "@rovi/server",
+  "version": "0.1.0",
+  "license": "FSL-1.1-ALv2",
+  "private": true,
+  "description": "CodePush-compatible OTA update server (NestJS)",
+  "main": "dist/main.js",
+  "scripts": {
+    "prisma:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "build": "prisma generate && nest build",
+    "start": "node dist/main.js",
+    "start:prod": "prisma db push --skip-generate && node dist/main.js",
+    "start:dev": "prisma generate && prisma db push && nest start --watch",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1191.0",
+    "@nestjs/common": "11.2.14",
+    "@nestjs/core": "11.2.14",
+    "@nestjs/platform-express": "11.2.14",
+    "@prisma/client": "5.22.0",
+    "@prometheus-io/client": "0.16.1",
+    "adm-zip": "0.6.1",
+    "express": "5.2.1",
+    "openid-client": "6.9.1",
+    "prisma": "5.22.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.1",
+    "semver": "7.8.6"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "11.0.24",
+    "@nestjs/schematics": "11.1.0",
+    "@nestjs/testing": "11.2.14",
+    "@types/adm-zip": "0.5.8",
+    "@types/express": "5.0.6",
+    "@types/jest": "30.0.0",
+    "@types/multer": "1.4.13",
+    "@types/node": "20.19.43",
+    "@types/semver": "7.8.0",
+    "jest": "30.5.2",
+    "source-map-support": "0.5.21",
+    "ts-jest": "29.4.15",
+    "ts-loader": "9.6.2",
+    "tsconfig-paths": "4.2.0",
+    "typescript": "5.9.3"
+  },
+  "jest": {
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "rootDir": ".",
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.ts$": "ts-jest"
+    },
+    "collectCoverageFrom": [
+      "src/**/*.ts"
+    ],
+    "testEnvironment": "node"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denbka/rovi.git",
+    "directory": "server"
+  }
+}
