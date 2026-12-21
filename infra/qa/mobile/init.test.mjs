@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -14,9 +14,11 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { stockApp } from './stock.mjs';
 import { deviceStore } from '../../../scripts/sandbox.mjs';
 
+const exec = promisify(execFile);
 const requireSite = createRequire(new URL('../../../site/package.json', import.meta.url));
 const { chromium } = requireSite('playwright');
 const read = (file) => readFileSync(file, 'utf8');
@@ -66,36 +68,53 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
     npm_config_cache: process.env.npm_config_cache || join(homedir(), '.npm'),
     npm_config_offline: 'true',
   };
-  const command = (bin, ...args) =>
-    execFileSync(bin, args, {
+  // Metro can outlast the API's keep-alive timeout. Let the SDK process
+  // closed sockets while the CLI builds the next bundle.
+  async function command(bin, ...args) {
+    const { stdout } = await exec(bin, args, {
       cwd: root,
       env,
       timeout: 120000,
       encoding: 'utf8',
-      stdio: 'pipe',
       maxBuffer: 4 * 1024 * 1024,
     });
-  const run = (...args) => JSON.parse(command('npx', '--no-install', 'rovi', ...args, '--json'));
-  t.after(() => {
-    if (existsSync(join(home, '.rovi/local'))) run('init', '--stop');
+    return stdout;
+  }
+
+  async function run(...args) {
+    return JSON.parse(await command('npx', '--no-install', 'rovi', ...args, '--json'));
+  }
+
+  t.after(async () => {
+    if (existsSync(join(home, '.rovi/local'))) await run('init', '--stop');
     rmSync(home, { recursive: true, force: true });
   });
+
   stockApp(root);
   const pkg = resolve('artifacts/rovi-cli-' + version + '.tgz');
-  command('npm', 'install', '--save-dev', '--ignore-scripts', '--no-fund', '--no-audit', pkg);
+  await command(
+    'npm',
+    'install',
+    '--save-dev',
+    '--ignore-scripts',
+    '--no-fund',
+    '--no-audit',
+    pkg,
+  );
   assert(!existsSync(join(root, 'node_modules/react-native-rovi')));
-  assert.equal(run('init', '--dry-run').name, 'CodePushExample');
-  const deployed = run('init');
+  assert.equal((await run('init', '--dry-run')).name, 'CodePushExample');
+  const deployed = await run('init');
   assert(deployed.ok && deployed.adminDir.startsWith(home + '/'));
-  assert.equal(run('init', '--check').ok, true);
+  assert.equal((await run('init', '--check')).ok, true);
   await dashboard(deployed);
+
   const appFile = join(root, 'App.tsx');
   writeFileSync(appFile, read(appFile).replace('Local bundle', 'Signed update'));
   const profiles = JSON.parse(read(join(root, 'nowpush.config.json')));
   const requireApp = createRequire(join(root, 'package.json'));
   const { createClient } = requireApp('react-native-rovi');
   const native = JSON.parse(
-    command(process.execPath, 'node_modules/react-native/cli.js', 'config'),
+    await command(process.execPath, 'node_modules/react-native/cli.js', 'config'),
   );
   const linked = native.dependencies['react-native-rovi'].platforms;
   assert(linked.ios.podspecPath.endsWith('NowPush.podspec'));
@@ -109,16 +128,18 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
       store,
     });
     assert.equal((await client.sync()).status, 'current');
-    assert.equal(run('push', deployed.name, '1.0.0', '-p', platform).label, 'v1');
+    const release = await run('push', deployed.name, '1.0.0', '-p', platform);
+    assert.equal(release.label, 'v1');
     assert.equal((await client.sync()).status, 'staged');
     await store.launch(client);
     assert.equal(store.journal().good.label, 'v1');
     assert.equal((await client.sync()).status, 'current');
     await client.flush();
   }
-  run('init', '--stop');
-  assert.equal(run('init').deviceUrl, deployed.deviceUrl);
-  run('init', '--undo');
+
+  await run('init', '--stop');
+  assert.equal((await run('init')).deviceUrl, deployed.deviceUrl);
+  await run('init', '--undo');
   assert(!existsSync(join(root, 'nowpush.config.json')));
   assert(read(appFile).includes('Signed update'));
 });
