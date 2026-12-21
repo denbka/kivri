@@ -35,6 +35,14 @@ jobs:
       - run: npm --prefix example run tsc && npm --prefix example run lint && npm --prefix example test -- --runInBand
       - run: npm run verify
       - run: npm run test:example
+      - run: npm run pack:release
+      - name: Check packaged CLI against a fresh React Native project
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
+        run: |
+          node --test --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=./infra/qa/mobile/ci-report.mjs --test-reporter-destination=stderr \
+            infra/qa/mobile/init.test.mjs
       - run: node scripts/demo.mjs && node scripts/demo-modules.mjs
       - run: npm run site:build && npm run docs:build && npm run docs:check
       - run: npm run test:mcp
@@ -42,11 +50,6 @@ jobs:
         env:
           PLAYWRIGHT_CHANNEL: chrome
         run: npm run test:browser
-      - run: npm run pack:release
-      - name: Check packaged CLI against a fresh React Native project
-        env:
-          PLAYWRIGHT_CHANNEL: chrome
-        run: npm run test:init
       - name: Check release archives
         working-directory: artifacts
         run: sha256sum --check SHA256SUMS
