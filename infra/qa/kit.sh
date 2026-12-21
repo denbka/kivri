@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Run only against your own build or a kit authenticated via a trusted channel.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+
+version=$(node -p "require('./package.json').version")
+react=$(node -p "require('./sdk/package.json').devDependencies.react")
+base="rovi-$version"
+[[ -z "${KIT_VARIANT:-}" || "$KIT_VARIANT" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]]
+archive="${base}${KIT_VARIANT:+-$KIT_VARIANT}-kit.zip"
+digest=$(shasum -a 256 "artifacts/$archive" | cut -d ' ' -f1)
+if [[ -n "${KIT_SHA256:-}" && "$KIT_SHA256" != "$digest" ]]; then
+  echo 'Kit differs from the trusted digest' >&2
+  exit 1
+fi
+test "$(cat "artifacts/$archive.sha256")" = "$digest  $archive"
+echo "Verified $archive ($digest)"
+
+export PLAYWRIGHT_CHANNEL="${PLAYWRIGHT_CHANNEL:-chrome}" COPYFILE_DISABLE=1
+export npm_config_userconfig=/dev/null
+unset NODE_PATH NODE_AUTH_TOKEN NPM_TOKEN CODEPUSH_ACCESS_KEY CODEPUSH_SERVER_URL
+# An inherited log filter can hide Prisma's missing-file signal for a fresh SQLite test.
+unset RUST_LOG
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/rovi-check.XXXXXX")
+trap 'rm -rf -- "$tmpdir"' EXIT
+unzip -tq "artifacts/$archive"
+unzip -q "artifacts/$archive" -d "$tmpdir"
+cd "$tmpdir/$base"
+shasum -a 256 --quiet -c CONTENTS.sha256
+(cd artifacts && shasum -a 256 -c SHA256SUMS)
+test -x cli/bin/rovi.mjs
+test -x example/android/gradlew
+
+node --version
+npm --version
+npm run deps:check -- --offline
+for project in . site site/mcp sdk example; do
+  (cd "$project" && npm ci --no-fund --no-audit --ignore-scripts)
+done
+
+npm run deps:check
+npm run deps:sbom
+npm run format:check
+npm --prefix example run tsc
+npm --prefix example run lint
+npm --prefix example test -- --runInBand --watchman=false
+npm run verify
+npm run test:example
+npm run test:init
+node scripts/demo.mjs
+node scripts/demo-modules.mjs
+npm run site:build
+npm run docs:build
+npm run docs:check
+npm run test:mcp
+npm run test:browser
+
+# The npm package bytes must be reproducible even after a fresh build.
+cp artifacts/SHA256SUMS "$tmpdir/original"
+echo 'stale build output' >sdk/dist/stale.js
+for mask in 077 022; do
+  (umask "$mask" && npm run pack:release)
+  cmp "$tmpdir/original" artifacts/SHA256SUMS
+done
+rm sdk/dist/stale.js
+npm run pack:kit
+(cd artifacts && shasum -a 256 -c "$archive.sha256")
+
+# Exercise the npm consumer paths without workspace or registry fallbacks.
+mkdir "$tmpdir/user"
+tarballs="$PWD/artifacts"
+cd "$tmpdir/user"
+echo '{"name":"example-consumer","version":"1.0.0","private":true}' >package.json
+npm install --ignore-scripts --offline --no-fund --no-audit \
+  "$tarballs/rovi-cli-$version.tgz" "$tarballs/react-native-rovi-$version.tgz" "react@$react"
+test "$(node_modules/.bin/rovi --version)" = "$version"
+node_modules/.bin/rovi module --help >"$tmpdir/module"
+grep -Fq 'module approve|reject' "$tmpdir/module"
+node_modules/.bin/rovi --help >"$tmpdir/cli"
+grep -q 'module release' "$tmpdir/cli"
+grep -Fq 'rovi push Wallet 1.0.0' "$tmpdir/cli"
+node_modules/.bin/rovi push --help >"$tmpdir/push"
+grep -Fq 'rovi link Wallet' "$tmpdir/push"
+node - <<'JS'
+const assert = require('node:assert/strict');
+const { createModuleHost, createClient } = require('react-native-rovi');
+const { moduleScreen, useConfigRefresh } = require('react-native-rovi/react');
+
+for (const method of [createModuleHost, createClient, moduleScreen, useConfigRefresh])
+  assert.equal(typeof method, 'function');
+
+const fallback = () => 42;
+assert.equal(createModuleHost({}).module('training', fallback)(), 42);
+console.log('New app SDK, React and CLI import check passed');
+JS
+
+# Fixed loopback endpoint. No registry account or publishing credentials.
+for p in "$tarballs"/{rovi-cli,react-native-rovi}-"$version".tgz; do
+  npm publish --dry-run --offline --ignore-scripts --access public --registry=http://127.0.0.1:9/ "$p"
+done
+echo "Clean install passed for $base"
