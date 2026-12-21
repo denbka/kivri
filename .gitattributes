@@ -1,0 +1,4 @@
+*.bat -text whitespace=cr-at-eol
+*.jar binary
+*.png binary
+*.woff2 binary
