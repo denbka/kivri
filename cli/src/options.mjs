@@ -1,0 +1,256 @@
+import { CheckError } from './checks.mjs';
+
+const SHORT = {
+  t: 'target-binary-version',
+  p: 'platform',
+  d: 'description',
+  m: 'mandatory',
+  k: 'private-key-path',
+};
+const BOOLEAN = new Set([
+  'key-stdin',
+  'resume',
+  'require-review',
+  'mandatory',
+  'disabled',
+  'enabled',
+  'optional',
+  'dev',
+  'remove',
+  'stale',
+  'due-soon',
+  'force',
+  'keep-previous',
+  'retire-previous',
+  'dry-run',
+  'allow-local-http',
+  'preview',
+  'offline',
+  'strict',
+  'allow-kms-sign',
+  'record',
+  'fingerprint',
+  'stop',
+  'check',
+  'undo',
+]);
+
+export function parseArgs(argv) {
+  const positionals = [];
+  const flags = Object.create(null);
+  let duplicate;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    let name = null;
+    let inlineValue;
+
+    if (arg.startsWith('--')) {
+      name = arg.slice(2);
+      const eq = name.indexOf('=');
+      if (eq !== -1) {
+        inlineValue = name.slice(eq + 1);
+        name = name.slice(0, eq);
+      }
+    } else if (arg.startsWith('-') && arg.length > 1) {
+      const short = arg.slice(1);
+      name = Object.hasOwn(SHORT, short) ? SHORT[short] : short;
+    } else {
+      positionals.push(arg);
+      continue;
+    }
+
+    if (Object.hasOwn(flags, name)) duplicate = name;
+    if (inlineValue !== undefined) {
+      flags[name] = inlineValue;
+      continue;
+    }
+    const next = argv[i + 1];
+    if (BOOLEAN.has(name) && !['true', 'false', '1', '0'].includes(next)) {
+      flags[name] = true;
+    } else if (
+      next === undefined ||
+      (next.startsWith('-') && next.length > 1 && isNaN(Number(next)))
+    ) {
+      flags[name] = true;
+    } else {
+      flags[name] = next;
+      i++;
+    }
+  }
+  return { positionals, flags, duplicate };
+}
+
+const releaseOptions = [
+  'platform',
+  'target-binary-version',
+  'runtime',
+  'project-dir',
+  'input',
+  'entry-file',
+  'bundle-name',
+  'dev',
+  'description',
+  'mandatory',
+  'disabled',
+  'rollout',
+  'audience',
+  'private-key-path',
+  'kms-key-id',
+  'public-key',
+  'config-public-key',
+  'sequence',
+  'ttl-hours',
+  'allow-deployments',
+  'expected-hash',
+  'expected-fingerprint',
+  'out',
+  'dry-run',
+  'offline',
+  'preview',
+  'devices',
+  'strict',
+  'allow-kms-sign',
+];
+
+// Reject ambiguous or unrelated arguments before a publish command can do any work.
+const commands = {
+  'init (local)': [
+    2,
+    [
+      'platform',
+      'target-binary-version',
+      'project-dir',
+      'admin-dir',
+      'name',
+      'port',
+      'device-port',
+      'dry-run',
+      'check',
+      'stop',
+      'undo',
+    ],
+  ],
+  push: [2, [...releaseOptions, 'deployment']],
+  release: [2, releaseOptions],
+  'release-react': [2, releaseOptions],
+  'module release': [3, [...releaseOptions, 'artifacts', 'lock', 'policy', 'sources']],
+  link: [
+    1,
+    [
+      'platform',
+      'project-dir',
+      'private-key-path',
+      'kms-key-id',
+      'input',
+      'entry-file',
+      'rollout',
+      'force',
+    ],
+  ],
+  unlink: [1, ['platform']],
+  keygen: [1, ['force', 'bits', 'out']],
+  rollback: [
+    2,
+    [
+      'target',
+      'expected-hash',
+      'source-public-key',
+      'private-key-path',
+      'kms-key-id',
+      'sequence',
+      'ttl-hours',
+      'out',
+      'platform',
+      'project-dir',
+    ],
+  ],
+  upload: [3, ['info', 'expected-hash']],
+};
+
+const otherOptions = new Set([
+  ...BOOLEAN,
+  ...releaseOptions,
+  'artifacts',
+  'role',
+  'scope',
+  'status',
+  'side',
+  'policy',
+  'lock',
+  'artifact',
+  'sources',
+  'shared',
+  'name',
+  'version',
+  'team',
+  'file',
+  'requires',
+  'before',
+  'id',
+  'after',
+  'export',
+  'module-contract',
+  'previous-config-public-key',
+  'previous-policy',
+  'expires-at',
+  'limit',
+  'revision',
+  'deployment-key',
+  'delivery',
+  'sdk',
+  'expected-label',
+  'source-public-key',
+  'server',
+  'key',
+  'bits',
+  'target',
+  'info',
+  'set',
+  'days',
+  'label',
+  'baseline',
+]);
+otherOptions.delete('stop');
+otherOptions.delete('check');
+otherOptions.delete('undo');
+
+export function localInit(cmd, positionals, flags) {
+  if (cmd !== 'init' || Object.hasOwn(flags, 'disabled')) return false;
+  return (
+    !positionals.length ||
+    !['server', 'deployment-key', 'runtime', 'public-key', 'sdk'].some((key) =>
+      Object.hasOwn(flags, key),
+    )
+  );
+}
+
+export function validateArgs(cmd, { positionals, flags, duplicate }) {
+  const name = localInit(cmd, positionals, flags)
+    ? 'init (local)'
+    : cmd === 'module' && positionals[0] === 'release'
+      ? 'module release'
+      : cmd;
+  const [limit, allowed] = commands[name] ?? [];
+  if (allowed && positionals.length > limit)
+    throw new CheckError('Unexpected argument. See rovi ' + name + ' --help.');
+  if (allowed && duplicate) throw new CheckError('Specify --' + duplicate + ' only once.');
+
+  for (const [option, value] of Object.entries(flags)) {
+    if (allowed && !allowed.includes(option))
+      throw new CheckError(
+        'Unexpected option --' + option + ' for ' + cmd + '. See rovi ' + name + ' --help.',
+      );
+    if (!allowed && !otherOptions.has(option)) throw new CheckError('Unknown option --' + option);
+    if (!BOOLEAN.has(option)) {
+      if (value === true || value === '') throw new CheckError('Missing value for --' + option);
+      continue;
+    }
+    if (![true, 'true', 'false', '1', '0'].includes(value))
+      throw new CheckError('Invalid boolean --' + option);
+    flags[option] = value === true || value === 'true' || value === '1';
+  }
+  if (allowed && flags.input && (flags['entry-file'] || flags.dev))
+    throw new CheckError(
+      'Choose a prepared --input or a Metro build with --entry-file or --dev.',
+    );
+}

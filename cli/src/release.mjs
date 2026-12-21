@@ -1,0 +1,328 @@
+import { policyHash } from './module-policy.mjs';
+import { execFileSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
+import {
+  cpSync,
+  closeSync,
+  openSync,
+  realpathSync,
+  lstatSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { api, checkServer, releaseServer } from './config.mjs';
+import {
+  bool,
+  enc,
+  makeScope,
+  parseJson,
+  percent,
+  depPath,
+  output,
+  showReview,
+} from './arguments.mjs';
+import { tmpdir } from 'node:os';
+import { basename, join, relative, resolve, sep } from 'node:path';
+import { checkCompatibility } from './fingerprint.mjs';
+import { appPlatform, checkConfigPin, releasePins, releaseProfiles } from './profiles.mjs';
+import { linkedSigner } from './links.mjs';
+import { signingPath, signingSource } from './signing.mjs';
+import { packageHashOfDir, packageHashOfZip, modulePlan } from './hash.mjs';
+import { checkTarget, inspectRelease, prepareArchive } from './preflight.mjs';
+import { check, CheckError, runtimeId, sensitiveName } from './checks.mjs';
+
+const BUNDLE_NAME = { ios: 'main.jsbundle', android: 'index.android.bundle' };
+
+// Metro puts dependency images under assets/node_modules on iOS. Never copy a
+// dependency tree or arbitrary sources from that subtree into a signed archive.
+export function copyBundleInput(dir, staging, signingPath) {
+  cpSync(dir, staging, {
+    recursive: true,
+
+    filter(path) {
+      const file = lstatSync(path);
+      const [assets, modules] = relative(dir, path).split(sep);
+      const metro = assets === 'assets' && modules === 'node_modules';
+      const name = basename(path);
+      if (
+        (!file.isFile() && !file.isDirectory()) ||
+        realpathSync(path) === signingPath ||
+        sensitiveName(name) ||
+        (!metro && /^node_modules$/i.test(name)) ||
+        (metro &&
+          file.isFile() &&
+          !/\.(?:png|jpe?g|gif|webp|svg|bmp|avif|heic|ttf|otf|woff2?)$/i.test(name))
+      )
+        throw new CheckError(
+          'Refusing to package sensitive or linked files. Use a clean bundle directory.',
+        );
+      return true;
+    },
+  });
+}
+
+// Reserve both names exclusively. A reused workspace must not overwrite
+// a previous release, its metadata or a linked file supplied by the build.
+function exportPackage(path, zip, metadata) {
+  const handles = new Map();
+  try {
+    for (const file of [path, path + '.json']) handles.set(file, openSync(file, 'wx', 0o600));
+    writeFileSync(handles.get(path), zip);
+    writeFileSync(handles.get(path + '.json'), JSON.stringify(metadata, null, 2));
+  } catch (error) {
+    for (const [file, fd] of handles) {
+      closeSync(fd);
+      rmSync(file, { force: true });
+    }
+    if (error.code === 'EEXIST')
+      throw new CheckError('Archive or sidecar already exists. Use a new --out path.');
+    throw error;
+  }
+  for (const handle of handles.values()) closeSync(handle);
+}
+
+function requireExpectedHash(expected, actual) {
+  if (expected !== undefined && expected !== actual)
+    throw new CheckError('Package differs from --expected-hash. Review the build again.');
+}
+
+export async function releaseReact(pos, flags, { modulePolicy, saved, profiles, server } = {}) {
+  const [appName, depName] = pos;
+  const dryRun = flags['dry-run'];
+  const projectDir = resolve(flags['project-dir'] ?? '.');
+  profiles ??= releaseProfiles(projectDir);
+  const platform = flags.platform?.toLowerCase() ?? appPlatform(profiles, appName, depName);
+  const profile = profiles?.[platform];
+  if (profile)
+    flags = {
+      ...flags,
+      runtime: flags.runtime ?? profile.runtime,
+      'target-binary-version': flags['target-binary-version'] ?? profile.appVersion,
+    };
+  checkTarget(pos, flags);
+  const targetVersion = flags['target-binary-version'];
+
+  if (!appName || !depName || !platform || !targetVersion) {
+    throw new Error(
+      'usage: rovi release-react <app> <deployment> ' +
+        '--platform ios|android --target-binary-version <semver-or-range> ' +
+        '[--entry-file index.js] [--project-dir .] [--dev false] ' +
+        '[--mandatory] [--rollout N] [--description "..."] [--disabled] ' +
+        '[--private-key-path private.pem]',
+    );
+  }
+  if (!Object.hasOwn(BUNDLE_NAME, platform)) {
+    throw new Error('--platform must be "ios" or "android"');
+  }
+
+  if (!flags.input && !existsSync(join(projectDir, 'package.json'))) {
+    throw new Error(`no package.json in ${projectDir} (pass --project-dir)`);
+  }
+  const entryFile = String(flags['entry-file'] || 'index.js');
+  const dev = bool(flags.dev);
+  const bundleName = flags['bundle-name'] || BUNDLE_NAME[platform];
+  if (typeof bundleName !== 'string' || !/^[a-zA-Z0-9_-][\w.-]*$/.test(bundleName))
+    throw new Error('Invalid bundle name');
+  if (flags.runtime && bundleName !== BUNDLE_NAME[platform])
+    throw new Error('Use the standard bundle name for signed delivery');
+  if (flags.runtime && !runtimeId.test(flags.runtime)) throw new Error('Invalid runtime');
+  const nativeFingerprint = checkCompatibility(projectDir, platform, flags, { release: true });
+  const scope = flags.runtime
+    ? makeScope(appName, depName, platform, targetVersion, flags)
+    : undefined;
+  if (modulePolicy) scope.modulePolicyHash = policyHash(modulePolicy);
+  const pins = releasePins(profiles, scope, modulePolicy);
+  checkConfigPin(profile, flags['config-public-key']);
+  flags = linkedSigner(projectDir, platform, profile, flags, saved);
+  const { file: keyPath, arn } = signingSource(flags);
+  check(
+    !scope || keyPath || arn,
+    'Signed delivery requires a private key or AWS KMS signer. Run link <project> -k <file> or supply -k or --kms-key-id.',
+  );
+  const signingFile = signingPath(keyPath, profile && projectDir);
+  const rollout = flags.rollout != null ? percent(flags.rollout) : undefined;
+  server ??= releaseServer(flags);
+  const runtime = flags.runtime ?? 'legacy';
+  console.log(
+    `Target ${appName} / ${depName} (${platform}, ${targetVersion}, ${runtime}, rollout ${rollout ?? 100}%)`,
+  );
+
+  // Archive layout: <root>/CodePush/<bundle + assets>. The client reads the
+  // signature from exactly CodePush/.codepushrelease, and the package hash is
+  // computed over paths relative to <root>, so both sides see "CodePush/...".
+  const work = mkdtempSync(join(tmpdir(), 'rovi-'));
+  const root = join(work, 'package');
+  const staging = join(root, 'CodePush');
+  mkdirSync(staging, { recursive: true });
+
+  try {
+    if (flags.input) {
+      const dir = resolve(String(flags.input));
+      if (!existsSync(join(dir, bundleName)))
+        throw new Error('Input must be a bundle directory containing ' + bundleName);
+      copyBundleInput(dir, staging, signingFile);
+    } else {
+      console.log(`> react-native bundle (${platform}, dev=${dev})`);
+      const args = [
+        'bundle',
+        '--assets-dest',
+        staging,
+        '--bundle-output',
+        join(staging, bundleName),
+        '--dev',
+        String(dev),
+        '--entry-file',
+        entryFile,
+        '--platform',
+        platform,
+      ];
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([name]) =>
+            !/^(?:AWS_|CODEPUSH_|OIDC_|WEBHOOK_|CONFIG_SIGNING_|BACKUP_|S3_|DATABASE_URL|SENTRY_DSN|STORAGE_ENCRYPTION_KEY)|(?:ACCESS_KEY|PRIVATE_KEY|SECRET|TOKEN|PASSWORD)$/i.test(
+              name,
+            ),
+        ),
+      );
+      try {
+        execFileSync(
+          process.execPath,
+          [join(projectDir, 'node_modules/react-native/cli.js'), ...args],
+          { cwd: projectDir, env, stdio: 'ignore' },
+        );
+      } catch {
+        throw new CheckError(
+          'Local Metro build failed. Install the project dependencies or pass --input <bundle-dir>.',
+        );
+      }
+    }
+
+    // Project selection and Metro can take time. Recheck the original pins before signing.
+    check(
+      isDeepStrictEqual(profiles, releaseProfiles(projectDir)),
+      'The local profile changed during release preparation. Review nowpush.config.json and retry.',
+    );
+    if (nativeFingerprint && !flags.input)
+      checkCompatibility(
+        projectDir,
+        platform,
+        { ...flags, 'expected-fingerprint': nativeFingerprint },
+        { release: true },
+      );
+    if (server) checkServer(server, releaseServer(flags));
+    const localHash = packageHashOfDir(root);
+    requireExpectedHash(flags['expected-hash'], localHash);
+    let audience;
+    try {
+      audience = parseJson(flags.audience);
+    } catch {
+      throw new CheckError('Use valid JSON or @file for --audience.');
+    }
+    const packageInfo = {
+      runtime: flags.runtime,
+      audience,
+      appVersion: targetVersion,
+      description: flags.description ? String(flags.description) : undefined,
+      isMandatory: bool(flags.mandatory),
+      isDisabled: bool(flags.disabled),
+      rollout,
+    };
+
+    const { zipBuf, proof, digest, stats } = await prepareArchive({
+      root,
+      modulePolicy,
+      pins,
+      bundleName,
+      localHash,
+      scope,
+      flags,
+      audience,
+    });
+    console.log(`local package hash: ${localHash}`);
+    console.log(`signature:          ${proof ? 'RS256' : 'NONE — unsigned'}`);
+    console.log(`archive size:       ${(zipBuf.length / 1024).toFixed(1)} KiB`);
+    if (
+      ((dryRun && flags.preview) || flags.out) &&
+      existsSync(join(root, 'CodePush', 'now.modules.json'))
+    )
+      packageInfo.modulePlan = modulePlan(zipBuf);
+    if (dryRun) {
+      const inspected = await inspectRelease({
+        pos,
+        server,
+        flags,
+        platform,
+        projectDir,
+        localHash,
+        digest,
+        proof,
+        scope,
+        packageInfo,
+        stats,
+      });
+      return { ...inspected, nativeFingerprint };
+    }
+    Object.assign(packageInfo, {
+      proof,
+      packageHash: localHash,
+      platform,
+      sequence: scope?.sequence,
+    });
+    if (flags.out) {
+      if (nativeFingerprint) packageInfo.nativeFingerprint = nativeFingerprint;
+      exportPackage(resolve(flags.out), zipBuf, packageInfo);
+      console.log('Packaged ' + resolve(flags.out));
+      return { path: flags.out, packageHash: localHash, packageInfo };
+    }
+    const form = new FormData();
+    form.append('packageInfo', JSON.stringify(packageInfo));
+    form.append('package', new Blob([zipBuf]), 'package.zip');
+
+    const release = await api(
+      `management/apps/${enc(appName)}/deployments/${enc(depName)}/release`,
+      { method: 'POST', form, expectedServer: server },
+    );
+
+    if (release.packageHash !== localHash) {
+      throw new Error(
+        `server hash ${release.packageHash} != local ${localHash} — ` +
+          `devices will reject ${release.label}; disable it with ` +
+          `"rovi patch ${appName} ${depName} ${release.label} --disabled"`,
+      );
+    }
+    console.log(
+      `released ${release.label} → ${appName}/${depName} ` +
+        `(appVersion ${release.appVersion}, ${release.size} bytes` +
+        `${release.isMandatory ? ', mandatory' : ''}` +
+        `${release.rollout ? `, rollout ${release.rollout}%` : ''}` +
+        `${release.signed ? ', signed ✓' : ''})`,
+    );
+    showReview(release);
+    return { ...release, nativeFingerprint };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+export async function upload([app, dep, file], flags) {
+  if (!file) throw new Error('Specify archive.zip and archive.zip.json');
+  const form = new FormData();
+  const info = parseJson(flags.info ?? '@' + file + '.json');
+  const bytes = readFileSync(file);
+  if (flags['expected-hash'] !== undefined) {
+    // Check exactly the buffer being sent. The sidecar may be from another job.
+    const actual = packageHashOfZip(bytes);
+    requireExpectedHash(flags['expected-hash'], actual);
+    if (info.packageHash != null && info.packageHash !== actual)
+      throw new CheckError('Sidecar package hash differs from archive.');
+    info.packageHash = actual;
+  }
+  delete info.modulePlan;
+  form.append('packageInfo', JSON.stringify(info));
+  form.append('package', new Blob([bytes]), 'package.zip');
+  return output(await api(depPath(app, dep) + '/release', { method: 'POST', form }));
+}

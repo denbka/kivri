@@ -1,0 +1,31 @@
+{
+  "name": "@rovi/cli",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "CLI for the Rovi self-hosted OTA server",
+  "type": "module",
+  "bin": {
+    "rovi": "bin/rovi.mjs",
+    "now-codepush": "bin/rovi.mjs"
+  },
+  "dependencies": {
+    "adm-zip": "0.6.1",
+    "semver": "7.8.6"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "LICENSE",
+    "bin",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denbka/rovi.git",
+    "directory": "cli"
+  }
+}

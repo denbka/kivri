@@ -1,0 +1,117 @@
+# Rovi
+
+The CLI is available under the [MIT License](LICENSE). The full distribution includes a separately licensed local server and console under FSL-1.1-ALv2. See `local/NOTICE.txt` and `local/LICENSE` inside the CLI archive.
+
+For a standard npm React Native app, use Node 24 and the full CLI tarball in a disposable checkout. Preview with `rovi init --dry-run`, run `rovi init` and follow the printed Release build steps. Use `init --check` to verify local Staging, `init --stop` to pause or `init --undo` to restore unchanged app files. Refresh dependencies after undo. Keep local profiles out of production. State and keys stay in `~/.rovi/local/`.
+
+If a requested port becomes busy during setup, free it and repeat `init`. The installer reuses the prepared admin files and keys.
+
+CLI for a self-hosted Rovi server. Install the CLI tarball with `npm install -g ./rovi-cli-0.1.0.tgz`. Use `rovi --help` for a quick start, `rovi push --help` for release options and `rovi help all` for every command.
+
+## Push a signed update
+
+After `init` and a native build, [log in](#profiles-settings-and-audit) and run this once in your trusted app checkout. Use the existing release PEM outside the app. On Unix it must be readable only by its owner.
+
+```sh
+rovi link Wallet -p ios -k ~/.wallet-keys/codepush-private.pem
+```
+
+For each JS update, run this command.
+
+```sh
+rovi push Wallet 1.0.0
+```
+
+The version targets the installed binary. Omit it to use `appVersion` from `nowpush.config.json`. Metro builds the bundle and the CLI verifies the profile and signature before submitting it. The server assigns the release label and applies its review policy.
+
+- Use `push Wallet --offline` to check locally, or `push Wallet --preview` for a server preview. Both imply `--dry-run`. The default rollout for direct pushes is 100%. Add `--input prepared`, `--rollout 5`, `-t 1.0.x` or `--out update.zip` as needed. Pass a range instead of a positional version.
+- The exact initialized app name works without a link. An operator can also use a visible server project name for preview or upload. Use a link or the app name in scoped CI, offline or when exporting. Choose `-p ios` or `-p android` if both match.
+- `link` lists local targets. `link Wallet --force` replaces the selected local defaults. `unlink Wallet` removes the reference and preserves the PEM. Links in `~/.rovi/projects.json` contain checkout and key paths or a KMS ARN. They contain no tokens or PEM bytes.
+- For a new app, `keygen Wallet-iOS` creates a private directory under `~/.rovi/keys/Wallet-iOS/`. Register `codepush-public.pem` with `app signing`. On this machine `init` finds the named public key and signing uses the corresponding private key. Use separate keys per app. Plain `keygen` writes to `~/.rovi/keys/`. Use `--out DIR` to choose another location.
+- Signing checks the explicit `-k` or `--kms-key-id` first, then `CODEPUSH_PRIVATE_KEY_PATH` or `CODEPUSH_KMS_KEY_ID`, then the linked signer and finally the named key. It checks the public pin before signing. Keep team keys separate for `module publish`.
+
+## CI and release controls
+
+Set `CODEPUSH_SERVER_URL` to your HTTPS management URL and inject `CODEPUSH_ACCESS_KEY` from your secret manager. Use a scoped key in CI and keep the release signing job separate from uploads.
+
+```sh
+rovi doctor Wallet-iOS Staging -p ios --json
+rovi release Wallet-iOS Staging -p ios -t 1.0.x --runtime ios-42 \
+  --input ./prepared -k "$RELEASE_PRIVATE_PEM" --dry-run --preview --json
+rovi whoami --json
+rovi ls Wallet-iOS Staging --json
+rovi promote Wallet-iOS Staging Production --rollout 1 --expected-hash "$STAGED_HASH"
+rovi rollout Wallet-iOS Production v1 --set '{"enabled":true,"minDevices":50}'
+rovi analytics Wallet-iOS Production --days 7 --json
+rovi compare Wallet-iOS Production --label v42 --baseline v41 --json
+```
+
+Production requires a separate identity to approve the latest revision. Review the hash, scope and rollout first. Run `rovi review Wallet-iOS Production v1 approve --revision 2` with the actual revision. Keep private keys off the server.
+
+Use `--dry-run --offline` to validate a prepared bundle locally. With `--preview` the server receives metadata, a signed proof and optional synthetic profiles. Neither mode uploads a ZIP. Use `--out update.zip` in a separate signing job to produce a ZIP and JSON sidecar. Upload both with `rovi upload Wallet-iOS Staging update.zip --expected-hash "$REVIEWED_HASH"`. Pin the reviewed package hash from the dry run in a protected job.
+
+For AWS KMS, supply the dedicated RSA key ARN with `--kms-key-id` and omit the private key path. This requires AWS CLI v2. A dry run only calls KMS when explicitly allowed with `--allow-kms-sign`.
+
+## Native compatibility
+
+For an optional launch check, add `--delivery push,startup,foreground` to `init` with a fresh runtime and rebuild once. Choose any subset of the three triggers, or `--delivery none` for manual downloads. Android's generated Release host requires Hermes and the New Architecture. Run `doctor` to check the profile, installed SDK and native loader.
+
+Use `createNativeClient` once per JS runtime. Wait for `useLaunch(client, AppState)` before showing the app. Call `useOTA(client, healthy, AppState)` with `healthy` true only after a usable render. For push, forward the data object to `client.handlePush(data)` from your messaging handler. A startup check waits up to two seconds when there is no staged patch.
+
+Repeat `init` with the same runtime to change triggers in the app profile. Ship that profile with the JS bundle. Omitting `--delivery` preserves the platform's selection across runtime upgrades. Profiles without a delivery field retain the original next-start loader and `useOTA(client, healthy)`.
+
+After `init` and native dependency installation, run `rovi fingerprint -p ios --record` on the binary checkout. Use `-p android` for Android. The platform profile pins the digest for `doctor` and package builds. A native change requires a new runtime and binary.
+
+For CI, save `rovi fingerprint -p ios` with the shipped binary. Pass that protected digest via `--expected-fingerprint "$NATIVE_SHA256"` to `doctor` and `release`, including dry runs and exports. Keep the native checkout available when packaging a prepared bundle. Existing profiles can opt in with `--record`.
+
+## Profiles, settings and audit
+
+Set both environment variables together. A partial override fails before making an HTTP request. Keep the saved login on a private workstation only.
+
+```sh
+rovi fingerprint -p ios --project-dir ./mobile --json
+rovi settings Wallet-iOS Production --due-soon
+rovi experiment Wallet-iOS Production newHome --json
+```
+
+Record the fingerprint with `--record` at binary build time, after native dependency installation. Use `--revision 0` for a new setting and the current revision for updates and removal. A conflict requires a fresh read.
+
+For a local login, pipe the token from your secret manager to `rovi login --server https://admin.example.org/api --key-stdin`. The token stays out of command history. The CLI writes a plaintext, owner-only file in your home directory. Use environment injection in CI.
+
+### Protected settings
+
+Ask an admin to enable settings review on the deployment or enforce it centrally. Use the live revision when proposing changes. Use the proposal's own revision for review. A different identity must decide.
+
+```sh
+rovi settings Wallet-iOS Stage quickPay --revision 0 --require-review \
+  --set '{"kind":"flag","value":true,"fallback":false,"rollout":5}'
+rovi setting-history Wallet-iOS Stage quickPay --status pending
+rovi setting-history Wallet-iOS Stage --id "$CHANGE_ID"
+rovi setting-decide Wallet-iOS Stage "$CHANGE_ID" approve --revision 0
+```
+
+`setting-disable` switches to the existing fallback. `setting-restore` requests a new revision. For global audit access use `rovi audit --export audit.ndjson`. To continue a partial export pass `--resume`.
+
+## Independently versioned modules
+
+An admin registers the runtime policy with platform, mode, host contract, owners and team public keys. Keep the approved `policy.json` in your repo. Choose `bundle` for signed input receipts and one final bundle. Choose `split` for a new native runtime with a plain JS host. Here is a split example. Run the steps in separate jobs with scoped credentials.
+
+```sh
+# Team publisher
+rovi module publish Wallet-iOS Stage training --runtime ios-split-1 \
+  --policy @policy.json --file training.js --version 1.0.0 \
+  --requires '{"host":"^1"}' -k "$PRACTICE_PRIVATE_PEM"
+
+# Registry reader
+rovi module plan Wallet-iOS Stage --runtime ios-split-1 \
+  --set '{"training":"1.0.0"}' --out lock.json
+rovi module fetch Wallet-iOS Stage --runtime ios-split-1 \
+  --policy @policy.json --lock @lock.json --out signed
+
+# App signer with the reviewed lock, public policy and local inputs
+rovi module release Wallet-iOS Stage --runtime ios-split-1 \
+  --policy @policy.json --lock @lock.json --input build/host --artifacts signed \
+  -t 2.0.0 --sequence 1 --rollout 5 -k "$RELEASE_PRIVATE_PEM" --out update.zip
+```
+
+Choose a sequence higher than every previous candidate. Upload the ZIP and sidecar, collect each required owner vote with `module approve`, then use `review` with an independent identity. A team can decline a pending change with `module reject`. Read the current revision before every decision. For selective rollback replace `--set` on the plan with `--name training --label v1` and sign the new set. This preserves the other current versions.
