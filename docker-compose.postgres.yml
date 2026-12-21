@@ -1,0 +1,40 @@
+x-db: &db
+  DATABASE_URL: "postgresql://codepush:${POSTGRES_PASSWORD:?set a random hex POSTGRES_PASSWORD}@postgres:5432/codepush"
+
+services:
+  postgres:
+    image: ${CODEPUSH_DATABASE_IMAGE:-rovi-database:17.12}
+    build:
+      context: .
+      target: database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: codepush
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U codepush -d codepush"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  codepush:
+    image: ${CODEPUSH_PG_IMAGE:-rovi:postgres}
+    build:
+      args:
+        DATABASE_PROVIDER: postgresql
+    environment: *db
+    depends_on:
+      postgres:
+        condition: service_healthy
+  backup:
+    image: ${BACKUP_IMAGE:-rovi-backup:postgres}
+    build:
+      args:
+        DATABASE_PROVIDER: postgresql
+    environment: *db
+
+volumes:
+  postgres:

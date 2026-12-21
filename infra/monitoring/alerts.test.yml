@@ -1,0 +1,99 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="codepush"}'
+        values: '0x6'
+      - series: 'codepush_auto_stops_15m'
+        values: '0 1 1 1 1 0'
+      - series: 'codepush_reports_15m{status="DeploymentFailed"}'
+        values: '2 3 3 3 3 3'
+      - series: 'codepush_reports_15m{status="DeploymentSucceeded"}'
+        values: '10 10 57 57 57 57'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: CodePushFailedInstalls
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: CodePushFailedInstalls
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: At least three failed installs and over 5% failed in the last 15 minutes
+      - eval_time: 30s
+        alertname: CodePushFailedInstalls
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: CodePushAutoStop
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: Delivery stopped by policy in the last 15 minutes
+      - eval_time: 45s
+        alertname: CodePushUnavailable
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: CodePushUnavailable
+        exp_alerts:
+          - exp_labels: { job: codepush, severity: critical }
+            exp_annotations:
+              summary: CodePush API or metrics database query unavailable
+  - interval: 15s
+    input_series:
+      - series: 'codepush_http_request_duration_seconds_count{status="500"}'
+        values: '0+4x30'
+      - series: 'codepush_http_request_duration_seconds_count{status="200"}'
+        values: '0+96x30'
+      - series: 'codepush_http_request_duration_seconds_bucket{le="1"}'
+        values: '0+80x30'
+      - series: 'codepush_http_request_duration_seconds_bucket{le="2"}'
+        values: '0+100x30'
+      - series: 'codepush_http_request_duration_seconds_bucket{le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CodePushServerErrors
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: Over 2% of CodePush responses return 5xx
+      - eval_time: 6m
+        alertname: CodePushSlowResponses
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: CodePush p95 response time exceeds one second
+  - interval: 15s
+    input_series:
+      - series: 'codepush_delivery_oldest_seconds{channel="webhook"}'
+        values: '300 301 316 331 346 361 0'
+      - series: 'codepush_delivery_oldest_seconds{channel="sentry"}'
+        values: '300x6'
+      - series: 'codepush_delivery_failed{channel="sentry"}'
+        values: '0 1 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: CodePushNotificationBacklog
+        exp_alerts: []
+      - eval_time: 1m15s
+        alertname: CodePushNotificationBacklog
+        exp_alerts:
+          - exp_labels: { severity: warning, channel: webhook }
+            exp_annotations:
+              summary: Notifications have waited over five minutes on webhook
+      - eval_time: 1m30s
+        alertname: CodePushNotificationBacklog
+        exp_alerts: []
+      - eval_time: 0s
+        alertname: CodePushNotificationFailed
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: CodePushNotificationFailed
+        exp_alerts:
+          - exp_labels: { severity: warning, channel: sentry }
+            exp_annotations:
+              summary: Check failed notifications on sentry
+      - eval_time: 30s
+        alertname: CodePushNotificationFailed
+        exp_alerts: []

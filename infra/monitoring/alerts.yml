@@ -1,0 +1,47 @@
+groups:
+  - name: codepush
+    rules:
+      - alert: CodePushUnavailable
+        expr: up{job="codepush"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: CodePush API or metrics database query unavailable
+      - alert: CodePushServerErrors
+        expr: |
+          sum(rate(codepush_http_request_duration_seconds_count{status=~"5.."}[5m]))
+          / sum(rate(codepush_http_request_duration_seconds_count[5m])) > 0.02
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: Over 2% of CodePush responses return 5xx
+      - alert: CodePushSlowResponses
+        expr: histogram_quantile(0.95, sum by (le) (rate(codepush_http_request_duration_seconds_bucket[5m]))) > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: CodePush p95 response time exceeds one second
+      - alert: CodePushFailedInstalls
+        expr: |
+          max(codepush_reports_15m{status="DeploymentFailed"})
+          / sum(max by (status) (codepush_reports_15m{status=~"DeploymentFailed|DeploymentSucceeded"})) > 0.05
+          and max(codepush_reports_15m{status="DeploymentFailed"}) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: At least three failed installs and over 5% failed in the last 15 minutes
+      - alert: CodePushAutoStop
+        expr: max(codepush_auto_stops_15m) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: Delivery stopped by policy in the last 15 minutes
+      - alert: CodePushNotificationBacklog
+        expr: codepush_delivery_oldest_seconds > 300
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: Notifications have waited over five minutes on {{ $labels.channel }}
+      - alert: CodePushNotificationFailed
+        expr: codepush_delivery_failed > 0
+        labels: { severity: warning }
+        annotations:
+          summary: Check failed notifications on {{ $labels.channel }}

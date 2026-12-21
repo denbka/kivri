@@ -1,0 +1,109 @@
+x-store: &store
+  DATABASE_URL: "${DATABASE_URL:-file:/data/codepush.db?connection_limit=1}"
+  PACKAGES_DIR: "/data/packages"
+  STRICT_DELIVERY: "${STRICT_DELIVERY:-false}"
+  STORAGE_ENCRYPTION_KEY: "${STORAGE_ENCRYPTION_KEY:-}"
+  S3_BUCKET: "${S3_BUCKET:-}"
+  S3_REPLICA_BUCKET: "${S3_REPLICA_BUCKET:-}"
+  S3_REPLICA_REGION: "${S3_REPLICA_REGION:-}"
+  S3_REPLICA_ENDPOINT: "${S3_REPLICA_ENDPOINT:-}"
+  S3_REPLICA_PATH_STYLE: "${S3_REPLICA_PATH_STYLE:-}"
+  S3_REPLICA_PREFIX: "${S3_REPLICA_PREFIX:-packages}"
+  REPLICA_READ_TIMEOUT_MS: "${REPLICA_READ_TIMEOUT_MS:-5000}"
+  S3_PREFIX: "${S3_PREFIX:-packages}"
+  S3_ENDPOINT: "${S3_ENDPOINT:-}"
+  S3_ALLOW_HTTP: "${S3_ALLOW_HTTP:-false}"
+  S3_PATH_STYLE: "${S3_PATH_STYLE:-}"
+  AWS_REGION: "${AWS_REGION:-us-east-1}"
+  AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-}"
+  AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
+  AWS_SESSION_TOKEN: "${AWS_SESSION_TOKEN:-}"
+
+services:
+  codepush:
+    build:
+      context: .
+      args:
+        DATABASE_PROVIDER: "${DATABASE_PROVIDER:-sqlite}"
+    image: ${CODEPUSH_IMAGE:-rovi:local}
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
+    environment:
+      <<: *store
+      PORT: "3000"
+      CI_ACCESS_KEY: "${CI_ACCESS_KEY:-}"
+      CI_APP: "${CI_APP:-}"
+      CI_DEPLOYMENTS: "${CI_DEPLOYMENTS:-}"
+      OIDC_ISSUER: "${OIDC_ISSUER:-}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:-}"
+      OIDC_CLIENT_SECRET: "${OIDC_CLIENT_SECRET:-}"
+      OIDC_ADMIN_ORIGIN: "${OIDC_ADMIN_ORIGIN:-}"
+      OIDC_GROUP_ROLES: "${OIDC_GROUP_ROLES:-}"
+      ADMIN_ACCESS_KEY: "${ADMIN_ACCESS_KEY:?set ADMIN_ACCESS_KEY in .env}"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:3000}"
+      CONFIG_SIGNING_KEY_FILE: "${CONFIG_SIGNING_KEY_FILE:-}"
+      CONFIG_SIGNING_KEY_BASE64: "${CONFIG_SIGNING_KEY_BASE64:-}"
+      PREVIEW_REACH_ENABLED: "${PREVIEW_REACH_ENABLED:-true}"
+      REQUIRE_SETTING_REVIEW: "${REQUIRE_SETTING_REVIEW:-false}"
+      REQUIRE_SIGNED_CONFIG: "${REQUIRE_SIGNED_CONFIG:-false}"
+      ALERT_DESTINATIONS: "${ALERT_DESTINATIONS:-}"
+      WEBHOOK_URL: "${WEBHOOK_URL:-}"
+      WEBHOOK_SECRET: "${WEBHOOK_SECRET:-}"
+      SENTRY_DSN: "${SENTRY_DSN:-}"
+      AUTOMATION_INTERVAL_MS: "${AUTOMATION_INTERVAL_MS:-60000}"
+      METRICS_TOKEN: "${METRICS_TOKEN:-}"
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>r.json()).then(r=>process.exit(r.db==='ok'?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+      start_interval: 3s
+
+  admin:
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=320m,mode=1777
+    build:
+      context: .
+      dockerfile: admin/Dockerfile
+      args:
+        VITE_DOCS_URL: "${VITE_DOCS_URL:-}"
+    image: ${ADMIN_IMAGE:-rovi-console:local}
+    restart: unless-stopped
+    depends_on:
+      - codepush
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-8080}:8080"
+
+  backup:
+    profiles: [backup]
+    healthcheck:
+      test: ["CMD", "node", "backup.mjs", "health"]
+      interval: 60s
+      timeout: 10s
+      retries: 2
+      start_period: 5m
+    build:
+      context: .
+      target: backup
+      args:
+        DATABASE_PROVIDER: "${DATABASE_PROVIDER:-sqlite}"
+    image: ${BACKUP_IMAGE:-rovi-backup:local}
+    restart: unless-stopped
+    depends_on:
+      codepush:
+        condition: service_healthy
+    environment:
+      <<: *store
+      BACKUP_ENCRYPTION_KEY: "${BACKUP_ENCRYPTION_KEY:-}"
+      BACKUP_INTERVAL_SECONDS: "${BACKUP_INTERVAL_SECONDS:-86400}"
+      BACKUP_KEEP: "${BACKUP_KEEP:-7}"
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+      - ${BACKUP_DIR:-./backups}:/backups
