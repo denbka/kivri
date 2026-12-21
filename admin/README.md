@@ -1,0 +1,73 @@
+# Rovi Console
+
+For the public demo, run `npm run site:dev` from the repository root and open **Try the Console demo**. The build in `vite.demo.config.ts` pairs the same screens with a simulated client from `src/demo/`. It has no login or API connection. Switch reviewers, approve a release, advance a rollout and roll back. Refresh or choose **Reset demo** to start over.
+
+## Live Console
+
+Run `npm run demo:console` in the repository root to try an isolated API with four signed releases, a selective rollback and a pending flag change. Press Ctrl+C to remove the temporary data. For UI development use `npm run console:dev` with a local server. The default `/api` proxy targets `http://localhost:3000`. Set `CODEPUSH_SERVER_URL` to change the dev target. Set `VITE_DOCS_URL` at build time to add a Docs link. Serve production behind authenticated HTTPS. Personal keys stay in tab-scoped session storage. When the server advertises OIDC, **Continue with SSO** uses an HTTP-only cookie on the same origin. Sign out after use. Disable callback query logging at any upstream proxy.
+
+## Projects
+
+Open **Projects** to create a product or link existing platform apps. In the demo use the temporary admin login to inspect both platforms in Wallet Mobile. The scoped operator sees Wallet / Prod only. See [project access, statistics and settings](../site/src/content/docs/docs/projects.md).
+
+## Language
+
+Choose **English**, **Русский** or **Deutsch** on the sign-in page, in the sidebar or in the mobile header. The first supported browser language is used until you choose one. English is the fallback. The console stores the explicit choice in `rovi.locale` on this origin. If storage is unavailable, the choice lasts for the current page.
+
+The dictionaries in `src/i18n/` share the English type. Keep request fields, role identifiers, app data, CLI snippets and exports independent of translated labels. Known API diagnostics are translated at display time. Unrecognized errors stay verbatim.
+
+## Access
+
+Start with the bootstrap key. In **Access keys**, issue a separate expiring key per teammate and store the one-time token in a secret manager. Rotation immediately invalidates the old token. Use another admin key to rotate your own. Keep scoped CI credentials in your pipeline.
+
+| Role | Capabilities |
+| --- | --- |
+| Viewer | Inspect releases, flags, analytics, delivery attempts and audit history in pages of 100 |
+| Operator | Upload, promote, edit, pause and roll back releases. Manage flags, config, integrations and automatic stop |
+| Approver | Review another identity’s release or settings proposal, or endorse a module when scoped to a team |
+| Admin | Manage apps, deployments, trust, review protection and access keys. Owner votes require a scoped approver. |
+| CI | Use a scoped key in a pipeline. No interactive administration or approval. |
+
+Select an app and deployments for each scoped user. A team restriction limits changes to that team’s artifacts or owner votes. Team credentials can still read deployment metadata. Global audit pages and NDJSON export require an unscoped identity.
+
+## Release flow
+
+1. Choose an app and deployment. In **Code signing**, register the offline signer's public key. For a planned rotation, ship updated app trust first, retain the previous key during migration and retire it when old packages can leave service. **Safety** shows the separate configuration signing public key for the SDK.
+2. Choose the CLI-generated ZIP and matching JSON. **Preview release** checks metadata before upload or promotion. Fix blockers and preview again. The reach estimate uses seven days of observed devices. Targeted releases can have no estimate. For immediate delivery, confirm the destination and rollout. In **Manage release → Edit release**, choose an audience and a manual share or 2–20 increasing automatic stages ending at 100%. Changing the plan restarts at the first stage. Turning automation off preserves the current share.
+3. **Safety** controls independent review. Production and Prod start protected. With a separate key, open the pending release, check the hash, signed scope, target, audience and rollout, then confirm the review before approving. You can also reject that revision.
+4. The ruler shows the configured share of eligible devices. Deployment totals include earlier releases. **Analytics** compares compatible releases over the selected period. Check reporting devices and percentage-point changes against the baseline. Health deltas require the minimum sample on both sides. Release data and analytics refresh every 30 seconds.
+5. **Pause** blocks future installs. For a signed rollback, generate the fresh authorization with the CLI and attach the JWT. Keep private keys offline. **Integrations** opts into server-configured destinations and shows attempts.
+
+### Stop on sustained regression
+
+Select this option under **Automatic rollout**. The rollout waits for an eligible earlier release and the stage minimum on both sides. By default, a failure increase of 2 percentage points over the baseline holds the stage. If it persists for 15 minutes with fresh outcomes in the 24-hour window, the worker stops new installs. The absolute failure limit still applies independently. Check the ruler for state, baseline, samples and time. Search **Audit log** for `regression` to see the reason.
+
+## Modules
+
+Register a runtime in **Modules** after configuring release and configuration keys. Start with **One bundle** to keep an existing signed runtime. Use a fresh binary and runtime for separate delivery. Choose a module to inspect ownership, dependencies and versions or upload a signed team artifact. Validate the selected set and export its lock for the trusted signing job.
+
+Use the regular upload preview for the signed ZIP and JSON sidecar. Inspect each changed module and required owner in the release details. Compare versions and ownership against the recorded base. An affected owner can reject the candidate. Otherwise collect owner approvals, then finalize with an independent reviewer. To roll back one module, select its earlier version, preserve the other pins, and sign a fresh set. **Analytics** groups module loads and errors by release and version.
+
+## Flags & config
+
+Use **Copy review link** to share a release revision or a setting change. The recipient signs in with their own role. Stale release links require reopening the history. **Analytics** links review activity back to the corresponding settings diff.
+
+Enable **Settings review** in **Safety**. Under **Change history** compare before and after, approve or reject as another identity, or restore a previous value as a new change. **Use fallback now** immediately disables the live rule and cancels pending edits. Devices receive the change on their next refresh.
+
+Set the owner and local expiry. Search by key, owner or goal. Filter for expiry within seven days or 30 days without edits or exposures. **Archive** keeps the fallback available. **Restore** respects expiry, targeting and enabled state. If another editor changes the revision, reopen the setting before retrying.
+
+For **Track experiment**, choose distinct flag values and 1–99% rollout. Set a goal and a minimum of 5–1,000,000 devices per variant (default 20). In the app, report exposure before conversion. Open **Experiment** for the last 30 days. Both variants must reach the minimum before rates appear. Changing the split, targeting, values, goal or minimum resets the comparison. The owner can change without losing the sample.
+
+## Browser verification
+
+Run from the repository root with Node 24, installed workspaces, Chrome and OpenSSL with `req -addext` support. Tests serve the production build on loopback with temporary SQLite databases, encrypted storage and generated keys. They exercise signed releases, review, comparison, regression stops, flag revisions, experiments, mobile layouts and a local SSO provider.
+
+```sh
+npm run build && npm run sdk:build && npm run console:build
+npm ci --ignore-scripts --prefix site
+NODE_PATH=./site/node_modules PLAYWRIGHT_CHANNEL=chrome node --test admin/tests/*.cjs
+```
+
+For an accessibility pass, set `ADMIN_TEST_AXE` to an absolute path to a trusted local `axe.min.js` before running the browser tests. Set `ADMIN_TEST_SCREENSHOTS` and `NOW_ADMIN_SHOTS` to empty temporary directories for the release and module screenshots respectively. To verify the production image in both Docker recovery profiles, run `node infra/qa/production.mjs --console`. The shipped Nginx configuration uses [header inheritance](https://nginx.org/en/docs/http/ngx_http_headers_module.html#add_header_inherit) to preserve headers on static assets.
+
+[Design notes](DESIGN.md) · [Space Grotesk license](public/fonts/SpaceGrotesk-OFL.txt)
