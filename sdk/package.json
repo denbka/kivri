@@ -1,0 +1,77 @@
+{
+  "name": "react-native-rovi",
+  "version": "0.1.0",
+  "nowPush": {
+    "localInit": true,
+    "deviceApi": true,
+    "delivery": true,
+    "split": true,
+    "configKeyOverlap": true
+  },
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "react-native": "src/index.ts",
+  "files": [
+    "LICENSE",
+    "dist",
+    "src",
+    "ios",
+    "android/src",
+    "android/build.gradle",
+    "*.podspec",
+    "react-native.config.js",
+    "tsconfig.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test tests/*.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "1.8.0",
+    "base64-js": "1.5.1",
+    "semver": "7.8.6"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.33",
+    "@types/semver": "7.8.0",
+    "react": "18.3.1",
+    "react-test-renderer": "18.3.1",
+    "typescript": "5.9.3"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "react-native": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "react-native": "./src/react.ts",
+      "default": "./dist/react.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "react": [
+        "dist/react.d.ts"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denbka/rovi.git",
+    "directory": "sdk"
+  },
+  "description": "Rovi SDK for signed React Native updates, feature flags and remote configuration."
+}

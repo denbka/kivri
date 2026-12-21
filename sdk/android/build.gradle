@@ -1,0 +1,28 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+android {
+    namespace "dev.nowpush"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig { minSdk rootProject.ext.minSdkVersion }
+}
+dependencies { implementation("com.facebook.react:react-android") }
+
+// React Native's bundle task normally excludes JSON and node_modules. Track the
+// generated profile and this SDK so an incremental APK cannot pair new native
+// runtime settings with stale JavaScript.
+def sdkRoot = projectDir.parentFile
+def sdkInputs = files(new File(sdkRoot, "package.json"),
+    fileTree(new File(sdkRoot, "src")) { include "**/*.ts" })
+def profile = new File(rootProject.projectDir.parentFile, "nowpush.config.json")
+
+rootProject.subprojects { consumer ->
+    consumer.pluginManager.withPlugin("com.android.application") {
+        consumer.tasks.configureEach { task ->
+            if (task.name.startsWith("createBundle") && task.name.endsWith("JsAndAssets")) {
+                task.inputs.files(profile, sdkInputs)
+                    .withPropertyName("nowPushBundleInputs")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+            }
+        }
+    }
+}
