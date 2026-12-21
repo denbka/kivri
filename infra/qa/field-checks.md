@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | ROVI-01 | On macOS arm64, visit the landing page in Chrome via Astro dev and via the static preview. Open the demo in Russian at 1360 px, German at 390 px and English at 320 px. | The first dev URL returned 404 for the directory index. The preview hook now serves the entry with its original CSP. Both previews show Rovi and the selected language. After reducing the select padding, Production is fully visible at 320 px. All data was simulated. |
 | ROVI-02 | Compare the local README with the tree fetched from the default branch of denbka/rovi. | After HTTPS authentication failed, the configured SSH account pushed 95c2438. Remote HEAD pointed to main. Its tree held only README.md, matching the local blob. |
+| ROVI-03 | Visit the [deployed site](https://denbka.github.io/rovi/) on macOS with Chrome and Node 24. Follow the README links, then inspect each URL from sitemap-0.xml. | 22 sampled URLs returned HTTP 200, including the demo, Markdown, OpenAPI and Open Graph image. All 102 sitemap URLs responded successfully with the expected language, canonical URL and en, ru, de and x-default alternatives. Only static resources were requested. |
 
 ## Review of 0.1.0 on 2026-12-20
 
