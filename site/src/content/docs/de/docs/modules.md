@@ -18,7 +18,7 @@ Wählen Sie `bundle`, um einen kompatiblen signierten Build weiterzuverwenden. B
 Veröffentlichen Sie für `split` einen neuen Build mit eigener Laufzeit und versioniertem Host-Vertrag. Verwenden Sie Metro-JavaScript, CommonJS-Module und integrierte Ersatzansichten. Native Abhängigkeiten bleiben im Host. Hinterlegen Sie die Schlüssel über die [geprüfte Richtlinie](/de/docs/module-release/#1-register-trusted-keys).
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.1.2
+npm install --ignore-scripts @kivri/react-native-sdk@0.1.3
 kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
   --policy @policy.json \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \

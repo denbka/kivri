@@ -11,7 +11,7 @@ SDK работает с New Architecture через слой совместим�
 Установите [CLI](https://madreir.github.io/kivri/ru/docs/cli/#install-and-log-in), подготовьте [ключи окружения](https://madreir.github.io/kivri/ru/docs/sdk/#connect-a-native-project) и подключите [SDK из npm](https://www.npmjs.com/package/@kivri/react-native-sdk) в корне приложения.
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.1.2
+npm install --ignore-scripts @kivri/react-native-sdk@0.1.3
 kivri init Wallet-iOS Stage -p ios -t 1.0.0 --runtime ios-stage-42 \
   --server https://updates.example.org \
   --deployment-key="$IOS_STAGE_KEY" --public-key "$RELEASE_PUBLIC_PEM" \

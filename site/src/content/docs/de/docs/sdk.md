@@ -35,12 +35,12 @@ Für signierte Einstellungen [richten Sie zuerst den Serverschlüssel ein](/de/d
 
 Auf dem Rechner, auf dem Sie `kivri keygen Wallet-iOS` ausgeführt haben, findet `init` den öffentlichen Release-Schlüssel. Andernfalls ergänzen Sie `--public-key "$RELEASE_PUBLIC_PEM"` mit dem Pfad zur öffentlichen PEM-Datei.
 
-Installieren Sie [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) über npm. Für das [Archiv von GitHub](https://github.com/madreir/kivri/releases/tag/v0.1.2) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.1.2.tgz` anhand von `SHA256SUMS`. Ersetzen Sie im Installationsbefehl den Paketnamen samt Version durch den Pfad zum Archiv.
+Installieren Sie [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) über npm. Für das [Archiv von GitHub](https://github.com/madreir/kivri/releases/tag/v0.1.3) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.1.3.tgz` anhand von `SHA256SUMS`. Ersetzen Sie im Installationsbefehl den Paketnamen samt Version durch den Pfad zum Archiv.
 
 Entfernen Sie beim Wechsel von 0.1.0 die alte SDK-Abhängigkeit, bevor Sie `@kivri/react-native-sdk` installieren. Aktualisieren Sie alle Importe einschließlich `/react`, installieren Sie die Pods für iOS erneut und erstellen Sie neue native Builds. Behalten Sie Ihre Deployment- und Signaturschlüssel.
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.1.2
+npm install --ignore-scripts @kivri/react-native-sdk@0.1.3
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"

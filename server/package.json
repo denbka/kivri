@@ -1,6 +1,6 @@
 {
   "name": "@kivri/server",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "FSL-1.1-ALv2",
   "private": true,
   "description": "CodePush-compatible OTA update server (NestJS)",

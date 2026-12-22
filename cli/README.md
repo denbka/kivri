@@ -5,7 +5,7 @@ The CLI is available under the [MIT License](LICENSE). The full distribution inc
 Install the [full CLI](https://www.npmjs.com/package/@kivri/cli) with Node 24. In a disposable checkout of a standard React Native npm app, preview the [local Staging setup](https://madreir.github.io/kivri/docs/cli/#local-staging).
 
 ```sh
-npm install -g --ignore-scripts @kivri/cli@0.1.2
+npm install -g --ignore-scripts @kivri/cli@0.1.3
 kivri init --dry-run
 ```
 
@@ -13,7 +13,7 @@ Run `kivri init` and follow the printed Release build steps. Use `init --check` 
 
 If a requested port becomes busy during setup, free it and repeat `init`. The installer reuses the prepared admin files and keys.
 
-You can also install the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.1.2) with `npm install -g --ignore-scripts ./kivri-cli-0.1.2.tgz` after checking `SHA256SUMS`. Use `kivri --help` for a quick start, `kivri push --help` for release options and `kivri help all` for every command.
+You can also install the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.1.3) with `npm install -g --ignore-scripts ./kivri-cli-0.1.3.tgz` after checking `SHA256SUMS`. Use `kivri --help` for a quick start, `kivri push --help` for release options and `kivri help all` for every command.
 
 ## Push a signed update
 
