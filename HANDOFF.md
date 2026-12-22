@@ -8,7 +8,7 @@
 
 ## Следующие публикации в npm
 
-При выпуске 0.1.3 проверь в npm версии и подтверждения происхождения обоих пакетов для `madreir/kivri`. В версии 0.1.2 сохранено прежнее имя.
+[Автопубликация 0.1.3](https://github.com/madreir/kivri/actions/runs/51063903592/attempts/2) из `madreir/kivri` проверена для обоих пакетов. В настройках Trusted Publisher у [SDK](https://www.npmjs.com/package/@kivri/react-native-sdk/access) и [CLI](https://www.npmjs.com/package/@kivri/cli/access) остались записи со старым логином. Их можно удалить, сохранив привязки `madreir/kivri`. В метаданных 0.1.2 сохранено прежнее имя.
 
 Для следующего выпуска согласуй новую версию. Администратор репозитория отправляет [подготовленный тег](DEVELOPMENT.md#github-и-проверка-сайта) вида `vX.Y.Z`. GitHub Actions выпустит архивы и опубликует оба пакета автоматически. Храни доступ к 2FA у себя. Если одна публикация прервётся, открой [Release Kivri](https://github.com/madreir/kivri/actions/workflows/publish.yml) и повтори только упавшие задания на том же теге.
 

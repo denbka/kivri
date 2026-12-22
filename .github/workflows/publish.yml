@@ -132,22 +132,31 @@ jobs:
           for file in "${pending[@]}"; do
             npm publish "./$file" --ignore-scripts --access public --provenance --registry="$registry/"
           done
-      - name: Confirm both public versions and digests
+      - name: Download both public npm packages and compare with the release
         working-directory: release
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
+          # npm can expose the new metadata before the archive is downloadable.
+          deadline=$((SECONDS + 720))
           for package in react-native-sdk cli; do
             file="kivri-$package-$version.tgz"
             integrity="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
-            url="https://registry.npmjs.org/@kivri/$package/latest"
-            for attempt in {1..31}; do
-              if curl -fsS --max-time 10 "$url" | jq -e --arg v "$version" --arg hash "$integrity" \
-                '.version == $v and .dist.integrity == $hash' > /dev/null; then
+            url="https://registry.npmjs.org/@kivri/$package"
+            archive="$url/-/$package-$version.tgz"
+            while true; do
+              if curl -fsS --max-time 10 "$url/latest" |
+                jq -e --arg v "$version" --arg hash "$integrity" --arg archive "$archive" \
+                  '.version == $v and .dist.integrity == $hash and .dist.tarball == $archive' > /dev/null &&
+                curl -fsS --max-time 30 "$archive" -o "$file.npm"; then
+                cmp "$file" "$file.npm" || {
+                  echo "::error::Downloaded @kivri/$package@$version differs from the release"
+                  exit 1
+                }
                 echo "@kivri/$package@$version verified"
                 break
               fi
-              if [[ "$attempt" == 31 ]]; then
+              if (( SECONDS >= deadline )); then
                 echo "::error::Could not confirm @kivri/$package@$version on npm"
                 exit 1
               fi
