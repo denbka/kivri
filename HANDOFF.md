@@ -9,7 +9,7 @@
 ## Первая публикация в npm
 
 - Включи 2FA в личном аккаунте npm. Для первого выпуска войди через `npm login` на своей машине и подтверди действие в браузере. Никому не передавай токены и коды.
-- В [организации npm @rovi](https://www.npmjs.com/org/rovi) уже есть `@rovi/core`. Для `@rovi/cli` проверь право создания пакетов. Если доступа нет, выбери другое имя и пересобери CLI перед публикацией. SDK `react-native-rovi` можно выпускать отдельно.
+- В [организации npm @rovi](https://www.npmjs.com/org/rovi) уже есть `@rovi/core`. Для `@rovi/cli` проверь право создания пакетов. Если доступа нет, можно выбрать `rovi-cli` для личного аккаунта или [создать организацию](https://docs.npmjs.com/creating-an-organization/) с другим именем. Сначала проверь доступность имени. При смене имени пересобери CLI из нового коммита, сохрани опубликованный тег. Для SDK `react-native-rovi` достаточно личного аккаунта.
 - Перед автоматизацией ограничь создание тегов `v*` и доступ к [окружению GitHub](https://github.com/denbka/rovi/settings/environments) `npm-production`. Для каждого созданного пакета настрой [Trusted Publisher](https://docs.npmjs.com/trusted-publishers/) на GitHub Actions с владельцем `denbka`, репозиторием `rovi`, файлом `publish.yml` и окружением `npm-production`. Для текущего процесса разреши действие `npm publish`. [Процесс](.github/workflows/publish.yml) запускается вручную с тега для каждого пакета.
 
 ## Подготовка пилота
