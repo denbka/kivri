@@ -1,5 +1,11 @@
 # Release checks
 
+## Kivri 0.1.3 on 2026-12-22
+
+| ID | Reproduce | Observed |
+| --- | --- | --- |
+| KIVRI-NPM-013 | On macOS, compare the npm package pages with their 0.1.3 versions, including Repository, Homepage and the Versions tab. | The CLI page and the SDK 0.1.3 page linked to madreir/kivri. The SDK page without a version initially showed 0.1.2 with the previous owner even after the 0.1.3 page listed the new version as latest. |
+
 ## GitHub owner rename on 2026-12-22
 
 | ID | Reproduce | Observed |
