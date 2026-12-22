@@ -2,6 +2,9 @@
 
 **Ship React Native fixes without a rebuild.** Deliver signed JavaScript and asset updates to iOS and Android from your own server. Self-host every feature for free.
 
+> [!NOTE]
+> Kivri is still in very early development. We're actively improving it, so features and APIs may change between releases.
+
 [**Try the Console demo**](https://denbka.github.io/kivri/demo/?lang=en) · [Documentation](https://denbka.github.io/kivri/docs/) · [Website](https://denbka.github.io/kivri/) · [React Native SDK](https://www.npmjs.com/package/@kivri/react-native-sdk) · [CLI](https://www.npmjs.com/package/@kivri/cli) · [Releases](https://github.com/denbka/kivri/releases)
 
 - [**Staged rollouts**](https://denbka.github.io/kivri/docs/rollout/) — start with 1% of devices and pause automatically if launch failures rise.
