@@ -1,5 +1,11 @@
 # Release checks
 
+## GitHub owner rename on 2026-12-22
+
+| ID | Reproduce | Observed |
+| --- | --- | --- |
+| KIVRI-GH | In Chrome on macOS, check the About link and release descriptions against the public GitHub API. Compare existing releases before and after the link update. | About uses the new Pages address. Only 12 Pages URLs changed across the three descriptions. All nine assets retained their IDs, sizes and digests. The latest release is still v0.1.2. Reading both npm publisher settings required a new one-time code. No trust changes or uploads. |
+
 ## Rovi Console on 2026-12-21
 
 | ID | Reproduce | Observed |
