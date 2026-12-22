@@ -18,7 +18,7 @@ description: Решите, когда командам нужны отдельн
 Для `split` выпустите новую сборку с отдельным runtime и версией контракта хоста. Используйте обычный JS из Metro, модули CommonJS и встроенные резервные экраны. Оставьте нативные зависимости в хосте. Закрепите доверенные ключи через [проверенную политику](/ru/docs/module-release/#1-register-trusted-keys).
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.1.1
+npm install --ignore-scripts @kivri/react-native-sdk@0.1.2
 kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
   --policy @policy.json \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \

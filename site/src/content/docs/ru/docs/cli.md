@@ -10,7 +10,7 @@ description: Подключитесь к API управления и подго�
 При переходе с 0.1.0 остановите локальный сервис прежней командой CLI до замены пакета. Для существующего сервера повторите `kivri login` и `kivri link`. Kivri хранит учётные данные в `~/.kivri.json`, а локальные проекты в `~/.kivri/`. Старые файлы и ключи остаются на месте. Сохраните исходные ключи подписи.
 
 ```sh
-npm install -g --ignore-scripts @kivri/cli@0.1.1
+npm install -g --ignore-scripts @kivri/cli@0.1.2
 kivri --version --json
 kivri --help
 kivri push --help
@@ -22,10 +22,10 @@ kivri module --help
 
 ## Локальный Staging [#local-staging]
 
-Возьмите Node 24 и временную копию стандартного приложения React Native на npm с одной регистрацией в `index.js`, загрузчиком на Swift или Kotlin и без профиля OTA. Пакет в npm включает Console, сервер и SDK. Архив `kivri-cli-0.1.1.tgz` также доступен в [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.1). После скачивания сверьте контрольную сумму с `SHA256SUMS`. Для CLI и SDK действует MIT, для включённых сервера и Console сохраняется FSL 1.1.
+Возьмите Node 24 и временную копию стандартного приложения React Native на npm с одной регистрацией в `index.js`, загрузчиком на Swift или Kotlin и без профиля OTA. Пакет в npm включает Console, сервер и SDK. Архив `kivri-cli-0.1.2.tgz` также доступен в [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.2). После скачивания сверьте контрольную сумму с `SHA256SUMS`. Для CLI и SDK действует MIT, для включённых сервера и Console сохраняется FSL 1.1.
 
 ```sh
-npm install --save-dev --ignore-scripts @kivri/cli@0.1.1
+npm install --save-dev --ignore-scripts @kivri/cli@0.1.2
 npx --no-install kivri init --dry-run
 npx --no-install kivri init
 npx --no-install kivri init --check

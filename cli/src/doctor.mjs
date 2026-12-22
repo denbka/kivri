@@ -40,7 +40,10 @@ function checkSdk(root, report, checks) {
     const pkg = JSON.parse(read(join(root, 'package.json')));
     const spec = pkg.dependencies?.['@kivri/react-native-sdk'];
     if (!spec)
-      return checks.error('sdk', 'Add @kivri/react-native-sdk to dependencies using init --sdk.');
+      return checks.error(
+        'sdk',
+        'Install @kivri/react-native-sdk from npm or pass the SDK archive to init --sdk.',
+      );
     const installed = join(root, 'node_modules/@kivri/react-native-sdk/package.json');
     if (!inProject(installed, root)) throw new Error();
     const sdk = JSON.parse(read(installed));

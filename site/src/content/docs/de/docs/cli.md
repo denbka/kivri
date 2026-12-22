@@ -10,7 +10,7 @@ Das Paket [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli) enthält den 
 Beim Wechsel von 0.1.0 stoppen Sie den lokalen Dienst vor dem Austausch mit der bisherigen CLI. Führen Sie für einen bestehenden Server `kivri login` und `kivri link` erneut aus. Kivri speichert Zugangsdaten in `~/.kivri.json` und lokale Projekte in `~/.kivri/`. Alte Dateien und Schlüssel bleiben unverändert. Behalten Sie Ihre Signaturschlüssel.
 
 ```sh
-npm install -g --ignore-scripts @kivri/cli@0.1.1
+npm install -g --ignore-scripts @kivri/cli@0.1.2
 kivri --version --json
 kivri --help
 kivri push --help
@@ -22,10 +22,10 @@ Setzen Sie in CI sowohl `CODEPUSH_SERVER_URL` (interne Verwaltungsadresse) als a
 
 ## Lokales Staging [#local-staging]
 
-Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Das npm-Paket enthält die Console, den Server und das SDK. Sie können `kivri-cli-0.1.1.tgz` auch von [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.1) herunterladen. Prüfen Sie dann die Prüfsumme anhand von `SHA256SUMS`. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
+Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Das npm-Paket enthält die Console, den Server und das SDK. Sie können `kivri-cli-0.1.2.tgz` auch von [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.2) herunterladen. Prüfen Sie dann die Prüfsumme anhand von `SHA256SUMS`. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
 
 ```sh
-npm install --save-dev --ignore-scripts @kivri/cli@0.1.1
+npm install --save-dev --ignore-scripts @kivri/cli@0.1.2
 npx --no-install kivri init --dry-run
 npx --no-install kivri init
 npx --no-install kivri init --check

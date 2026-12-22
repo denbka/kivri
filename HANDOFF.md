@@ -1,18 +1,18 @@
 # Что потребуется от тебя
 
-**22 декабря 2026 · [Kivri v0.1.1 на GitHub](https://github.com/denbka/kivri/releases/tag/v0.1.1)**
+**22 декабря 2026 · [Kivri v0.1.2 на GitHub](https://github.com/denbka/kivri/releases/tag/v0.1.2)**
 
 [Репозиторий](https://github.com/denbka/kivri) · [Лендинг](https://denbka.github.io/kivri/ru/) · [Документация](https://denbka.github.io/kivri/ru/docs/) · [Демо Console](https://denbka.github.io/kivri/demo/?lang=ru)
 
-Пакеты 0.1.1 доступны в npm. Для [локального Staging](https://denbka.github.io/kivri/ru/docs/cli/#local-staging) достаточно [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli). Для [своего сервера](https://denbka.github.io/kivri/ru/docs/sdk/#connect-a-native-project) установи [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) в приложение. При установке из GitHub Releases сверь архивы с `SHA256SUMS`.
+Пакеты 0.1.2 доступны в npm. Для [локального Staging](https://denbka.github.io/kivri/ru/docs/cli/#local-staging) достаточно [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli). Для [своего сервера](https://denbka.github.io/kivri/ru/docs/sdk/#connect-a-native-project) установи [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) в приложение. При установке из GitHub Releases сверь архивы с `SHA256SUMS`.
 
 ## Следующие публикации в npm
 
-- Перед автоматизацией ограничь создание тегов `v*` и доступ к [окружению GitHub](https://github.com/denbka/kivri/settings/environments) `npm-production`. Для каждого созданного пакета настрой [Trusted Publisher](https://docs.npmjs.com/trusted-publishers/) на GitHub Actions с владельцем `denbka`, репозиторием `kivri`, файлом `publish.yml` и окружением `npm-production`. Для текущего процесса разреши действие `npm publish`. [Процесс](.github/workflows/publish.yml) запускается вручную с тега для каждого пакета.
+Связь обоих пакетов с GitHub настроена. Для следующего выпуска согласуй новую версию. После [подготовки тега](DEVELOPMENT.md#github-и-проверка-сайта) GitHub Actions выпустит архивы и опубликует оба пакета автоматически. Храни доступ к 2FA у себя. Если одна публикация прервётся, открой [Release Kivri](https://github.com/denbka/kivri/actions/workflows/publish.yml) и повтори только упавшие задания на том же теге.
 
 ## Подготовка пилота
 
-Для запуска используй текущие исходники и архивы `artifacts/kivri-cli-0.1.1.tgz` и `artifacts/kivri-react-native-sdk-0.1.1.tgz`. Архивы прежних этапов несовместимы с API устройств. Пересобери нативные приложения с текущим SDK и новым runtime. Проверка рассчитана на новую пустую БД. Миграций нет. Сверь SHA-256 перед установкой. Трафик реальных приложений не подключён. DNS и инфраструктура пилота не менялись.
+Для запуска используй текущие исходники и архивы `artifacts/kivri-cli-0.1.2.tgz` и `artifacts/kivri-react-native-sdk-0.1.2.tgz`. Архивы прежних этапов несовместимы с API устройств. Пересобери нативные приложения с текущим SDK и новым runtime. Проверка рассчитана на новую пустую БД. Миграций нет. Сверь SHA-256 перед установкой. Трафик реальных приложений не подключён. DNS и инфраструктура пилота не менялись.
 
 Перед пилотом проверь [ресурсы сервера](site/src/content/docs/docs/server.mdx#server-sizing) с реальным размером хранилища и полным восстановлением. Раздели ключи релиза и конфигурации, если они совпадали. Выпусти новый бинарник с нативными изменениями, проверь отказ записи и возврат на физических устройствах. Для ограниченной раскатки задай `autoLimit` и назначь независимого ревьюера с доступом к мониторингу. Для оповещений укажи [разрешённые адреса](site/src/content/docs/docs/notifications.md) и проверь доставку в тестовый канал. Внешние адресаты по умолчанию выключены.
 
@@ -20,11 +20,11 @@
 
 ## Отдельная проба без доступа к рабочему приложению
 
-Установи `@kivri/cli@0.1.1` во временную копию стандартного приложения npm. Следуй [локальной инструкции](site/src/content/docs/ru/docs/cli.md#local-staging). Проверь `init --dry-run` до изменения файлов. После опыта выполни `init --undo`. Для пилота заранее назначь владельца внешнего мониторинга и человека, который подтвердит возврат на физических устройствах. Перед подключением трафика разбери открытые записи поставщиков для конкретных образов. См. [границы проверки](VERIFICATION.md).
+Установи `@kivri/cli@0.1.2` во временную копию стандартного приложения npm. Следуй [локальной инструкции](site/src/content/docs/ru/docs/cli.md#local-staging). Проверь `init --dry-run` до изменения файлов. После опыта выполни `init --undo`. Для пилота заранее назначь владельца внешнего мониторинга и человека, который подтвердит возврат на физических устройствах. Перед подключением трафика разбери открытые записи поставщиков для конкретных образов. См. [границы проверки](VERIFICATION.md).
 
 ## Обновить CLI на машине подписи
 
-Для короткой команды установи свежий архив `artifacts/kivri-cli-0.1.1.tgz`. В распакованном комплекте тот же файл лежит в `artifacts/`. Версия 0.1.1. Наличие команды проверяй через `kivri push --help`. Для смены только CLI не нужно менять нативное приложение, сервер или ключи.
+Для короткой команды установи свежий архив `artifacts/kivri-cli-0.1.2.tgz`. В распакованном комплекте тот же файл лежит в `artifacts/`. Версия 0.1.2. Наличие команды проверяй через `kivri push --help`. Для смены только CLI не нужно менять нативное приложение, сервер или ключи.
 
 Новый CLI использует `~/.kivri.json` и `~/.kivri/`. Автоматического переноса старых ключей и привязок нет. После входа в тестовый контур в корне уже подключённого приложения один раз выполни `kivri link Wallet -p ios -k ~/.wallet-keys/codepush-private.pem` с путём к действующему PEM. Для нового приложения см. [настройку ключей](site/src/content/docs/ru/docs/signed-ota.md#server-and-keys). Сверь окружение и хеш через `kivri push Wallet --preview`. Отправка отдельной командой `kivri push Wallet 1.0.0`. Для ограниченной раскатки сохрани процент при привязке или задай `--rollout` при отправке. Проверь собственное хранилище ключей и права CI в тестовом контуре.
 

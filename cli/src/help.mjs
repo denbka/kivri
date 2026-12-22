@@ -124,7 +124,7 @@ ${PUSH_HELP}
   kivri init [<admin-dir> <app-dir>] [-p ios|android] [-t <version>] [--name Wallet]
       [--admin-dir <dir>] [--project-dir <dir>] [--port <admin>] [--device-port <devices>]
       [--dry-run | --check | --stop | --undo]
-      Use Node 24 and the full CLI archive in a clean npm React Native app.
+      Use Node 24 and @kivri/cli from npm or GitHub in a clean React Native npm app.
       Run --dry-run before installing a loopback console and signed Staging profiles.
       Rebuild in Release. --check verifies the connection. --stop preserves the installation.
       --undo restores unchanged app files and stops the server. Run npm install afterwards.
