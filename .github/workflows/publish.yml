@@ -1,75 +1,154 @@
-name: Publish npm package
+name: Release Kivri
 on:
+  push:
+    tags: ['v*.*.*']
+  release:
+    types: [published]
   workflow_dispatch:
-    inputs:
-      component:
-        type: choice
-        description: Package to publish from the matching release tag
-        required: true
-        options: [sdk, cli]
+
 permissions:
   contents: read
 
-jobs:
-  prepare:
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    outputs:
-      digest: ${{ steps.bundle.outputs.digest }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - name: Require matching tag
-        env:
-          PACKAGE: ${{ inputs.component }}
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./$PACKAGE/package.json').version")"
-      - run: npm run deps:check -- --offline
-      - run: npm ci --ignore-scripts && npm ci --prefix sdk --ignore-scripts
-      - run: npm audit && npm audit --prefix sdk
-      - run: npm audit signatures && npm audit signatures --prefix sdk
-      - run: npm run verify
-      - name: Build and verify the selected tarball
-        id: bundle
-        env:
-          COMPONENT: ${{ inputs.component }}
-        run: |
-          npm run pack:release
-          (cd artifacts && sha256sum --check SHA256SUMS)
-          tarball=$(node -p "const p=require('./'+process.env.COMPONENT+'/package.json'); p.name.replace(/^@/,'').replace('/','-')+'-'+p.version+'.tgz'")
-          cp "artifacts/$tarball" release.tgz
-          npm publish --dry-run --ignore-scripts --access public ./release.tgz
-          echo "digest=$(sha256sum release.tgz | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: npm-package
-          path: release.tgz
-          if-no-files-found: error
-          retention-days: 1
+# A release created with GITHUB_TOKEN does not fire a second release workflow.
+# Run both destinations in order, even when a maintainer publishes from the UI.
+concurrency:
+  group: kivri-release-${{ github.ref }}
+  cancel-in-progress: false
 
-  # Only the approved deployment receives an OIDC token. No checkout, install or build here.
-  publish:
-    needs: prepare
+jobs:
+  verify:
+    if: >-
+      github.repository == 'denbka/kivri' && github.ref_type == 'tag' &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      !contains(github.ref_name, '-') && !contains(github.ref_name, '+') &&
+      !github.event.release.prerelease && !github.event.release.draft
+    uses: ./.github/workflows/verify.yml
+
+  release:
+    needs: verify
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      digest: ${{ steps.assets.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kivri-packages
+          path: release
+      - name: Publish and compare the GitHub Release assets
+        id: assets
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${tag#v}"
+          files=("kivri-react-native-sdk-$version.tgz" "kivri-cli-$version.tgz")
+          sha256sum "${files[@]}" | diff - SHA256SUMS
+          files+=(SHA256SUMS)
+
+          if ! gh release view "$tag" --json tagName > /dev/null; then
+            [[ "$GITHUB_EVENT_NAME" == push ]]
+            notes=(--generate-notes)
+            if [[ -s RELEASE.md ]]; then notes=(--notes-file RELEASE.md); fi
+            gh release create "$tag" --verify-tag --title "Kivri $tag" "${notes[@]}" "${files[@]}"
+          fi
+
+          info=$(gh release view "$tag" --json tagName,isDraft,isPrerelease,assets)
+          jq -e --arg tag "$tag" '.tagName == $tag and .isDraft == false and .isPrerelease == false' <<< "$info"
+          mkdir published
+          for file in "${files[@]}"; do
+            if ! jq -e --arg file "$file" 'any(.assets[]; .name == $file)' <<< "$info" > /dev/null; then
+              gh release upload "$tag" "$file"
+            fi
+            gh release download "$tag" --pattern "$file" --dir published
+            cmp "$file" "published/$file"
+          done
+          echo "digest=$(sha256sum SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: npm-production
     permissions:
+      actions: read
       contents: read
       id-token: write
+    concurrency:
+      group: kivri-npm-production
+      cancel-in-progress: false
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
-          registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: npm-package
-      - name: Verify the approved digest and publish with npm trusted publishing
+          name: kivri-packages
+          path: release
+      - name: Publish verified archives with npm trusted publishing
+        working-directory: release
         env:
-          DIGEST: ${{ needs.prepare.outputs.digest }}
+          DIGEST: ${{ needs.release.outputs.digest }}
         run: |
-          test "$(sha256sum release.tgz | cut -d ' ' -f1)" = "$DIGEST"
-          npm publish --ignore-scripts --access public --provenance ./release.tgz
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          echo "$DIGEST  SHA256SUMS" | sha256sum --check -
+          sha256sum --check SHA256SUMS
+          version="${GITHUB_REF_NAME#v}"
+          registry=https://registry.npmjs.org
+          pending=()
+
+          # Check both packages before writing either one. A retry can finish a partial release.
+          for package in react-native-sdk cli; do
+            file="kivri-$package-$version.tgz"
+            name="@kivri/$package"
+            latest=$(curl -fsS --retry 3 "$registry/$name/latest")
+            current=$(jq -er --arg name "$name" 'select(.name == $name) | .version' <<< "$latest")
+            if [[ "$current" == "$version" ]]; then
+              integrity="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+              [[ "$(jq -er '.dist.integrity' <<< "$latest")" == "$integrity" ]] || {
+                echo "::error::$name@$version already exists with different contents"
+                exit 1
+              }
+              echo "$name@$version is already published"
+            else
+              printf '%s\n' "$current" "$version" | sort -V -C || {
+                echo "::error::Refusing to move $name from $current back to $version"
+                exit 1
+              }
+              pending+=("$file")
+            fi
+          done
+
+          for file in "${pending[@]}"; do
+            npm publish "./$file" --ignore-scripts --access public --provenance --registry="$registry/"
+          done
+      - name: Confirm both public versions and digests
+        working-directory: release
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          for package in react-native-sdk cli; do
+            file="kivri-$package-$version.tgz"
+            integrity="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+            url="https://registry.npmjs.org/@kivri/$package/latest"
+            for attempt in {1..31}; do
+              if curl -fsS --max-time 10 "$url" | jq -e --arg v "$version" --arg hash "$integrity" \
+                '.version == $v and .dist.integrity == $hash' > /dev/null; then
+                echo "@kivri/$package@$version verified"
+                break
+              fi
+              if [[ "$attempt" == 31 ]]; then
+                echo "::error::Could not confirm @kivri/$package@$version on npm"
+                exit 1
+              fi
+              sleep 10
+            done
+          done

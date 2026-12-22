@@ -2,9 +2,9 @@ name: Verify
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -50,14 +50,28 @@ jobs:
       - name: Check release archives
         working-directory: artifacts
         run: |
+          set -euo pipefail
           sha256sum --check SHA256SUMS
           version=$(node -p "require('../package.json').version")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          fi
+          for package in react-native-sdk cli; do
+            file="kivri-$package-$version.tgz"
+            tar -xOzf "$file" package/package.json | jq -e \
+              --arg name "@kivri/$package" --arg version "$version" \
+              '.name == $name and .version == $version and .private != true and
+               .repository.url == "git+https://github.com/denbka/kivri.git" and
+               (.publishConfig == null or .publishConfig == {"access":"public"})'
+          done
+          tar -xOzf "kivri-cli-$version.tgz" package/local/sdk.tgz | cmp - "kivri-react-native-sdk-$version.tgz"
           notes="../releases/v$version.md"
           if [[ -s "$notes" ]]; then cp "$notes" RELEASE.md; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         with:
           name: kivri-packages
+          overwrite: true
           path: |
             artifacts/kivri-react-native-sdk-*.tgz
             artifacts/kivri-cli-*.tgz
@@ -65,30 +79,3 @@ jobs:
             artifacts/RELEASE.md
           if-no-files-found: error
           retention-days: 7
-
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: kivri-packages
-          path: release
-      - name: Publish the tested SDK and CLI on GitHub
-        working-directory: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          version="${GITHUB_REF_NAME#v}"
-          files=("kivri-react-native-sdk-$version.tgz" "kivri-cli-$version.tgz")
-          sha256sum "${files[@]}" | diff - SHA256SUMS
-          notes=(--generate-notes)
-          if [[ -s RELEASE.md ]]; then notes=(--notes-file RELEASE.md); fi
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "Kivri $GITHUB_REF_NAME" "${notes[@]}" "${files[@]}" SHA256SUMS
