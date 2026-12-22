@@ -5,12 +5,12 @@ description: Verbinden Sie die CLI mit der Verwaltungs-API und bereiten Sie ein 
 
 ## Installation und Anmeldung [#install-and-log-in]
 
-Das Paket `@kivri/cli` enthält den Befehl `kivri`. Installieren Sie die CLI mit Node 24 im Projektverzeichnis. Leiten Sie den Schlüssel aus dem Secrets-Manager an `kivri login --server https://admin.example.org/api --key-stdin` weiter. Die CLI speichert Zugangsdaten im Klartext in `~/.kivri.json` mit Modus 600.
+Das Paket [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli) enthält den Befehl `kivri`. Installieren Sie es mit Node 24 über npm. Leiten Sie den Schlüssel aus dem Secrets-Manager an `kivri login --server https://admin.example.org/api --key-stdin` weiter. Die CLI speichert Zugangsdaten im Klartext in `~/.kivri.json` mit Modus 600.
 
 Beim Wechsel von 0.1.0 stoppen Sie den lokalen Dienst vor dem Austausch mit der bisherigen CLI. Führen Sie für einen bestehenden Server `kivri login` und `kivri link` erneut aus. Kivri speichert Zugangsdaten in `~/.kivri.json` und lokale Projekte in `~/.kivri/`. Alte Dateien und Schlüssel bleiben unverändert. Behalten Sie Ihre Signaturschlüssel.
 
 ```sh
-npm install -g ./cli
+npm install -g --ignore-scripts @kivri/cli@0.1.1
 kivri --version --json
 kivri --help
 kivri push --help
@@ -22,10 +22,10 @@ Setzen Sie in CI sowohl `CODEPUSH_SERVER_URL` (interne Verwaltungsadresse) als a
 
 ## Lokales Staging [#local-staging]
 
-Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Laden Sie `kivri-cli-0.1.1.tgz` aus den [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.1) herunter und prüfen Sie die Prüfsumme anhand von `SHA256SUMS`. Die oben beschriebene Installation aus dem CLI-Quellcode enthält die Console nicht. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
+Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Das npm-Paket enthält die Console, den Server und das SDK. Sie können `kivri-cli-0.1.1.tgz` auch von [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.1) herunterladen. Prüfen Sie dann die Prüfsumme anhand von `SHA256SUMS`. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
 
 ```sh
-npm install --save-dev --ignore-scripts /path/to/kivri-cli-0.1.1.tgz
+npm install --save-dev --ignore-scripts @kivri/cli@0.1.1
 npx --no-install kivri init --dry-run
 npx --no-install kivri init
 npx --no-install kivri init --check

@@ -5,12 +5,12 @@ description: Подключитесь к API управления и подго�
 
 ## Установка и вход [#install-and-log-in]
 
-Команда `kivri` входит в пакет `@kivri/cli`. Установите CLI из корня проекта с Node 24. Для локального входа передайте ключ из хранилища секретов через стандартный ввод в `kivri login --server https://admin.example.org/api --key-stdin`. CLI сохранит данные без шифрования в `~/.kivri.json` с правами 600.
+Команда `kivri` входит в пакет [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli). Установите его из npm с Node 24. Для локального входа передайте ключ из хранилища секретов через стандартный ввод в `kivri login --server https://admin.example.org/api --key-stdin`. CLI сохранит данные без шифрования в `~/.kivri.json` с правами 600.
 
 При переходе с 0.1.0 остановите локальный сервис прежней командой CLI до замены пакета. Для существующего сервера повторите `kivri login` и `kivri link`. Kivri хранит учётные данные в `~/.kivri.json`, а локальные проекты в `~/.kivri/`. Старые файлы и ключи остаются на месте. Сохраните исходные ключи подписи.
 
 ```sh
-npm install -g ./cli
+npm install -g --ignore-scripts @kivri/cli@0.1.1
 kivri --version --json
 kivri --help
 kivri push --help
@@ -22,10 +22,10 @@ kivri module --help
 
 ## Локальный Staging [#local-staging]
 
-Возьмите Node 24 и временную копию стандартного приложения React Native на npm с одной регистрацией в `index.js`, загрузчиком на Swift или Kotlin и без профиля OTA. Скачайте `kivri-cli-0.1.1.tgz` из [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.1) и сверьте контрольную сумму с `SHA256SUMS`. При установке только исходников CLI командой выше в пакете нет Console. Для CLI и SDK действует MIT, для включённых сервера и Console сохраняется FSL 1.1.
+Возьмите Node 24 и временную копию стандартного приложения React Native на npm с одной регистрацией в `index.js`, загрузчиком на Swift или Kotlin и без профиля OTA. Пакет в npm включает Console, сервер и SDK. Архив `kivri-cli-0.1.1.tgz` также доступен в [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.1). После скачивания сверьте контрольную сумму с `SHA256SUMS`. Для CLI и SDK действует MIT, для включённых сервера и Console сохраняется FSL 1.1.
 
 ```sh
-npm install --save-dev --ignore-scripts /path/to/kivri-cli-0.1.1.tgz
+npm install --save-dev --ignore-scripts @kivri/cli@0.1.1
 npx --no-install kivri init --dry-run
 npx --no-install kivri init
 npx --no-install kivri init --check

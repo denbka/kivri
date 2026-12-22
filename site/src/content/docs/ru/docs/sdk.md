@@ -29,29 +29,25 @@ npm run demo:example -- both
 
 ## Подключение проекта [#connect-a-native-project]
 
-[Создайте окружение](/ru/docs/signed-ota/#server-and-keys). В корне Kivri задайте абсолютный путь к приложению в `APP`, публичный идентификатор окружения в `IOS_STAGE_KEY` и путь к открытому ключу конфигурации в `CONFIG_PUBLIC_PEM`. Подставьте адрес для устройств.
+[Создайте окружение](/ru/docs/signed-ota/#server-and-keys). Установите [CLI](/ru/docs/cli/#install-and-log-in) и перейдите в корень приложения React Native. Задайте публичный идентификатор окружения в `IOS_STAGE_KEY` и путь к открытому ключу конфигурации в `CONFIG_PUBLIC_PEM`. Подставьте адрес для устройств.
 
 Для подписанных настроек сначала [задайте ключ на сервере](/ru/docs/access/#pin-configuration-responses). Если запустили минимальный локальный сервер, уберите `--config-public-key "$CONFIG_PUBLIC_PEM"`. Тогда настройки защищает только HTTPS.
 
 На машине, где запускали `kivri keygen Wallet-iOS`, команда `init` найдёт открытый ключ релиза. В остальных случаях добавьте `--public-key "$RELEASE_PUBLIC_PEM"` с путём к открытому ключу.
 
-Если используете [готовый SDK](https://github.com/denbka/kivri/releases/tag/v0.1.1), сверьте контрольную сумму `kivri-react-native-sdk-0.1.1.tgz` с `SHA256SUMS` и положите архив в `$APP/vendor`. Тогда пропустите две команды npm для сборки SDK ниже.
+Установите [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) из npm. Если используете [архив с GitHub](https://github.com/denbka/kivri/releases/tag/v0.1.1), сверьте контрольную сумму `kivri-react-native-sdk-0.1.1.tgz` с `SHA256SUMS` и укажите в команде установки путь к архиву вместо имени и версии пакета.
 
 При обновлении с 0.1.0 удалите прежнюю зависимость SDK перед установкой `@kivri/react-native-sdk`. Обновите импорты, включая точку входа `/react`, переустановите pods для iOS и пересоберите нативные приложения. Сохраните ключи окружения и подписи.
 
 ```sh
-mkdir -p "$APP/vendor"
-npm --prefix sdk ci --ignore-scripts
-(cd sdk && npm pack --pack-destination "$APP/vendor")
-cd "$APP"
+npm install --ignore-scripts @kivri/react-native-sdk@0.1.1
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
-  --sdk ./vendor/kivri-react-native-sdk-0.1.1.tgz \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
 (cd ios && pod install)
 ```
 
-С `--dry-run` проверьте изменения в `nowpush.config.json` и загрузчике Swift или Kotlin. Для Android повторите `init` с `-p android`, своим приложением, ключами и runtime. После установки уберите `--sdk`. Проверьте нестандартный загрузчик вручную, запустите [doctor](/ru/docs/doctor/) и пересоберите приложение. Изменения нативного кода требуют нового runtime и сборки.
+С `--dry-run` проверьте изменения в `nowpush.config.json` и загрузчике Swift или Kotlin. Для Android повторите `init` с `-p android`, своим приложением, ключами и runtime. Проверьте нестандартный загрузчик вручную, запустите [doctor](/ru/docs/doctor/) и пересоберите приложение. Изменения нативного кода требуют нового runtime и сборки.
 
 ## Подключение React 18+ [#connect-react-18]
 

@@ -29,29 +29,25 @@ Das Beispiel im Repository hat ein leeres Profil und funktioniert offline. Für 
 
 ## Natives Projekt verbinden [#connect-a-native-project]
 
-[Erstellen Sie das Deployment](/de/docs/signed-ota/#server-and-keys). Setzen Sie im Kivri-Verzeichnis `APP` auf den absoluten App-Pfad, `IOS_STAGE_KEY` auf die öffentliche Deployment-ID und `CONFIG_PUBLIC_PEM` auf den Pfad zum öffentlichen Konfigurationsschlüssel. Ersetzen Sie die Geräte-URL.
+[Erstellen Sie das Deployment](/de/docs/signed-ota/#server-and-keys). Installieren Sie die [CLI](/de/docs/cli/#install-and-log-in) und wechseln Sie ins Stammverzeichnis Ihrer React-Native-App. Setzen Sie `IOS_STAGE_KEY` auf die öffentliche Deployment-ID und `CONFIG_PUBLIC_PEM` auf den Pfad zum öffentlichen Konfigurationsschlüssel. Ersetzen Sie die Geräte-URL.
 
 Für signierte Einstellungen [richten Sie zuerst den Serverschlüssel ein](/de/docs/access/#pin-configuration-responses). Beim lokalen Minimalbetrieb lassen Sie `--config-public-key "$CONFIG_PUBLIC_PEM"` weg. Dann schützt nur HTTPS die Einstellungen.
 
 Auf dem Rechner, auf dem Sie `kivri keygen Wallet-iOS` ausgeführt haben, findet `init` den öffentlichen Release-Schlüssel. Andernfalls ergänzen Sie `--public-key "$RELEASE_PUBLIC_PEM"` mit dem Pfad zur öffentlichen PEM-Datei.
 
-Für das [fertige SDK](https://github.com/denbka/kivri/releases/tag/v0.1.1) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.1.1.tgz` anhand von `SHA256SUMS` und speichern das Archiv in `$APP/vendor`. Überspringen Sie dann die beiden npm-Befehle zum Erstellen des SDK.
+Installieren Sie [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) über npm. Für das [Archiv von GitHub](https://github.com/denbka/kivri/releases/tag/v0.1.1) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.1.1.tgz` anhand von `SHA256SUMS`. Ersetzen Sie im Installationsbefehl den Paketnamen samt Version durch den Pfad zum Archiv.
 
 Entfernen Sie beim Wechsel von 0.1.0 die alte SDK-Abhängigkeit, bevor Sie `@kivri/react-native-sdk` installieren. Aktualisieren Sie alle Importe einschließlich `/react`, installieren Sie die Pods für iOS erneut und erstellen Sie neue native Builds. Behalten Sie Ihre Deployment- und Signaturschlüssel.
 
 ```sh
-mkdir -p "$APP/vendor"
-npm --prefix sdk ci --ignore-scripts
-(cd sdk && npm pack --pack-destination "$APP/vendor")
-cd "$APP"
+npm install --ignore-scripts @kivri/react-native-sdk@0.1.1
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
-  --sdk ./vendor/kivri-react-native-sdk-0.1.1.tgz \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
 (cd ios && pod install)
 ```
 
-Mit `--dry-run` sehen Sie Änderungen an `nowpush.config.json` und am Swift- oder Kotlin-Host. Wiederholen Sie `init` für Android mit `-p android`, eigener App, eigenen Schlüsseln und eigener Laufzeit. Lassen Sie `--sdk` nach der Installation weg. Prüfen Sie eigene Loader manuell, führen Sie [doctor](/de/docs/doctor/) aus und bauen Sie die App neu. Native Änderungen erfordern eine neue Laufzeit und einen neuen Build.
+Mit `--dry-run` sehen Sie Änderungen an `nowpush.config.json` und am Swift- oder Kotlin-Host. Wiederholen Sie `init` für Android mit `-p android`, eigener App, eigenen Schlüsseln und eigener Laufzeit. Prüfen Sie eigene Loader manuell, führen Sie [doctor](/de/docs/doctor/) aus und bauen Sie die App neu. Native Änderungen erfordern eine neue Laufzeit und einen neuen Build.
 
 ## React 18+ einbinden [#connect-react-18]
 

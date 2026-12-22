@@ -5,12 +5,12 @@ description: Connect to the management API and prepare a signed release.
 
 ## Install and log in
 
-The `@kivri/cli` package provides the `kivri` command. From the repository root with Node 24, install the CLI. For a local login pipe your key from a secret manager to `kivri login --server https://admin.example.org/api --key-stdin`. The CLI saves plaintext credentials in `~/.kivri.json` with mode 600.
+The [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli) package provides the `kivri` command. Install it from npm with Node 24. For a local login pipe your key from a secret manager to `kivri login --server https://admin.example.org/api --key-stdin`. The CLI saves plaintext credentials in `~/.kivri.json` with mode 600.
 
 Upgrading from 0.1.0? Stop the old local service with the previous CLI before switching. Run `kivri login` and `kivri link` again for your existing server. Kivri stores credentials in `~/.kivri.json` and local projects in `~/.kivri/`. It leaves the old files and keys untouched. Keep your original signing keys.
 
 ```sh
-npm install -g ./cli
+npm install -g --ignore-scripts @kivri/cli@0.1.1
 kivri --version --json
 kivri --help
 kivri push --help
@@ -22,10 +22,10 @@ In CI set both `CODEPUSH_SERVER_URL` (private management URL) and `CODEPUSH_ACCE
 
 ## Local Staging
 
-Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. Download `kivri-cli-0.1.1.tgz` from [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.1) and verify it against `SHA256SUMS`. The source-only CLI installation above does not include these assets. The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
+Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. The npm package includes Console, the server and the SDK. For an offline copy of the package, download `kivri-cli-0.1.1.tgz` from [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.1) and verify it against `SHA256SUMS`. The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
 
 ```sh
-npm install --save-dev --ignore-scripts /path/to/kivri-cli-0.1.1.tgz
+npm install --save-dev --ignore-scripts @kivri/cli@0.1.1
 npx --no-install kivri init --dry-run
 npx --no-install kivri init
 npx --no-install kivri init --check
