@@ -20,7 +20,7 @@ rovi module --help
 
 ## Локальный Staging [#local-staging]
 
-Возьмите Node 24 и временную копию стандартного приложения React Native на npm с одной регистрацией в `index.js`, загрузчиком на Swift или Kotlin и без профиля OTA. Нужен полный архив CLI из комплекта. При установке только исходников CLI командой выше в пакете нет Console. Для CLI и SDK действует MIT, для включённых сервера и Console сохраняется FSL 1.1.
+Возьмите Node 24 и временную копию стандартного приложения React Native на npm с одной регистрацией в `index.js`, загрузчиком на Swift или Kotlin и без профиля OTA. Скачайте `rovi-cli-0.1.0.tgz` из [GitHub Releases](https://github.com/denbka/rovi/releases/tag/v0.1.0) и сверьте контрольную сумму с `SHA256SUMS`. При установке только исходников CLI командой выше в пакете нет Console. Для CLI и SDK действует MIT, для включённых сервера и Console сохраняется FSL 1.1.
 
 ```sh
 npm install --save-dev --ignore-scripts /path/to/rovi-cli-0.1.0.tgz

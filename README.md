@@ -2,7 +2,7 @@
 
 **Ship React Native fixes without a rebuild.** Deliver signed JavaScript and asset updates to iOS and Android from your own server. Self-host every feature for free.
 
-[**Try the Console demo**](https://denbka.github.io/rovi/demo/?lang=en) · [Documentation](https://denbka.github.io/rovi/docs/) · [Website](https://denbka.github.io/rovi/)
+[**Try the Console demo**](https://denbka.github.io/rovi/demo/?lang=en) · [Documentation](https://denbka.github.io/rovi/docs/) · [Website](https://denbka.github.io/rovi/) · [Download](https://github.com/denbka/rovi/releases)
 
 - [**Staged rollouts**](https://denbka.github.io/rovi/docs/rollout/) — start with 1% of devices and pause automatically if launch failures rise.
 - [**Launch recovery**](https://denbka.github.io/rovi/docs/sdk/#launch-recovery) — roll back on the device if an update fails to start.

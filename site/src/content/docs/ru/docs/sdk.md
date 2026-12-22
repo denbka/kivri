@@ -35,6 +35,8 @@ npm run demo:example -- both
 
 На машине, где запускали `rovi keygen Wallet-iOS`, команда `init` найдёт открытый ключ релиза. В остальных случаях добавьте `--public-key "$RELEASE_PUBLIC_PEM"` с путём к открытому ключу.
 
+Если используете [готовый SDK](https://github.com/denbka/rovi/releases/tag/v0.1.0), сверьте контрольную сумму `react-native-rovi-0.1.0.tgz` с `SHA256SUMS` и положите архив в `$APP/vendor`. Тогда пропустите две команды npm для сборки SDK ниже.
+
 ```sh
 mkdir -p "$APP/vendor"
 npm --prefix sdk ci --ignore-scripts

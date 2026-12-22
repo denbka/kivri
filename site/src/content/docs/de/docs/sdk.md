@@ -35,6 +35,8 @@ Für signierte Einstellungen [richten Sie zuerst den Serverschlüssel ein](/de/d
 
 Auf dem Rechner, auf dem Sie `rovi keygen Wallet-iOS` ausgeführt haben, findet `init` den öffentlichen Release-Schlüssel. Andernfalls ergänzen Sie `--public-key "$RELEASE_PUBLIC_PEM"` mit dem Pfad zur öffentlichen PEM-Datei.
 
+Für das [fertige SDK](https://github.com/denbka/rovi/releases/tag/v0.1.0) prüfen Sie die Prüfsumme von `react-native-rovi-0.1.0.tgz` anhand von `SHA256SUMS` und speichern das Archiv in `$APP/vendor`. Überspringen Sie dann die beiden npm-Befehle zum Erstellen des SDK.
+
 ```sh
 mkdir -p "$APP/vendor"
 npm --prefix sdk ci --ignore-scripts

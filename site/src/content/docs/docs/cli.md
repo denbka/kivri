@@ -20,7 +20,7 @@ In CI set both `CODEPUSH_SERVER_URL` (private management URL) and `CODEPUSH_ACCE
 
 ## Local Staging
 
-Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. Use the complete CLI archive from the kit. The source-only CLI installation above does not include these assets. The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
+Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. Download `rovi-cli-0.1.0.tgz` from [GitHub Releases](https://github.com/denbka/rovi/releases/tag/v0.1.0) and verify it against `SHA256SUMS`. The source-only CLI installation above does not include these assets. The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
 
 ```sh
 npm install --save-dev --ignore-scripts /path/to/rovi-cli-0.1.0.tgz

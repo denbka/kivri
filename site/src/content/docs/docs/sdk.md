@@ -35,6 +35,8 @@ For signed settings, [configure the server key](/docs/access/#pin-configuration-
 
 On the machine that ran `rovi keygen Wallet-iOS`, `init` finds the public release key. Otherwise add `--public-key "$RELEASE_PUBLIC_PEM"` with the public PEM path.
 
+To use the [prebuilt SDK](https://github.com/denbka/rovi/releases/tag/v0.1.0), verify `react-native-rovi-0.1.0.tgz` against `SHA256SUMS` and place it in `$APP/vendor`. Skip the two npm commands that build the SDK below.
+
 ```sh
 mkdir -p "$APP/vendor"
 npm --prefix sdk ci --ignore-scripts

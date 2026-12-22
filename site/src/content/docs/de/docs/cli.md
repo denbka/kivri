@@ -20,7 +20,7 @@ Setzen Sie in CI sowohl `CODEPUSH_SERVER_URL` (interne Verwaltungsadresse) als a
 
 ## Lokales Staging [#local-staging]
 
-Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Nutzen Sie das vollständige CLI-Archiv aus dem Paket. Die oben beschriebene Installation aus dem CLI-Quellcode enthält die Console nicht. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
+Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Laden Sie `rovi-cli-0.1.0.tgz` aus den [GitHub Releases](https://github.com/denbka/rovi/releases/tag/v0.1.0) herunter und prüfen Sie die Prüfsumme anhand von `SHA256SUMS`. Die oben beschriebene Installation aus dem CLI-Quellcode enthält die Console nicht. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
 
 ```sh
 npm install --save-dev --ignore-scripts /path/to/rovi-cli-0.1.0.tgz
