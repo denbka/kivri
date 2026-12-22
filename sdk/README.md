@@ -8,7 +8,7 @@ SDK работает с New Architecture через слой совместим�
 
 ## Автонастройка и React 18+
 
-Установите [CLI](https://denbka.github.io/kivri/ru/docs/cli/#install-and-log-in), подготовьте [ключи окружения](https://denbka.github.io/kivri/ru/docs/sdk/#connect-a-native-project) и подключите [SDK из npm](https://www.npmjs.com/package/@kivri/react-native-sdk) в корне приложения.
+Установите [CLI](https://madreir.github.io/kivri/ru/docs/cli/#install-and-log-in), подготовьте [ключи окружения](https://madreir.github.io/kivri/ru/docs/sdk/#connect-a-native-project) и подключите [SDK из npm](https://www.npmjs.com/package/@kivri/react-native-sdk) в корне приложения.
 
 ```sh
 npm install --ignore-scripts @kivri/react-native-sdk@0.1.2

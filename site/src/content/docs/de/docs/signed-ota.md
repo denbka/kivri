@@ -8,7 +8,7 @@ description: Testen Sie die Demo und liefern Sie ein signiertes JavaScript-Updat
 Verwenden Sie Node 24 in einer frischen Projektkopie. Die Demo erstellt temporäre Schlüssel und eine Datenbank. Sie brauchen weder ein Gerät noch Docker.
 
 ```sh
-git clone https://github.com/denbka/kivri.git
+git clone https://github.com/madreir/kivri.git
 cd kivri
 npm ci --ignore-scripts
 npm ci --ignore-scripts --prefix sdk

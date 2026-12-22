@@ -35,7 +35,7 @@ npm run demo:example -- both
 
 На машине, где запускали `kivri keygen Wallet-iOS`, команда `init` найдёт открытый ключ релиза. В остальных случаях добавьте `--public-key "$RELEASE_PUBLIC_PEM"` с путём к открытому ключу.
 
-Установите [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) из npm. Если используете [архив с GitHub](https://github.com/denbka/kivri/releases/tag/v0.1.2), сверьте контрольную сумму `kivri-react-native-sdk-0.1.2.tgz` с `SHA256SUMS` и укажите в команде установки путь к архиву вместо имени и версии пакета.
+Установите [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) из npm. Если используете [архив с GitHub](https://github.com/madreir/kivri/releases/tag/v0.1.2), сверьте контрольную сумму `kivri-react-native-sdk-0.1.2.tgz` с `SHA256SUMS` и укажите в команде установки путь к архиву вместо имени и версии пакета.
 
 При обновлении с 0.1.0 удалите прежнюю зависимость SDK перед установкой `@kivri/react-native-sdk`. Обновите импорты, включая точку входа `/react`, переустановите pods для iOS и пересоберите нативные приложения. Сохраните ключи окружения и подписи.
 

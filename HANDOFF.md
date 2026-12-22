@@ -1,14 +1,16 @@
 # Что потребуется от тебя
 
-**22 декабря 2026 · [Kivri v0.1.2 на GitHub](https://github.com/denbka/kivri/releases/tag/v0.1.2)**
+**22 декабря 2026 · [Kivri v0.1.2 на GitHub](https://github.com/madreir/kivri/releases/tag/v0.1.2)**
 
-[Репозиторий](https://github.com/denbka/kivri) · [Лендинг](https://denbka.github.io/kivri/ru/) · [Документация](https://denbka.github.io/kivri/ru/docs/) · [Демо Console](https://denbka.github.io/kivri/demo/?lang=ru)
+[Репозиторий](https://github.com/madreir/kivri) · [Лендинг](https://madreir.github.io/kivri/ru/) · [Документация](https://madreir.github.io/kivri/ru/docs/) · [Демо Console](https://madreir.github.io/kivri/demo/?lang=ru)
 
-Пакеты 0.1.2 доступны в npm. Для [локального Staging](https://denbka.github.io/kivri/ru/docs/cli/#local-staging) достаточно [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli). Для [своего сервера](https://denbka.github.io/kivri/ru/docs/sdk/#connect-a-native-project) установи [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) в приложение. При установке из GitHub Releases сверь архивы с `SHA256SUMS`.
+Пакеты 0.1.2 доступны в npm. Для [локального Staging](https://madreir.github.io/kivri/ru/docs/cli/#local-staging) достаточно [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli). Для [своего сервера](https://madreir.github.io/kivri/ru/docs/sdk/#connect-a-native-project) установи [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) в приложение. При установке из GitHub Releases сверь архивы с `SHA256SUMS`.
 
 ## Следующие публикации в npm
 
-Для следующего выпуска согласуй новую версию. Администратор репозитория отправляет [подготовленный тег](DEVELOPMENT.md#github-и-проверка-сайта) вида `vX.Y.Z`. GitHub Actions выпустит архивы и опубликует оба пакета автоматически. Храни доступ к 2FA у себя. Если одна публикация прервётся, открой [Release Kivri](https://github.com/denbka/kivri/actions/workflows/publish.yml) и повтори только упавшие задания на том же теге.
+Перед первым релизом после смены логина GitHub сверь Trusted Publisher у обоих пакетов с [настройками выпуска](DEVELOPMENT.md#github-и-проверка-сайта). При выпуске проверь подтверждения происхождения для `madreir/kivri`. В опубликованной версии 0.1.2 сохранено прежнее имя.
+
+Для следующего выпуска согласуй новую версию. Администратор репозитория отправляет [подготовленный тег](DEVELOPMENT.md#github-и-проверка-сайта) вида `vX.Y.Z`. GitHub Actions выпустит архивы и опубликует оба пакета автоматически. Храни доступ к 2FA у себя. Если одна публикация прервётся, открой [Release Kivri](https://github.com/madreir/kivri/actions/workflows/publish.yml) и повтори только упавшие задания на том же теге.
 
 ## Подготовка пилота
 
@@ -73,7 +75,7 @@
 | Приоритет | Решение или доступ от тебя | Признак готовности |
 | --- | --- | --- |
 | 1 | Выбери одно приложение и владельцев релизов. Для первого пилота подойдёт тестовая сборка LinguaPath. | Выделены iOS и Android, отдельные runtime и окружения. Назначены оператор, независимый ревьюер и дежурный. |
-| 2 | Определи доступ команды к исходникам и CI в `denbka/kivri`. | Обязательны проверка изменений, зелёный Verify, защита тегов и разрешения на выпуск. Проверь состав артефактов и права на публикацию тега. |
+| 2 | Определи доступ команды к исходникам и CI в `madreir/kivri`. | Обязательны проверка изменений, зелёный Verify, защита тегов и разрешения на выпуск. Проверь состав артефактов и права на публикацию тега. |
 | 3 | Выбери домены, DNS, сертификаты и сеть. | Публичный HTTPS для OTA принимает только три маршрута устройств. Console и CLI доступны через VPN или частный доступ. Для CLI можно использовать `https://admin.<домен>/api`. |
 | 4 | Выдели PostgreSQL, хранилище, резервное место в другом контуре и секрет-хранилище. | База и закрытый бакет доступны только сервисам. Копии восстанавливаются с сохранением контрольных сумм. Установлены допустимая потеря данных и срок восстановления. |
 | 5 | Назначь владельца ключей и утверди политику доступа. | Разные ключи подписи релизов, каждой команды и конфигурации, шифрования данных и копий, управления, CI и метрик. Публичные ключи проверены вторым человеком. Для сотрудников настроены MFA и отзыв прав. |

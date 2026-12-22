@@ -2,7 +2,7 @@ import { agentEndpoint } from './agent-config.mjs';
 
 // Build-time values only. These URLs also appear in copyable shell commands.
 const origin = (value) => new URL(agentEndpoint(value)).origin;
-export const pagesUrl = new URL('https://denbka.github.io/kivri/');
+export const pagesUrl = new URL('https://madreir.github.io/kivri/');
 export const sitePath = process.env.KIVRI_PAGES === 'true' ? pagesUrl.pathname.slice(0, -1) : '';
 export const standalone = process.env.DOCS_ONLY === 'true';
 export const split = !standalone && Boolean(process.env.DOCS_URL);

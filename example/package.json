@@ -69,7 +69,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/denbka/kivri.git",
+    "url": "git+https://github.com/madreir/kivri.git",
     "directory": "example"
   }
 }

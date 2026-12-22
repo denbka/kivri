@@ -15,7 +15,7 @@ Starlight renders the search control. The build hook in `src/search-index.mjs` o
 
 ## GitHub Pages
 
-[The public site](https://denbka.github.io/kivri/) includes all three languages, [documentation](https://denbka.github.io/kivri/docs/) and the [Console demo](https://denbka.github.io/kivri/demo/). Run these commands from the repository root after installing the dependencies above.
+[The public site](https://madreir.github.io/kivri/) includes all three languages, [documentation](https://madreir.github.io/kivri/docs/) and the [Console demo](https://madreir.github.io/kivri/demo/). Run these commands from the repository root after installing the dependencies above.
 
 ```sh
 npm run site:pages

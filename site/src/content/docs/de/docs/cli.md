@@ -22,7 +22,7 @@ Setzen Sie in CI sowohl `CODEPUSH_SERVER_URL` (interne Verwaltungsadresse) als a
 
 ## Lokales Staging [#local-staging]
 
-Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Das npm-Paket enthält die Console, den Server und das SDK. Sie können `kivri-cli-0.1.2.tgz` auch von [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.2) herunterladen. Prüfen Sie dann die Prüfsumme anhand von `SHA256SUMS`. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
+Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Das npm-Paket enthält die Console, den Server und das SDK. Sie können `kivri-cli-0.1.2.tgz` auch von [GitHub Releases](https://github.com/madreir/kivri/releases/tag/v0.1.2) herunterladen. Prüfen Sie dann die Prüfsumme anhand von `SHA256SUMS`. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
 
 ```sh
 npm install --save-dev --ignore-scripts @kivri/cli@0.1.2

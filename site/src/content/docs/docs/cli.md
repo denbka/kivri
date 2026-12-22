@@ -22,7 +22,7 @@ In CI set both `CODEPUSH_SERVER_URL` (private management URL) and `CODEPUSH_ACCE
 
 ## Local Staging
 
-Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. The npm package includes Console, the server and the SDK. For an offline copy of the package, download `kivri-cli-0.1.2.tgz` from [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.2) and verify it against `SHA256SUMS`. The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
+Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. The npm package includes Console, the server and the SDK. For an offline copy of the package, download `kivri-cli-0.1.2.tgz` from [GitHub Releases](https://github.com/madreir/kivri/releases/tag/v0.1.2) and verify it against `SHA256SUMS`. The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
 
 ```sh
 npm install --save-dev --ignore-scripts @kivri/cli@0.1.2

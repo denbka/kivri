@@ -8,7 +8,7 @@ description: Запустите демо, затем подпишите и до�
 В чистой копии проекта с Node 24 выполните команды ниже. Демо само создаст временные ключи и базу. Телефон и Docker не нужны.
 
 ```sh
-git clone https://github.com/denbka/kivri.git
+git clone https://github.com/madreir/kivri.git
 cd kivri
 npm ci --ignore-scripts
 npm ci --ignore-scripts --prefix sdk

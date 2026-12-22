@@ -17,8 +17,10 @@ concurrency:
 
 jobs:
   verify:
+    # Pin Kivri and its owner across renames. Forks and transfers must not publish.
     if: >-
-      github.repository == 'denbka/kivri' && github.ref_type == 'tag' &&
+      github.repository_id == '1505932178' && github.repository_owner_id == '32176006' &&
+      github.ref_type == 'tag' &&
       startsWith(github.ref, 'refs/tags/v') &&
       !contains(github.ref_name, '-') && !contains(github.ref_name, '+') &&
       !github.event.release.prerelease && !github.event.release.draft

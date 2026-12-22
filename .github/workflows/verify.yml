@@ -53,15 +53,17 @@ jobs:
           set -euo pipefail
           sha256sum --check SHA256SUMS
           version=$(node -p "require('../package.json').version")
+          repository=$(node -p "require('../package.json').repository.url")
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             [[ "$GITHUB_REF_NAME" == "v$version" ]]
+            [[ "$repository" == "git+https://github.com/$GITHUB_REPOSITORY.git" ]]
           fi
           for package in react-native-sdk cli; do
             file="kivri-$package-$version.tgz"
             tar -xOzf "$file" package/package.json | jq -e \
-              --arg name "@kivri/$package" --arg version "$version" \
+              --arg name "@kivri/$package" --arg version "$version" --arg repository "$repository" \
               '.name == $name and .version == $version and .private != true and
-               .repository.url == "git+https://github.com/denbka/kivri.git" and
+               .repository.url == $repository and
                (.publishConfig == null or .publishConfig == {"access":"public"})'
           done
           tar -xOzf "kivri-cli-$version.tgz" package/local/sdk.tgz | cmp - "kivri-react-native-sdk-$version.tgz"

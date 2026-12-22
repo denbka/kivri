@@ -22,7 +22,7 @@ kivri module --help
 
 ## Локальный Staging [#local-staging]
 
-Возьмите Node 24 и временную копию стандартного приложения React Native на npm с одной регистрацией в `index.js`, загрузчиком на Swift или Kotlin и без профиля OTA. Пакет в npm включает Console, сервер и SDK. Архив `kivri-cli-0.1.2.tgz` также доступен в [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.2). После скачивания сверьте контрольную сумму с `SHA256SUMS`. Для CLI и SDK действует MIT, для включённых сервера и Console сохраняется FSL 1.1.
+Возьмите Node 24 и временную копию стандартного приложения React Native на npm с одной регистрацией в `index.js`, загрузчиком на Swift или Kotlin и без профиля OTA. Пакет в npm включает Console, сервер и SDK. Архив `kivri-cli-0.1.2.tgz` также доступен в [GitHub Releases](https://github.com/madreir/kivri/releases/tag/v0.1.2). После скачивания сверьте контрольную сумму с `SHA256SUMS`. Для CLI и SDK действует MIT, для включённых сервера и Console сохраняется FSL 1.1.
 
 ```sh
 npm install --save-dev --ignore-scripts @kivri/cli@0.1.2

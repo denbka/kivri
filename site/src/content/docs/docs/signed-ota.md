@@ -8,7 +8,7 @@ description: Try a local release, then sign and deliver a JavaScript update to a
 Use Node 24 in a clean checkout. The demo creates temporary keys and a database. No phone or Docker required.
 
 ```sh
-git clone https://github.com/denbka/kivri.git
+git clone https://github.com/madreir/kivri.git
 cd kivri
 npm ci --ignore-scripts
 npm ci --ignore-scripts --prefix sdk
