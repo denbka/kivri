@@ -4,7 +4,7 @@ description: Сравните запуски и объём загрузок в �
 ---
 
 ```sh
-rovi compare Wallet-iOS Staging --label v42 --baseline v41 --days 7 --json
+kivri compare Wallet-iOS Staging --label v42 --baseline v41 --days 7 --json
 ```
 
 Укажите метки с одинаковым runtime и диапазоном нативных версий. Без меток сервер выберет последнюю совместимую пару. Остановленные релизы доступны, ожидающие решения и отклонённые исключены. Окно — от 1 до 365 дней.

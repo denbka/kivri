@@ -16,11 +16,11 @@ description: Разделите доступ оператора, ревьюер�
 | `admin` | Управление всем сервером |
 
 ```sh
-rovi keys create operator --role operator \
+kivri keys create operator --role operator \
   --scope '{"app":"Wallet-iOS","deployments":["Staging","Production"]}'
-rovi keys create reviewer --role approver \
+kivri keys create reviewer --role approver \
   --scope '{"app":"Wallet-iOS","deployments":["Staging","Production"]}'
-rovi keys create build --role ci \
+kivri keys create build --role ci \
   --scope '{"app":"Wallet-iOS","deployments":["Staging","Production"]}'
 ```
 
@@ -31,14 +31,14 @@ rovi keys create build --role ci \
 Используйте учётную запись без ограничений по приложениям и независимое хранилище. Прерванный экспорт продолжается в сторону старых записей. Удаляйте дубли по ID.
 
 ```sh
-rovi audit --limit 500 --export audit.ndjson
-rovi audit --export audit.ndjson --resume
-rovi audit --after "$PREVIOUS_NEWEST_ID" --export recent.ndjson
+kivri audit --limit 500 --export audit.ndjson
+kivri audit --export audit.ndjson --resume
+kivri audit --after "$PREVIOUS_NEWEST_ID" --export recent.ndjson
 ```
 
 ## Проверка подписи настроек [#pin-configuration-responses]
 
-Создайте отдельную пару ключей RSA вне приложения через `rovi keygen --out ~/.config-keys`. Подключите закрытый PEM только для чтения по пути `CONFIG_SIGNING_KEY_FILE` или передайте `CONFIG_SIGNING_KEY_BASE64`. Сверьте отпечаток открытого ключа по независимому каналу и передайте путь к открытому PEM через `init --config-public-key`.
+Создайте отдельную пару ключей RSA вне приложения через `kivri keygen --out ~/.config-keys`. Подключите закрытый PEM только для чтения по пути `CONFIG_SIGNING_KEY_FILE` или передайте `CONFIG_SIGNING_KEY_BASE64`. Сверьте отпечаток открытого ключа по независимому каналу и передайте путь к открытому PEM через `init --config-public-key`.
 
 После обновления клиентов включите `REQUIRE_SIGNED_CONFIG=true`. Для каждого запроса нужен новый nonce. Подпись настроек действует пять минут. [Обновляйте значения](/ru/docs/settings-review/#refresh-on-active-devices) заранее.
 
@@ -47,13 +47,13 @@ rovi audit --after "$PREVIOUS_NEWEST_ID" --export recent.ndjson
 До переключения выпустите сборку с обоими ключами. Для плановой ротации используйте `--keep-previous`. После перехода отзовите старый ключ и уберите из следующей сборки. При утечке исключите пересечение, выпустите сборку с новым доверенным ключом и runtime. Сервер не может отозвать встроенный ключ.
 
 ```sh
-rovi app signing Wallet-iOS --public-key next.pem --keep-previous
+kivri app signing Wallet-iOS --public-key next.pem --keep-previous
 ```
 
 Только после перехода клиентов на новый ключ отзовите предыдущий.
 
 ```sh
-rovi app signing Wallet-iOS --retire-previous
+kivri app signing Wallet-iOS --retire-previous
 ```
 
 Для настроек передайте `init --previous-config-public-key old.pem` вместе с новым основным ключом. После перехода смените ключ подписи на сервере и удалите старый из следующей сборки.

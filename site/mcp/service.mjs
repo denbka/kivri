@@ -41,19 +41,19 @@ const helpInput = z.strictObject({
 function createServer(catalog) {
   const { version, pages, help } = catalog;
   const server = new McpServer(
-    { name: 'rovi-docs', title: 'Rovi Docs', version },
+    { name: 'kivri-docs', title: 'Kivri Docs', version },
     {
       maxToolInputElements: 12,
       logger: {},
       instructions:
-        'Search the official Rovi guides. Read the relevant section before suggesting commands. Cite its URL. Keep secrets and project data out of search queries. These tools only read public documentation.',
+        'Search the official Kivri guides. Read the relevant section before suggesting commands. Cite its URL. Keep secrets and project data out of search queries. These tools only read public documentation.',
     },
   );
 
   server.registerTool(
     'search_docs',
     {
-      title: 'Search Rovi docs',
+      title: 'Search Kivri docs',
       description:
         'Find guide sections for React Native OTA, CLI commands, modules, flags and deployment. Use short terms. Choose en, ru or de with lang. Pass a result slug and section to read_doc.',
       annotations,
@@ -104,7 +104,7 @@ function createServer(catalog) {
   server.registerTool(
     'get_cli_help',
     {
-      title: 'Read Rovi CLI help',
+      title: 'Read Kivri CLI help',
       description:
         'Read the packaged CLI help. Use "push" for signing an update, "module" for modules or "all" for the full reference. This tool cannot run commands or inspect projects.',
       annotations,
@@ -112,7 +112,7 @@ function createServer(catalog) {
     },
     ({ topic = 'overview' }) => {
       const url = pages.get(topic === 'module' ? 'module-release' : 'cli').url;
-      return answer('rovi ' + version + '\n' + url + '\n\n' + help[topic], {
+      return answer('kivri ' + version + '\n' + url + '\n\n' + help[topic], {
         version,
         topic,
         url,

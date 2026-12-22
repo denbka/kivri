@@ -6,12 +6,12 @@ description: Group iOS and Android apps while keeping separate releases and acce
 A project holds at most one app per platform. Apps can also stand alone. As administrator, create a project in the [Console](/docs/admin/) or run the commands below on a fresh instance. Each new platform gets independent Staging and Production deployments.
 
 ```sh
-rovi project add Wallet --set '[{"platform":"ios","name":"Wallet-iOS"},{"platform":"android","name":"Wallet-Android"}]'
-rovi project add Maps --set '[{"platform":"ios","name":"Maps-iOS"}]'
-rovi project ls --days 7 --json
+kivri project add Wallet --set '[{"platform":"ios","name":"Wallet-iOS"},{"platform":"android","name":"Wallet-Android"}]'
+kivri project add Maps --set '[{"platform":"ios","name":"Maps-iOS"}]'
+kivri project ls --days 7 --json
 ```
 
-After [native setup](/docs/sdk/#connect-a-native-project), an operator can publish by project name with `rovi push Wallet 1.0.0 -p ios`. [Link the project](/docs/cli/#push-a-signed-update) to remember the platform and signer on this workstation. The command submits one platform at a time.
+After [native setup](/docs/sdk/#connect-a-native-project), an operator can publish by project name with `kivri push Wallet 1.0.0 -p ios`. [Link the project](/docs/cli/#push-a-signed-update) to remember the platform and signer on this workstation. The command submits one platform at a time.
 
 ## Read the dashboard
 

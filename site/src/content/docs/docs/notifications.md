@@ -11,18 +11,18 @@ Set `ALERT_DESTINATIONS` in the server’s secret manager and restart the API. E
 ALERT_DESTINATIONS='[{"name":"oncall","type":"webhook","app":"Wallet-iOS","deployment":"Production","url":"https://alerts.example.org/ota","secret":"REPLACE_ME"}]'
 ```
 
-Read the current configuration with `rovi integrations Wallet-iOS Production --json`. This example disables both shared channels. Keep any existing channels and filters you need. The test sends a real notification.
+Read the current configuration with `kivri integrations Wallet-iOS Production --json`. This example disables both shared channels. Keep any existing channels and filters you need. The test sends a real notification.
 
 ```sh
-rovi integrations Wallet-iOS Production --set '{"webhook":false,"sentry":false,"filters":{"oncall":["autoStop","Rollback"]}}'
-rovi integrations Wallet-iOS Production test oncall
-rovi deliveries Wallet-iOS Production --json
+kivri integrations Wallet-iOS Production --set '{"webhook":false,"sentry":false,"filters":{"oncall":["autoStop","Rollback"]}}'
+kivri integrations Wallet-iOS Production test oncall
+kivri deliveries Wallet-iOS Production --json
 ```
 
 To retry one failed delivery, select its ID from the list.
 
 ```sh
-rovi deliveries Wallet-iOS Production retry "$FAILED_DELIVERY_ID"
+kivri deliveries Wallet-iOS Production retry "$FAILED_DELIVERY_ID"
 ```
 
 For Slack and Mattermost supply an HTTPS webhook URL. Telegram uses `token` and `chatId`. Shared channels use `WEBHOOK_URL` with `WEBHOOK_SECRET` or `SENTRY_DSN`. Check what data may leave your network.

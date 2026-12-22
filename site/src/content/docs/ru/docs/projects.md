@@ -6,12 +6,12 @@ description: Объедините приложения iOS и Android, сохр�
 В проект входит по одному приложению на платформу. Приложения могут работать и отдельно. Администратор создаёт проект в [Console](/ru/docs/admin/) или командами ниже на чистом сервере. Каждая новая платформа получает собственные окружения Staging и Production.
 
 ```sh
-rovi project add Wallet --set '[{"platform":"ios","name":"Wallet-iOS"},{"platform":"android","name":"Wallet-Android"}]'
-rovi project add Maps --set '[{"platform":"ios","name":"Maps-iOS"}]'
-rovi project ls --days 7 --json
+kivri project add Wallet --set '[{"platform":"ios","name":"Wallet-iOS"},{"platform":"android","name":"Wallet-Android"}]'
+kivri project add Maps --set '[{"platform":"ios","name":"Maps-iOS"}]'
+kivri project ls --days 7 --json
 ```
 
-После [подключения SDK](/ru/docs/sdk/#connect-a-native-project) оператор может отправить обновление по имени проекта командой `rovi push Wallet 1.0.0 -p ios`. [Привяжите проект](/ru/docs/cli/#push-a-signed-update), чтобы запомнить платформу и ключ подписи на этом компьютере. Один вызов обновляет одну платформу.
+После [подключения SDK](/ru/docs/sdk/#connect-a-native-project) оператор может отправить обновление по имени проекта командой `kivri push Wallet 1.0.0 -p ios`. [Привяжите проект](/ru/docs/cli/#push-a-signed-update), чтобы запомнить платформу и ключ подписи на этом компьютере. Один вызов обновляет одну платформу.
 
 ## Сводка по проектам [#read-the-dashboard]
 

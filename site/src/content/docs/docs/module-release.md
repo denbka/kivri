@@ -22,10 +22,10 @@ As administrator save `policy.json` with the team’s verified public PEM. Keep 
 ```
 
 ```sh
-rovi module policy Wallet-iOS Staging --runtime ios-split-1 \
+kivri module policy Wallet-iOS Staging --runtime ios-split-1 \
   --policy @policy.json --revision 0
-rovi module ls Wallet-iOS Staging
-rovi module status Wallet-iOS Staging --runtime ios-split-1
+kivri module ls Wallet-iOS Staging
+kivri module status Wallet-iOS Staging --runtime ios-split-1
 ```
 
 ## 2. Sign the team artifact
@@ -33,24 +33,24 @@ rovi module status Wallet-iOS Staging --runtime ios-split-1
 Supply `training.js` as CommonJS. Sign in the team job and upload with a scoped key. Versions and signatures are immutable. Declare dependency ranges in `--requires`.
 
 ```sh
-rovi module publish Wallet-iOS Staging training --runtime ios-split-1 \
+kivri module publish Wallet-iOS Staging training --runtime ios-split-1 \
   --policy @policy.json --file training.js --version 1.0.0 \
   --requires '{"host":"^1"}' -k "$PRACTICE_PRIVATE_PEM" --out training.json
-rovi module upload Wallet-iOS Staging --runtime ios-split-1 \
+kivri module upload Wallet-iOS Staging --runtime ios-split-1 \
   --policy @policy.json --artifact @training.json
 ```
 
 ## 3. Check and sign the complete set
 
 ```sh
-rovi module plan Wallet-iOS Staging --runtime ios-split-1 \
+kivri module plan Wallet-iOS Staging --runtime ios-split-1 \
   --set '{"training":"1.0.0"}' --out lock.json
 ```
 
 Check the approved base, policy digest, exact versions and proof hashes in `lock.json`. Build the host in a clean directory. Use a sequence above all earlier releases, including rejected ones.
 
 ```sh
-rovi module release Wallet-iOS Staging --runtime ios-split-1 \
+kivri module release Wallet-iOS Staging --runtime ios-split-1 \
   --policy @policy.json --lock @lock.json --input build/host \
   -t 2.0.0 --sequence 1 --rollout 5 -k "$KEY_FILE" --out update.zip
 ```
@@ -59,14 +59,14 @@ For `bundle` publish signed source hashes, keep the exact sources in CI and supp
 
 ## 4. Review and roll out
 
-Run `rovi upload Wallet-iOS Staging update.zip` with its sidecar. Every affected owner must approve, including the host team on first release. A separate reviewer decides last. Use three identities below and read the current release revision before each vote.
+Run `kivri upload Wallet-iOS Staging update.zip` with its sidecar. Every affected owner must approve, including the host team on first release. A separate reviewer decides last. Use three identities below and read the current release revision before each vote.
 
 ```sh
-rovi module approve Wallet-iOS Staging v1 --runtime ios-split-1 \
+kivri module approve Wallet-iOS Staging v1 --runtime ios-split-1 \
   --team practice --revision 1
-rovi module approve Wallet-iOS Staging v1 --runtime ios-split-1 \
+kivri module approve Wallet-iOS Staging v1 --runtime ios-split-1 \
   --team platform --revision 2
-rovi review Wallet-iOS Staging v1 approve --revision 3
+kivri review Wallet-iOS Staging v1 approve --revision 3
 ```
 
 ## 5. Roll back one module
@@ -74,7 +74,7 @@ rovi review Wallet-iOS Staging v1 approve --revision 3
 Pause or finish the rollout. For a module rollback, take only `training` from v1 and keep the other versions pinned to the latest approved set.
 
 ```sh
-rovi module plan Wallet-iOS Staging --runtime ios-split-1 \
+kivri module plan Wallet-iOS Staging --runtime ios-split-1 \
   --name training --label v1 --out rollback.json
 ```
 

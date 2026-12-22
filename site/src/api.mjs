@@ -430,8 +430,8 @@ for (const route of routes) {
 export const spec = {
   openapi: '3.0.3',
   info: {
-    title: 'Rovi',
-    version: '0.1.0',
+    title: 'Kivri',
+    version: '0.1.1',
     license: {
       name: 'FSL-1.1-ALv2',
       url: 'https://spdx.org/licenses/FSL-1.1-ALv2.html',

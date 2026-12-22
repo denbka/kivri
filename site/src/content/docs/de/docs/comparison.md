@@ -4,7 +4,7 @@ description: Vergleichen Sie Starts und übertragene Daten in einem Deployment.
 ---
 
 ```sh
-rovi compare Wallet-iOS Staging --label v42 --baseline v41 --days 7 --json
+kivri compare Wallet-iOS Staging --label v42 --baseline v41 --days 7 --json
 ```
 
 Wählen Sie Releases mit gleicher Laufzeit und identischem Versionsbereich. Ohne Labels wird das jüngste kompatible Paar gewählt. Gestoppte Releases zählen mit, ausstehende und abgelehnte sind ausgeschlossen. Zeitraum 1–365 Tage.

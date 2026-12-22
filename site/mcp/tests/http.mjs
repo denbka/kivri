@@ -10,7 +10,7 @@ const snapshot = JSON.parse(readFileSync('site/dist-docs/mcp-docs.json', 'utf8')
 const server = docsHttpServer(snapshot);
 const version = '2026-07-28';
 const legacy = '2025-11-25';
-const clientInfo = { name: 'rovi-test', version: '1.0' };
+const clientInfo = { name: 'kivri-test', version: '1.0' };
 const headers = {
   'content-type': 'application/json',
   accept: 'application/json, text/event-stream',
@@ -109,7 +109,7 @@ test('legacy initialization and modern discovery agree on public capabilities', 
   const discover = await rpc('server/discover');
   assert(discover.result.supportedVersions.includes(version));
   const metadata = discover.result._meta['io.modelcontextprotocol/serverInfo'];
-  assert.equal(metadata.name, 'rovi-docs');
+  assert.equal(metadata.name, 'kivri-docs');
   assert.equal(metadata.version, snapshot.version);
   assert.deepEqual(metadata, init.result.serverInfo);
   assert.deepEqual(discover.result.capabilities, init.result.capabilities);
@@ -147,7 +147,7 @@ test('find a rollback, follow its citation and check the exact CLI reference', a
     assert.equal(section, '5-roll-back-one-module');
     const read = await call('read_doc', { slug, section }, revision);
     assert.equal(read.result.structuredContent.url, url);
-    assert.match(read.result.structuredContent.markdown, /rovi module plan/);
+    assert.match(read.result.structuredContent.markdown, /kivri module plan/);
     assert(read.result.content[0].text.includes(url));
     for (const [lang, query, title] of [
       ['ru', 'откат одного модуля', 'Откат одного модуля'],

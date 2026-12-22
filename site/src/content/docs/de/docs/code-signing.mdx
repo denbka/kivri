@@ -6,9 +6,9 @@ description: Signieren Sie ein älteres Release-Format und prüfen Sie das Archi
 Für das aktuelle SDK folgen Sie [signierten OTA-Updates](/de/docs/signed-ota/). Registrieren Sie auf dem [Kompatibilitätsserver](/de/docs/quick-start/) den öffentlichen Schlüssel und hinterlegen Sie ihn im [Client](/de/docs/client/). Verwahren Sie den privaten Schlüssel im geschützten Signaturjob.
 
 ```sh
-rovi keygen --out ~/.codepush-keys
-rovi app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
-rovi app signing MyApp-iOS
+kivri keygen --out ~/.codepush-keys
+kivri app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
+kivri app signing MyApp-iOS
 ```
 
 Die CLI signiert den Paket-Hash mit RS256 und schreibt `CodePush/.codepushrelease`. Der Client prüft Signatur und entpackte Dateien. Ein früher signiertes ZIP kann erneut angeboten werden.

@@ -6,25 +6,25 @@ description: Release to existing CodePush clients and stop a faulty update.
 Run in the app root with a [legacy signing key](/docs/code-signing/). Match `-t` to the installed native version. For the current SDK use [runtime signing](/docs/signed-ota/).
 
 ```sh
-rovi release-react MyApp-iOS Staging -p ios -t 1.0.0 \
+kivri release-react MyApp-iOS Staging -p ios -t 1.0.0 \
   -k ~/.codepush-keys/codepush-private.pem
-rovi ls MyApp-iOS Staging
+kivri ls MyApp-iOS Staging
 ```
 
 Check the Release build after download and restart. Create Production if missing. Promote the tested archive and get [independent approval](/docs/rollout/).
 
 ```sh
-rovi promote MyApp-iOS Staging Production --rollout 10
+kivri promote MyApp-iOS Staging Production --rollout 10
 ```
 
 To stop new offers use the actual label instead of `v8`.
 
 ```sh
-rovi patch MyApp-iOS Production v8 --disabled
+kivri patch MyApp-iOS Production v8 --disabled
 ```
 
 A ZIP rollback reuses the earlier archive under a new mandatory label and needs approval in Production.
 
 ```sh
-rovi rollback MyApp-iOS Production --target v5
+kivri rollback MyApp-iOS Production --target v5
 ```

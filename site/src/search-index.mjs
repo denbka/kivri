@@ -37,6 +37,6 @@ async function buildIndex({ dir, logger }) {
 }
 
 export const searchIndex = {
-  name: 'rovi:search',
+  name: 'kivri:search',
   hooks: { 'astro:build:done': buildIndex },
 };

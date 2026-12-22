@@ -6,7 +6,7 @@ description: Pause a rollout when failures rise against a compatible baseline.
 Enable this guard after the first stable release. Set `LABEL` from the deployment history. Replacing the [rollout plan](/docs/rollout/) with a different one restarts its first stage.
 
 ```sh
-rovi rollout Wallet-iOS Production "$LABEL" --set \
+kivri rollout Wallet-iOS Production "$LABEL" --set \
   '{"enabled":true,"minDevices":50,"intervalMinutes":30,"failurePercent":8,"regression":{"maxFailurePp":2,"sustainMinutes":15,"windowHours":24}}'
 ```
 

@@ -45,14 +45,16 @@ async function checkDemo(browser, origin, prefix = '') {
     ]) {
       const path = prefix + (lang === 'en' ? '/' : '/' + lang + '/');
       await page.setViewportSize({ width, height: 840 });
-      if (lang === 'en') await page.evaluate(() => localStorage.removeItem('rovi.locale'));
+      if (lang === 'en') await page.evaluate(() => localStorage.removeItem('kivri.locale'));
       await page.goto(origin + path);
       await page.evaluate(() => {
-        sessionStorage.setItem('rovi.session', 'demo-sentinel');
-        localStorage.setItem('rovi.locale', 'de');
+        sessionStorage.setItem('kivri.session', 'demo-sentinel');
+        localStorage.setItem('kivri.locale', 'de');
       });
       await page.locator('.hero .primary').press('Enter');
       await page.locator('.latest').waitFor();
+      assert.equal(await page.title(), 'Demo · Kivri Console');
+      assert.match(await page.locator('.wordmark').first().textContent(), /Kivri/);
       assert.equal(await page.locator('html').getAttribute('lang'), lang);
       assert.equal(await page.locator('.demo-bar a').getAttribute('href'), path);
       assert.equal(await meter.getAttribute('aria-valuenow'), '10');
@@ -169,8 +171,8 @@ async function checkDemo(browser, origin, prefix = '') {
     assert.equal(await page.locator('.latest h2').innerText(), 'v4');
     assert.deepEqual(
       await page.evaluate(() => [
-        sessionStorage.getItem('rovi.session'),
-        localStorage.getItem('rovi.locale'),
+        sessionStorage.getItem('kivri.session'),
+        localStorage.getItem('kivri.locale'),
       ]),
       ['demo-sentinel', 'de'],
     );

@@ -47,7 +47,7 @@ export function Brand() {
     <div className="wordmark">
       <span aria-hidden="true" />
       <div>
-        Rovi<small>Console</small>
+        Kivri<small>Console</small>
       </div>
     </div>
   );

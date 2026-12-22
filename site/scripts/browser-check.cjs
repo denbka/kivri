@@ -32,7 +32,7 @@ async function checkLanding(page, language, origin, prefix) {
       'sdk/#sample-app',
     ],
     ['sdk', /useOTA\(client, healthy\)[\s\S]*useFeatureFlag\(/, 'sdk/#connect-react-18'],
-    ['release', /^rovi push Wallet 1\.0\.0$/, 'signed-ota/#release-and-rollback'],
+    ['release', /^kivri push Wallet 1\.0\.0$/, 'signed-ota/#release-and-rollback'],
   ];
   for (const [key, pattern, guide] of commands) {
     if (key !== 'demo') await selected.press('ArrowRight');
@@ -186,12 +186,12 @@ async function checkLanguages(page, origin, standalone) {
     await page.waitForURL((location) => location.href.startsWith(url + 'modules/'));
     // E2E DOC-20
     await page.goto(url + 'signed-ota/#release-and-rollback');
-    assert((await page.locator('main').innerText()).includes('rovi push Wallet 1.0.0'));
+    assert((await page.locator('main').innerText()).includes('kivri push Wallet 1.0.0'));
     const setup = page.locator('main a[href$="/cli/#push-a-signed-update"]').first();
     await setup.click();
     await page.waitForURL(url + 'cli/#push-a-signed-update');
     await page.locator('#push-a-signed-update').waitFor();
-    assert((await page.locator('main').innerText()).includes('rovi link Wallet -p ios -k'));
+    assert((await page.locator('main').innerText()).includes('kivri link Wallet -p ios -k'));
     await page.goto(url + 'explorer/');
   }
 
@@ -200,7 +200,7 @@ async function checkLanguages(page, origin, standalone) {
   await page.waitForURL(origin + '/de/');
   await selector.selectOption('ru');
   await page.waitForURL(origin + '/ru/');
-  assert.equal(await page.evaluate(() => localStorage.getItem('rovi.locale')), 'ru');
+  assert.equal(await page.evaluate(() => localStorage.getItem('kivri.locale')), 'ru');
   await page.reload();
   assert.equal(await currentLanguage(), 'ru');
   if (!standalone) {

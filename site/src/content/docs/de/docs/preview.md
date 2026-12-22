@@ -20,7 +20,7 @@ Speichern Sie bis zu 100 fiktive Profile in `samples.json` (maximal 1 MiB). [Ver
 [Bereiten Sie das Bundle](/de/docs/doctor/#validate-a-package-locally) in `./prepared` vor und [richten Sie die Signatur ein](/de/docs/cli/#signing-keys).
 
 ```sh
-rovi push Wallet-iOS 1.0.0 --input ./prepared --rollout 10 \
+kivri push Wallet-iOS 1.0.0 --input ./prepared --rollout 10 \
   --audience '{"tier":["pilot"]}' --preview --devices @samples.json --json
 ```
 

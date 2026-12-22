@@ -6,8 +6,8 @@ description: Выявите изменения нативного кода до 
 После [init](/ru/docs/sdk/) и установки нативных зависимостей сохраните отпечаток для каждой платформы. Добавьте `nowpush.config.json` с полем `nativeFingerprint` в репозиторий вместе с исходниками сборки.
 
 ```sh
-rovi fingerprint -p ios --record
-rovi fingerprint -p android --record
+kivri fingerprint -p ios --record
+kivri fingerprint -p android --record
 ```
 
 [Doctor](/ru/docs/doctor/) и `release` проверяют отпечаток даже с `--input`. В CI храните отдельную копию из доверенной нативной сборки и передавайте её через `--expected-fingerprint`. Используйте те же версии CLI и зависимостей.

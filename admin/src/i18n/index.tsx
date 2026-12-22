@@ -16,7 +16,7 @@ import { formatters, type Language } from './format';
 
 const languages = { en: 'English', ru: 'Русский', de: 'Deutsch' };
 const catalogs = { en, ru, de };
-const preference = 'rovi.locale';
+const preference = 'kivri.locale';
 
 function supported(value: string | null): value is Language {
   return value !== null && Object.hasOwn(languages, value);
@@ -75,7 +75,7 @@ export function LanguageProvider({
 
   useLayoutEffect(() => {
     document.documentElement.lang = language;
-    document.title = (locale ? 'Demo · ' : '') + 'Rovi Console';
+    document.title = (locale ? 'Demo · ' : '') + 'Kivri Console';
   }, [language]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;

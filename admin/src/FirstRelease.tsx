@@ -22,7 +22,7 @@ export function FirstRelease({
   const [platform, setPlatform] = useState('ios');
   const dep = deployment.name;
   const command = [
-    'rovi release-react ' + quote(app) + ' ' + quote(dep),
+    'kivri release-react ' + quote(app) + ' ' + quote(dep),
     '-p ' + platform + ' -t 1.0.0 --runtime ' + platform + '-1',
     '-k "$KEY_FILE" --out update.zip',
   ].join(' ');

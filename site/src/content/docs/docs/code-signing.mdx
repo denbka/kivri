@@ -6,9 +6,9 @@ description: Sign a legacy release and verify the archive with a public key.
 For the current SDK follow [signed OTA](/docs/signed-ota/). On a [CodePush compatibility server](/docs/quick-start/) register the public key and embed it in the [client](/docs/client/). Keep the private key in a protected signing job.
 
 ```sh
-rovi keygen --out ~/.codepush-keys
-rovi app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
-rovi app signing MyApp-iOS
+kivri keygen --out ~/.codepush-keys
+kivri app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
+kivri app signing MyApp-iOS
 ```
 
 The CLI signs the package hash with RS256 and writes `CodePush/.codepushrelease`. The client checks the signature and unpacked contents. A previously signed ZIP can still be replayed.

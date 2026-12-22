@@ -6,12 +6,12 @@ description: Gruppieren Sie iOS und Android mit getrennten Releases und Berechti
 Ein Projekt enthält höchstens eine App je Plattform. Apps können auch einzeln bleiben. Erstellen Sie als Administrator ein Projekt in der [Console](/de/docs/admin/) oder auf einem neuen Server per CLI. Jede neue Plattform erhält eigene Deployments für Staging und Production.
 
 ```sh
-rovi project add Wallet --set '[{"platform":"ios","name":"Wallet-iOS"},{"platform":"android","name":"Wallet-Android"}]'
-rovi project add Maps --set '[{"platform":"ios","name":"Maps-iOS"}]'
-rovi project ls --days 7 --json
+kivri project add Wallet --set '[{"platform":"ios","name":"Wallet-iOS"},{"platform":"android","name":"Wallet-Android"}]'
+kivri project add Maps --set '[{"platform":"ios","name":"Maps-iOS"}]'
+kivri project ls --days 7 --json
 ```
 
-Nach der [nativen Einrichtung](/de/docs/sdk/#connect-a-native-project) können Operatoren mit `rovi push Wallet 1.0.0 -p ios` über den Projektnamen veröffentlichen. [Verknüpfen Sie das Projekt](/de/docs/cli/#push-a-signed-update), um Plattform und Signaturschlüssel auf diesem Rechner zu speichern. Jeder Aufruf betrifft nur eine Plattform.
+Nach der [nativen Einrichtung](/de/docs/sdk/#connect-a-native-project) können Operatoren mit `kivri push Wallet 1.0.0 -p ios` über den Projektnamen veröffentlichen. [Verknüpfen Sie das Projekt](/de/docs/cli/#push-a-signed-update), um Plattform und Signaturschlüssel auf diesem Rechner zu speichern. Jeder Aufruf betrifft nur eine Plattform.
 
 ## Übersicht lesen [#read-the-dashboard]
 

@@ -5,31 +5,33 @@ description: Connect to the management API and prepare a signed release.
 
 ## Install and log in
 
-The `@rovi/cli` package provides the `rovi` command. From the repository root with Node 24, install the CLI. For a local login pipe your key from a secret manager to `rovi login --server https://admin.example.org/api --key-stdin`. The CLI saves plaintext credentials in `~/.rovi.json` with mode 600.
+The `@kivri/cli` package provides the `kivri` command. From the repository root with Node 24, install the CLI. For a local login pipe your key from a secret manager to `kivri login --server https://admin.example.org/api --key-stdin`. The CLI saves plaintext credentials in `~/.kivri.json` with mode 600.
+
+Upgrading from 0.1.0? Stop the old local service with the previous CLI before switching. Run `kivri login` and `kivri link` again for your existing server. Kivri stores credentials in `~/.kivri.json` and local projects in `~/.kivri/`. It leaves the old files and keys untouched. Keep your original signing keys.
 
 ```sh
 npm install -g ./cli
-rovi --version --json
-rovi --help
-rovi push --help
-rovi help all
-rovi module --help
+kivri --version --json
+kivri --help
+kivri push --help
+kivri help all
+kivri module --help
 ```
 
-In CI set both `CODEPUSH_SERVER_URL` (private management URL) and `CODEPUSH_ACCESS_KEY` ([scoped key](/docs/access/)). Check the identity with `rovi whoami`. Never log key creation or rotation output.
+In CI set both `CODEPUSH_SERVER_URL` (private management URL) and `CODEPUSH_ACCESS_KEY` ([scoped key](/docs/access/)). Check the identity with `kivri whoami`. Never log key creation or rotation output.
 
 ## Local Staging
 
-Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. Download `rovi-cli-0.1.0.tgz` from [GitHub Releases](https://github.com/denbka/rovi/releases/tag/v0.1.0) and verify it against `SHA256SUMS`. The source-only CLI installation above does not include these assets. The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
+Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. Download `kivri-cli-0.1.1.tgz` from [GitHub Releases](https://github.com/denbka/kivri/releases/tag/v0.1.1) and verify it against `SHA256SUMS`. The source-only CLI installation above does not include these assets. The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
 
 ```sh
-npm install --save-dev --ignore-scripts /path/to/rovi-cli-0.1.0.tgz
-npx --no-install rovi init --dry-run
-npx --no-install rovi init
-npx --no-install rovi init --check
+npm install --save-dev --ignore-scripts /path/to/kivri-cli-0.1.1.tgz
+npx --no-install kivri init --dry-run
+npx --no-install kivri init
+npx --no-install kivri init --check
 ```
 
-Inspect the planned files first. The installer configures the SDK, native loader and local Staging profile. It starts separate loopback ports for Console and devices. Keep the keys and database in `~/.rovi/local/`. Never ship the test profile. For custom hosts or a custom readiness check, use the manual SDK setup.
+Inspect the planned files first. The installer configures the SDK, native loader and local Staging profile. It starts separate loopback ports for Console and devices. Keep the keys and database in `~/.kivri/local/`. Never ship the test profile. For custom hosts or a custom readiness check, use the manual SDK setup.
 
 If the port you chose becomes busy during installation, free it and run `init` again. The installer reuses the prepared Console files and keys.
 
@@ -38,8 +40,8 @@ Run `pod install` in `ios/` for the simulator. For an Android emulator run the p
 Use `--stop` to pause and repeat `init` to restart. To disconnect, use `--undo` and refresh dependencies. Undo refuses to overwrite edits to managed files. Save those changes first. Both operations preserve the database and keys.
 
 ```sh
-npx --no-install rovi init --stop
-npx --no-install rovi init --undo
+npx --no-install kivri init --stop
+npx --no-install kivri init --undo
 npm install --ignore-scripts
 ```
 
@@ -48,36 +50,36 @@ npm install --ignore-scripts
 After [native setup](/docs/sdk/#connect-a-native-project), open the trusted app checkout. For an existing app, link your release key once. Keep the PEM outside the repository and readable only by its owner (mode 600 on Unix). Omit `-p` if only one platform is enabled.
 
 ```sh
-rovi link Wallet -p ios -k ~/.wallet-keys/codepush-private.pem
+kivri link Wallet -p ios -k ~/.wallet-keys/codepush-private.pem
 ```
 
 After each JavaScript change run one command.
 
 ```sh
-rovi push Wallet 1.0.0
+kivri push Wallet 1.0.0
 ```
 
 The CLI builds with the local Metro installation, signs the bundle and submits it to the deployment from `nowpush.config.json`. The server assigns a label such as `v1` and applies its approval policy. **1.0.0 is the installed app version.** Omit it to use the profile version. Use `-t '1.0.x'` in place of the positional version for a compatible range.
 
 With no rollout configured, 100% of eligible installations can receive the approved release. Use `--rollout 5` to start at 5%.
 
-Check with `rovi push Wallet --offline` locally or `rovi push Wallet --preview` against the server. Both imply `--dry-run` and leave the release list unchanged. A server preview sends metadata and a signed proof. The CLI looks for a link first, then an exact app name and finally a server project.
+Check with `kivri push Wallet --offline` locally or `kivri push Wallet --preview` against the server. Both imply `--dry-run` and leave the release list unchanged. A server preview sends metadata and a signed proof. The CLI looks for a link first, then an exact app name and finally a server project.
 
 - An exact app name such as `Wallet-iOS` also works. During upload or server preview an operator can use a visible [server project](/docs/projects/). The CLI matches membership, platform, deployment and deployment key. If both platforms match, choose `-p ios` or `-p android`. Each command submits one release.
 - For scoped CI, offline checks and ZIP exports use the app name or a local link. A link can remember `--rollout 5` and either `--entry-file main.ts` or `--input ./prepared`. Explicit flags apply to that run only. Rebuild any saved input directory before each release.
-- `rovi link` lists targets. Repeat the full link command with `--force` to replace a link. `rovi unlink Wallet -p ios` removes the reference and leaves the files intact. Links are local to the workstation. Review them after changing the checkout, deployment or server.
+- `kivri link` lists targets. Repeat the full link command with `--force` to replace a link. `kivri unlink Wallet -p ios` removes the reference and leaves the files intact. Links are local to the workstation. Review them after changing the checkout, deployment or server.
 
 In a protected CI job, `PROJECT=Wallet-iOS PROJECT_DIR=./mobile bash scripts/publish.sh` uses the app profile. Supply the HTTPS management URL, scoped access key and PEM path or KMS ARN in the environment. The script retains its own 10% default. Change it with `ROLLOUT`. Existing jobs using `APP` and the full target still work.
 
 ## Signing keys
 
-For a new app, `rovi keygen Wallet-iOS` creates a pair under `~/.rovi/keys/Wallet-iOS/`. Register the public key [on the server](/docs/signed-ota/#server-and-keys). On the same machine `init` can read it automatically. Plain `keygen` writes to `~/.rovi/keys/`. Use `--out DIR` for a custom location. Back up the private key securely.
+For a new app, `kivri keygen Wallet-iOS` creates a pair under `~/.kivri/keys/Wallet-iOS/`. Register the public key [on the server](/docs/signed-ota/#server-and-keys). On the same machine `init` can read it automatically. Plain `keygen` writes to `~/.kivri/keys/`. Use `--out DIR` for a custom location. Back up the private key securely.
 
 Signing uses the first configured source in this order.
 
 1. `-k FILE` or `--kms-key-id ARN` on this command.
 2. `CODEPUSH_PRIVATE_KEY_PATH` or `CODEPUSH_KMS_KEY_ID`.
-3. The path or [KMS ARN](/docs/doctor/#sign-with-aws-kms) saved by `link` in `~/.rovi/projects.json`.
+3. The path or [KMS ARN](/docs/doctor/#sign-with-aws-kms) saved by `link` in `~/.kivri/projects.json`.
 4. The key created by `keygen <app>`.
 
 A missing or mismatched key stops signing. Use one signer per source. Only an explicit link saves a reference. Environment values, PEM bytes and access tokens stay out of the links file. In an initialized checkout, release, module release and signed rollback can reuse the app signer. Keep module publishing and settings keys separate.
@@ -89,14 +91,14 @@ Metro runs project code with your account's permissions. For sensitive builds, i
 For a separate signing job, set `KEY_FILE` to the path of the private PEM outside the app. An initialized checkout can supply the usual defaults.
 
 ```sh
-rovi release-react Wallet-iOS Staging -p ios -t 1.0.0 \
+kivri release-react Wallet-iOS Staging -p ios -t 1.0.0 \
   --runtime ios-42 -k "$KEY_FILE" --out update.zip
 ```
 
 `--out` saves the ZIP and its `.zip.json` sidecar. Check both before upload and set `REVIEWED_HASH` to the approved `packageHash`.
 
 ```sh
-rovi upload Wallet-iOS Staging update.zip --expected-hash "$REVIEWED_HASH"
+kivri upload Wallet-iOS Staging update.zip --expected-hash "$REVIEWED_HASH"
 ```
 
 - `release` is an alias. `-p` selects the platform, `-t` the binary version range and `--runtime` the native build. A matching profile supplies all three defaults.

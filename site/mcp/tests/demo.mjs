@@ -86,7 +86,7 @@ test(
     });
     const body = await reply.text();
     assert(body.includes(origin + '/docs/ai/'));
-    assert(body.includes('codex mcp add rovi-docs --url ' + origin + '/mcp'));
+    assert(body.includes('codex mcp add kivri-docs --url ' + origin + '/mcp'));
     assert.equal((await fetch(origin + '/package.json')).status, 404);
     assert.deepEqual(before, snapshot());
   },

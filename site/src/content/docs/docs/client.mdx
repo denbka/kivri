@@ -3,12 +3,12 @@ title: ZIP client setup
 description: Configure the deployment, server and public key on iOS or Android.
 ---
 
-Use a [compatibility server](/docs/quick-start/) and the CodePush library already integrated in your native app. The [sample app](/docs/sdk/#sample-app) uses the separate `react-native-rovi` protocol. Verify library support for your React Native version before rebuilding.
+Use a [compatibility server](/docs/quick-start/) and the CodePush library already integrated in your native app. The [sample app](/docs/sdk/#sample-app) uses the separate `@kivri/react-native-sdk` protocol. Verify library support for your React Native version before rebuilding.
 
 - iOS (`Info.plist`) — `CodePushServerURL`, `CodePushDeploymentKey`, `CodePushPublicKey`.
 - Android (`strings.xml`) — `CodePushServerUrl`, `CodePushDeploymentKey`, `CodePushPublicKey`.
 
-Use the public deployment ID from `rovi deployment ls MyApp-iOS` and the full [public PEM](/docs/code-signing/). Keep private keys out of the app. Each platform needs its own settings.
+Use the public deployment ID from `kivri deployment ls MyApp-iOS` and the full [public PEM](/docs/code-signing/). Keep private keys out of the app. Each platform needs its own settings.
 
 ## Checking the connection
 

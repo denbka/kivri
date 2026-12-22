@@ -34,7 +34,7 @@ function checkLinks() {
     if (!/\.(?:html|md|xml|css)$|llms.*\.txt$/.test(file)) continue;
     const source = read(file);
     const url = new URL(file.replace(/index\.html$/, ''), base);
-    assert(!source.includes('rovi.example'), file);
+    assert(!source.includes('kivri.example'), file);
     if (file.endsWith('.html')) {
       const canonical = source.match(/rel="canonical" href="([^"]+)"/)?.[1];
       if (canonical) {

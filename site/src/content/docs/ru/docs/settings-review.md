@@ -8,27 +8,27 @@ description: Одобрите ревизию, восстановите сост�
 От имени администратора включите согласование для одного окружения. Для всех окружений задайте `REQUIRE_SETTING_REVIEW=true`. Релизы согласуются отдельно.
 
 ```sh
-rovi setting-review Wallet-iOS Staging --set true
+kivri setting-review Wallet-iOS Staging --set true
 ```
 
 От имени оператора отправьте предложение. Флаг `--require-review` не даст применить правку сразу, если защиту сняли.
 
 ```sh
-rovi settings Wallet-iOS Staging quickPay --revision 0 --require-review \
+kivri settings Wallet-iOS Staging quickPay --revision 0 --require-review \
   --set '{"kind":"flag","value":true,"fallback":false,"rollout":5,"owner":"payments"}'
-rovi setting-history Wallet-iOS Staging quickPay --status pending
+kivri setting-history Wallet-iOS Staging quickPay --status pending
 ```
 
 Другой сотрудник указывает ID предложения в `CHANGE_ID` и проверяет изменения.
 
 ```sh
-rovi setting-history Wallet-iOS Staging --id "$CHANGE_ID"
+kivri setting-history Wallet-iOS Staging --id "$CHANGE_ID"
 ```
 
 Одобрите только проверенную ревизию. При HTTP 409 заново запросите и проверьте состояние.
 
 ```sh
-rovi setting-decide Wallet-iOS Staging "$CHANGE_ID" approve --revision 0
+kivri setting-decide Wallet-iOS Staging "$CHANGE_ID" approve --revision 0
 ```
 
 ## Экстренное отключение [#emergency-fallback]
@@ -36,14 +36,14 @@ rovi setting-decide Wallet-iOS Staging "$CHANGE_ID" approve --revision 0
 Отключите текущую ревизию. Это отменит ожидающие правки. При следующем обновлении настроек устройства получат одобренное резервное значение.
 
 ```sh
-rovi setting-disable Wallet-iOS Staging quickPay --revision 1
-rovi setting-history Wallet-iOS Staging quickPay --status disabled --json
+kivri setting-disable Wallet-iOS Staging quickPay --revision 1
+kivri setting-history Wallet-iOS Staging quickPay --status disabled --json
 ```
 
 Для восстановления возьмите из истории ID нужного отключения, укажите его в `DISABLE_ID` и подставьте новую ревизию. Предложение нужно одобрить.
 
 ```sh
-rovi setting-restore Wallet-iOS Staging quickPay "$DISABLE_ID" \
+kivri setting-restore Wallet-iOS Staging quickPay "$DISABLE_ID" \
   --side before --revision 2 --require-review
 ```
 
@@ -53,7 +53,7 @@ rovi setting-restore Wallet-iOS Staging quickPay "$DISABLE_ID" \
 
 ```tsx
 import { AppState } from 'react-native'
-import { useConfigRefresh } from 'react-native-rovi/react'
+import { useConfigRefresh } from '@kivri/react-native-sdk/react'
 
 useConfigRefresh(client, { appState: AppState, intervalMs: 120000 })
 ```

@@ -33,7 +33,7 @@ export default defineConfig({
   plugins: [
     react(),
     {
-      name: 'rovi:isolated-console',
+      name: 'kivri:isolated-console',
       generateBundle() {
         for (const id of this.getModuleIds()) {
           if (/\/src\/(api\.ts|App\.tsx)$/.test(id))

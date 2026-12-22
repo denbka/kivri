@@ -372,7 +372,7 @@ export const en = {
   publicPem: 'Public key (PEM)',
   keygenHelp: () => (
     <>
-      Run <code>rovi keygen</code> and paste the contents of <code>codepush-public.pem</code>.
+      Run <code>kivri keygen</code> and paste the contents of <code>codepush-public.pem</code>.
     </>
   ),
   keepCurrent: 'Keep the current key during rotation',

@@ -45,7 +45,7 @@ export default defineConfig({
   vite: { build: { license: { fileName: 'third-party-licenses.txt' } } },
   integrations: [
     {
-      name: 'rovi:demo-preview',
+      name: 'kivri:demo-preview',
       hooks: {
         'astro:server:setup'({ server }) {
           // Astro dev does not resolve directory indexes under public/.
@@ -59,7 +59,7 @@ export default defineConfig({
       },
     },
     {
-      name: 'rovi:canonical-pages',
+      name: 'kivri:canonical-pages',
       hooks: {
         'astro:config:setup'({ config }) {
           const { options } = config.markdown.processor;
@@ -91,7 +91,7 @@ export default defineConfig({
       },
     }),
     starlight({
-      title: 'Rovi',
+      title: 'Kivri',
       disable404Route: true,
       locales: {
         root: { label: 'English', lang: 'en' },

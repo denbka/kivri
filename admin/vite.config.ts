@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [
     react(),
     {
-      name: 'rovi:license',
+      name: 'kivri:license',
       generateBundle() {
         this.emitFile({
           type: 'asset',

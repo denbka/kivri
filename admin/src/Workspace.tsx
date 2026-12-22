@@ -29,7 +29,7 @@ export function Audit() {
       if (page.length < 500) break;
       cursor = page.at(-1)!.id;
     }
-    download('rovi-audit.ndjson', new Blob(blocks, { type: 'application/x-ndjson' }));
+    download('kivri-audit.ndjson', new Blob(blocks, { type: 'application/x-ndjson' }));
   }
   const [filter, setFilter] = useState('');
   const entries = audit.data

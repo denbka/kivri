@@ -11,18 +11,18 @@ description: Отправляйте события релизов в вебху�
 ALERT_DESTINATIONS='[{"name":"oncall","type":"webhook","app":"Wallet-iOS","deployment":"Production","url":"https://alerts.example.org/ota","secret":"REPLACE_ME"}]'
 ```
 
-Запросите текущие настройки командой `rovi integrations Wallet-iOS Production --json`. В примере оба общих канала отключены. Сохраните нужные каналы и фильтры. Тест отправляет настоящее уведомление.
+Запросите текущие настройки командой `kivri integrations Wallet-iOS Production --json`. В примере оба общих канала отключены. Сохраните нужные каналы и фильтры. Тест отправляет настоящее уведомление.
 
 ```sh
-rovi integrations Wallet-iOS Production --set '{"webhook":false,"sentry":false,"filters":{"oncall":["autoStop","Rollback"]}}'
-rovi integrations Wallet-iOS Production test oncall
-rovi deliveries Wallet-iOS Production --json
+kivri integrations Wallet-iOS Production --set '{"webhook":false,"sentry":false,"filters":{"oncall":["autoStop","Rollback"]}}'
+kivri integrations Wallet-iOS Production test oncall
+kivri deliveries Wallet-iOS Production --json
 ```
 
 Для повтора одной неудачной отправки выберите её ID из списка.
 
 ```sh
-rovi deliveries Wallet-iOS Production retry "$FAILED_DELIVERY_ID"
+kivri deliveries Wallet-iOS Production retry "$FAILED_DELIVERY_ID"
 ```
 
 Для Slack и Mattermost укажите HTTPS-адрес вебхука. Telegram использует `token` и `chatId`. Для общих каналов задайте `WEBHOOK_URL` с `WEBHOOK_SECRET` или `SENTRY_DSN`. Проверьте, какие данные могут покидать сеть.

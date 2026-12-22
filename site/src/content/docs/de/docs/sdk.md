@@ -5,7 +5,7 @@ description: Installieren Sie den nativen Loader, bestätigen Sie den Start und 
 
 ## Neue Architektur von React Native [#react-native-new-architecture]
 
-Das SDK `react-native-rovi` unterstützt iOS und Android über die Interop-Schicht für native Module. Nutzen Sie einen Release-Build. Debug-Builds überspringen OTA. [Bestehende CodePush-Clients](/de/docs/quick-start/) verwenden ein eigenes Protokoll.
+Das SDK `@kivri/react-native-sdk` unterstützt iOS und Android über die Interop-Schicht für native Module. Nutzen Sie einen Release-Build. Debug-Builds überspringen OTA. [Bestehende CodePush-Clients](/de/docs/quick-start/) verwenden ein eigenes Protokoll.
 
 ## Beispiel-App [#sample-app]
 
@@ -29,21 +29,23 @@ Das Beispiel im Repository hat ein leeres Profil und funktioniert offline. Für 
 
 ## Natives Projekt verbinden [#connect-a-native-project]
 
-[Erstellen Sie das Deployment](/de/docs/signed-ota/#server-and-keys). Setzen Sie im Rovi-Verzeichnis `APP` auf den absoluten App-Pfad, `IOS_STAGE_KEY` auf die öffentliche Deployment-ID und `CONFIG_PUBLIC_PEM` auf den Pfad zum öffentlichen Konfigurationsschlüssel. Ersetzen Sie die Geräte-URL.
+[Erstellen Sie das Deployment](/de/docs/signed-ota/#server-and-keys). Setzen Sie im Kivri-Verzeichnis `APP` auf den absoluten App-Pfad, `IOS_STAGE_KEY` auf die öffentliche Deployment-ID und `CONFIG_PUBLIC_PEM` auf den Pfad zum öffentlichen Konfigurationsschlüssel. Ersetzen Sie die Geräte-URL.
 
 Für signierte Einstellungen [richten Sie zuerst den Serverschlüssel ein](/de/docs/access/#pin-configuration-responses). Beim lokalen Minimalbetrieb lassen Sie `--config-public-key "$CONFIG_PUBLIC_PEM"` weg. Dann schützt nur HTTPS die Einstellungen.
 
-Auf dem Rechner, auf dem Sie `rovi keygen Wallet-iOS` ausgeführt haben, findet `init` den öffentlichen Release-Schlüssel. Andernfalls ergänzen Sie `--public-key "$RELEASE_PUBLIC_PEM"` mit dem Pfad zur öffentlichen PEM-Datei.
+Auf dem Rechner, auf dem Sie `kivri keygen Wallet-iOS` ausgeführt haben, findet `init` den öffentlichen Release-Schlüssel. Andernfalls ergänzen Sie `--public-key "$RELEASE_PUBLIC_PEM"` mit dem Pfad zur öffentlichen PEM-Datei.
 
-Für das [fertige SDK](https://github.com/denbka/rovi/releases/tag/v0.1.0) prüfen Sie die Prüfsumme von `react-native-rovi-0.1.0.tgz` anhand von `SHA256SUMS` und speichern das Archiv in `$APP/vendor`. Überspringen Sie dann die beiden npm-Befehle zum Erstellen des SDK.
+Für das [fertige SDK](https://github.com/denbka/kivri/releases/tag/v0.1.1) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.1.1.tgz` anhand von `SHA256SUMS` und speichern das Archiv in `$APP/vendor`. Überspringen Sie dann die beiden npm-Befehle zum Erstellen des SDK.
+
+Entfernen Sie beim Wechsel von 0.1.0 die alte SDK-Abhängigkeit, bevor Sie `@kivri/react-native-sdk` installieren. Aktualisieren Sie alle Importe einschließlich `/react`, installieren Sie die Pods für iOS erneut und erstellen Sie neue native Builds. Behalten Sie Ihre Deployment- und Signaturschlüssel.
 
 ```sh
 mkdir -p "$APP/vendor"
 npm --prefix sdk ci --ignore-scripts
 (cd sdk && npm pack --pack-destination "$APP/vendor")
 cd "$APP"
-rovi init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
-  --sdk ./vendor/react-native-rovi-0.1.0.tgz \
+kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
+  --sdk ./vendor/kivri-react-native-sdk-0.1.1.tgz \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
 (cd ios && pod install)
@@ -60,7 +62,7 @@ import { useEffect, useState } from 'react'
 import { NativeModules, Platform } from 'react-native'
 import {
   createNativeClient, useOTA, useFeatureFlag, useRemoteConfig,
-} from 'react-native-rovi/react'
+} from '@kivri/react-native-sdk/react'
 import config from './nowpush.config.json'
 
 const startup = createNativeClient(config, {
@@ -97,7 +99,7 @@ Für Updates beim ersten Öffnen ergänzen Sie `init` bei einer neuen Laufzeit u
 ```tsx
 import { useEffect, useState } from 'react'
 import { AppState, NativeModules, Platform } from 'react-native'
-import { createNativeClient, useLaunch, useOTA } from 'react-native-rovi/react'
+import { createNativeClient, useLaunch, useOTA } from '@kivri/react-native-sdk/react'
 import config from './nowpush.config.json'
 
 const startup = createNativeClient(config, {
@@ -142,7 +144,7 @@ Verwenden Sie einen [fest hinterlegten Konfigurationsschlüssel](/de/docs/access
 
 ```js
 import { verify } from 'node:crypto'
-import { createClient } from 'react-native-rovi'
+import { createClient } from '@kivri/react-native-sdk'
 
 const client = createClient({
   server: 'https://updates.example.org',

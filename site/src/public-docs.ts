@@ -58,7 +58,7 @@ export function guideMarkdown(guide: Guide, site: URL) {
     '',
     '[HTML](' +
       canonical +
-      ') · [Rovi](' +
+      ') · [Kivri](' +
       new URL(homeFor(guide.lang), site) +
       ') · [llms.txt](' +
       new URL(sitePath + '/llms.txt', canonical) +

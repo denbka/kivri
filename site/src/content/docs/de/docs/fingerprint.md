@@ -6,8 +6,8 @@ description: Erkennen Sie native Änderungen vor dem Signieren eines JavaScript-
 Erfassen Sie nach [init](/de/docs/sdk/) und der Installation nativer Abhängigkeiten den Fingerabdruck je Plattform. Speichern Sie `nowpush.config.json` mit `nativeFingerprint` zusammen mit den Build-Quellen im Repository.
 
 ```sh
-rovi fingerprint -p ios --record
-rovi fingerprint -p android --record
+kivri fingerprint -p ios --record
+kivri fingerprint -p android --record
 ```
 
 [Doctor](/de/docs/doctor/) und `release` prüfen den Wert auch mit `--input`. Bewahren Sie in CI eine separate Kopie aus dem vertrauenswürdigen Build auf und übergeben Sie sie mit `--expected-fingerprint`. Verwenden Sie dieselben CLI- und Abhängigkeitsversionen.

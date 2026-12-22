@@ -6,7 +6,7 @@ description: Приостановите раскатку при росте до�
 Включайте защиту после первого стабильного релиза. Возьмите `LABEL` из истории окружения. Изменение [плана раскатки](/ru/docs/rollout/) вернёт её на первый этап.
 
 ```sh
-rovi rollout Wallet-iOS Production "$LABEL" --set \
+kivri rollout Wallet-iOS Production "$LABEL" --set \
   '{"enabled":true,"minDevices":50,"intervalMinutes":30,"failurePercent":8,"regression":{"maxFailurePp":2,"sustainMinutes":15,"windowHours":24}}'
 ```
 

@@ -339,7 +339,7 @@ export interface ReleasePatch {
   rollout?: number | null;
 }
 
-const STORE = 'rovi.session';
+const STORE = 'kivri.session';
 
 interface Session {
   server: string;

@@ -4,7 +4,7 @@ description: Compare launch outcomes and transferred bytes in one deployment.
 ---
 
 ```sh
-rovi compare Wallet-iOS Staging --label v42 --baseline v41 --days 7 --json
+kivri compare Wallet-iOS Staging --label v42 --baseline v41 --days 7 --json
 ```
 
 Use labels with identical runtime and binary version range. Omit both to select the latest compatible pair. Stopped releases count, pending and rejected releases do not. Choose 1–365 days.

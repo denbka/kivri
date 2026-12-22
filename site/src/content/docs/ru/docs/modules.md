@@ -18,8 +18,8 @@ description: Решите, когда командам нужны отдельн
 Для `split` выпустите новую сборку с отдельным runtime и версией контракта хоста. Используйте обычный JS из Metro, модули CommonJS и встроенные резервные экраны. Оставьте нативные зависимости в хосте. Закрепите доверенные ключи через [проверенную политику](/ru/docs/module-release/#1-register-trusted-keys).
 
 ```sh
-rovi init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
-  --sdk ./vendor/react-native-rovi-0.1.0.tgz --policy @policy.json \
+kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
+  --sdk ./vendor/kivri-react-native-sdk-0.1.1.tgz --policy @policy.json \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --public-key "$RELEASE_PUBLIC_PEM" --config-public-key "$CONFIG_PUBLIC_PEM"
 ```
@@ -29,7 +29,7 @@ rovi init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
 ```tsx
 import React from 'react'
 import { Text, View } from 'react-native'
-import { moduleScreen } from 'react-native-rovi/react'
+import { moduleScreen } from '@kivri/react-native-sdk/react'
 import { LocalTraining } from './LocalTraining'
 
 const host = client?.modules({ react: React, 'react-native': { Text, View } })

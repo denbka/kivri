@@ -50,7 +50,7 @@ const ogImage = new URL(sitePath + '/og.png', Astro.site);
     <meta name="robots" content="index,follow,max-image-preview:large" />
     <meta property="og:locale" content={{ en: 'en_US', ru: 'ru_RU', de: 'de_DE' }[lang]} />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Rovi" />
+    <meta property="og:site_name" content="Kivri" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
@@ -78,7 +78,7 @@ const ogImage = new URL(sitePath + '/og.png', Astro.site);
     <header class="nav">
       <div class="wrap nav-inner">
         <a href={homeFor(lang)} class="wordmark" aria-label={t.home}>
-          Rovi
+          Kivri
         </a>
         <nav aria-label={t.primary}>
           <a class="doc-link" href={docs('')} aria-label={t.docs}>
@@ -109,7 +109,7 @@ const ogImage = new URL(sitePath + '/og.png', Astro.site);
       <div class="wrap footer-inner">
         <div class="footer-brand">
           <a class="wordmark" href={homeFor(lang)} aria-label={t.home}>
-            Rovi
+            Kivri
           </a>
           <a href={docs('licensing/')}>{t.licensing}</a>
           <LanguageLinks lang={lang} href={homeFor} />
@@ -124,8 +124,8 @@ const ogImage = new URL(sitePath + '/og.png', Astro.site);
           </div>
           <div>
             <strong>{t.tools}</strong>
-            <a href="https://github.com/denbka/rovi">GitHub</a>
-            <a href="https://github.com/denbka/rovi/releases">{t.download}</a>
+            <a href="https://github.com/denbka/kivri">GitHub</a>
+            <a href="https://github.com/denbka/kivri/releases">{t.download}</a>
             <a href={docs('cli/')}>{t.cli}</a>
             <a href={docs('explorer/')}>{t.explorer}</a>
             <a href={sitePath + '/openapi.json'} type="application/json">

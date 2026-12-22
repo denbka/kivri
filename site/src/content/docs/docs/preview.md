@@ -20,7 +20,7 @@ Save up to 100 synthetic profiles in `samples.json` (1 MiB maximum). [Connect th
 [Prepare the bundle](/docs/doctor/#validate-a-package-locally) in `./prepared` and [configure a signer](/docs/cli/#signing-keys) in the app checkout.
 
 ```sh
-rovi push Wallet-iOS 1.0.0 --input ./prepared --rollout 10 \
+kivri push Wallet-iOS 1.0.0 --input ./prepared --rollout 10 \
   --audience '{"tier":["pilot"]}' --preview --devices @samples.json --json
 ```
 

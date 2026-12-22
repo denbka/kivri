@@ -39,7 +39,7 @@ export const GET: APIRoute = async ({ site }) => {
   const english = guides.filter((guide) => guide.lang === 'en');
   const docs = new URL(docsFor('en')(), site);
   const lines = [
-    '# Rovi',
+    '# Kivri',
     '',
     '> Self-hosted over-the-air (OTA) updates for React Native on iOS and Android. Ship signed JavaScript and assets to compatible binaries, stage rollouts and manage feature flags.',
     '',

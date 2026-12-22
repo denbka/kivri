@@ -370,7 +370,7 @@ export const ru = {
   publicPem: 'Открытый ключ (PEM)',
   keygenHelp: () => (
     <>
-      Выполните <code>rovi keygen</code> и вставьте содержимое <code>codepush-public.pem</code>.
+      Выполните <code>kivri keygen</code> и вставьте содержимое <code>codepush-public.pem</code>.
     </>
   ),
   keepCurrent: 'Сохранить текущий ключ при замене',

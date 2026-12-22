@@ -214,7 +214,7 @@ export function Rollback({
               <>
                 <p>{t.newSequence}</p>
                 <code>
-                  rovi rollback "{app}" "{dep}" --target {r.label} -k "$KEY_FILE" --out proof.jwt
+                  kivri rollback "{app}" "{dep}" --target {r.label} -k "$KEY_FILE" --out proof.jwt
                 </code>
                 <label className="field">
                   <span className="caps">{t.signedProof}</span>

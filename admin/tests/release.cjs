@@ -86,7 +86,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
       'console.log("browser test ' + sequence + '")',
     );
     run(
-      'cli/bin/rovi.mjs',
+      'cli/bin/kivri.mjs',
       'release-react',
       'Sandbox',
       'Production',
@@ -157,7 +157,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await russian.getByRole('combobox', { name: 'Sprache' }).waitFor();
   assert.match(await invalid.innerText(), /Zugriffsschlüssel/);
   assert.equal(await input.inputValue(), 'invalid-example');
-  assert.equal(await russian.evaluate(() => localStorage.getItem('rovi.locale')), 'de');
+  assert.equal(await russian.evaluate(() => localStorage.getItem('kivri.locale')), 'de');
   assert.ok(await russian.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await russian.reload();
   await russian.getByText('Release-Verwaltung', { exact: true }).waitFor();
@@ -880,7 +880,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await text('No apps yet');
   assert.equal(new URL(page.url()).hash, '#/');
   assert.deepEqual(
-    await page.evaluate(() => JSON.parse(sessionStorage.getItem('rovi.session'))),
+    await page.evaluate(() => JSON.parse(sessionStorage.getItem('kivri.session'))),
     { server: '/api', key: '', sso: true },
   );
   await page.reload();
@@ -888,7 +888,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await click('Menu');
   await click('Sign out');
   await text('Sign in');
-  assert.equal(await page.evaluate(() => sessionStorage.getItem('rovi.session')), null);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('kivri.session')), null);
   assert.ok(requests.some((r) => r.path === '/api/management/me'));
   assert.ok(requests.some((r) => r.path === '/api/auth/oidc/logout' && r.method === 'POST'));
   assert.ok(
@@ -908,7 +908,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await click('Menu');
   await click('Sign out');
   await page.getByRole('alert').filter({ hasText: 'Could not confirm SSO sign-out' }).waitFor();
-  assert.equal(await page.evaluate(() => sessionStorage.getItem('rovi.session')), null);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('kivri.session')), null);
   assert.deepEqual(errors, []);
 
   // E2E UI-08
@@ -935,7 +935,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   assert.equal(requests.at(-1).cookie, 'replacement');
   assert.equal(requests.at(-1).actor, 'oidc-test.viewer');
   assert.deepEqual(errors, [[401, origin + '/api/management/audit?limit=101']]);
-  assert.equal(await page.evaluate(() => sessionStorage.getItem('rovi.session')), null);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('kivri.session')), null);
   await second.getByRole('link', { name: 'Audit log' }).click();
   await second.getByText('No entries yet.').waitFor();
   assert.equal(requests.at(-1).cookie, 'replacement');

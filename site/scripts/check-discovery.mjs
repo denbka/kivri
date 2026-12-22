@@ -79,7 +79,7 @@ export function checkDiscovery() {
       assert.doesNotMatch(body, /^#{2,3} .* \[#[a-z0-9-]+\]$/m, link);
       assert(index.includes('(' + link + ')') && body.includes('[HTML](' + url + ')'), link);
       const locale = slug.includes('/') ? slug.split('/')[0] + '/' : '';
-      assert(body.includes('[Rovi](' + home + '/' + locale + ')'), link);
+      assert(body.includes('[Kivri](' + home + '/' + locale + ')'), link);
       assert(full.get(locale).includes(body), link);
     }
     const originals = guides.filter(({ slug }) => !slug.includes('/'));

@@ -1,9 +1,9 @@
 const en = {
-  title: 'Rovi — self-hosted OTA updates for React Native',
+  title: 'Kivri — self-hosted OTA updates for React Native',
   description:
     'Ship signed React Native updates to iOS and Android from your server. Roll out gradually, recover failed launches and manage feature flags. Self-host for free.',
   skip: 'Skip to content',
-  home: 'Rovi home',
+  home: 'Kivri home',
   about: 'Product overview',
   primary: 'Primary',
   docs: 'Docs',
@@ -61,11 +61,11 @@ const en = {
 };
 
 const ru = {
-  title: 'Rovi — OTA-обновления React Native на своём сервере',
+  title: 'Kivri — OTA-обновления React Native на своём сервере',
   description:
     'Обновляйте JavaScript и ресурсы React Native на iOS и Android со своего сервера. Подпись релизов, поэтапная раскатка и откат. Все функции бесплатны.',
   skip: 'Перейти к содержимому',
-  home: 'Главная Rovi',
+  home: 'Главная Kivri',
   about: 'О продукте',
   primary: 'Основная навигация',
   docs: 'Документация',
@@ -123,11 +123,11 @@ const ru = {
 } satisfies typeof en;
 
 const de = {
-  title: 'Rovi – OTA-Updates für React Native auf Ihrem Server',
+  title: 'Kivri – OTA-Updates für React Native auf Ihrem Server',
   description:
     'Verteilen Sie signierte OTA-Updates für React Native auf iOS und Android. Steuern Sie Rollouts, Rollbacks und Feature-Flags kostenlos auf Ihrem Server.',
   skip: 'Zum Inhalt',
-  home: 'Rovi Startseite',
+  home: 'Kivri Startseite',
   about: 'Produktübersicht',
   primary: 'Hauptnavigation',
   docs: 'Doku',

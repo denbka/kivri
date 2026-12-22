@@ -14,7 +14,7 @@ const load = (dir) => JSON.parse(read(join(dir, 'mcp-docs.json')));
 test('both indexes use the published URLs, section IDs and packaged CLI help', () => {
   const version = JSON.parse(read('cli/package.json')).version;
   const cli = (...args) =>
-    execFileSync(process.execPath, ['cli/bin/rovi.mjs', ...args, '--help'], {
+    execFileSync(process.execPath, ['cli/bin/kivri.mjs', ...args, '--help'], {
       env: { NO_COLOR: '1' },
       encoding: 'utf8',
     });
@@ -39,12 +39,14 @@ test('both indexes use the published URLs, section IDs and packaged CLI help', (
     assert.equal(licensing.url, catalog.origin + root + 'licensing/');
     assert(licensing.text.includes(catalog.origin + '/licenses/FSL-1.1-ALv2.txt'));
     assert(
-      catalog.pages.get('sdk').text.includes("import { createClient } from 'react-native-rovi'"),
+      catalog.pages
+        .get('sdk')
+        .text.includes("import { createClient } from '@kivri/react-native-sdk'"),
     );
     const ai = catalog.pages.get('ai');
     const pageHtml = read(join(output, new URL(ai.url).pathname, 'index.html'));
     const target = pageHtml.match(/data-agent-origin="([^"]+)"/)[1];
-    assert(ai.text.includes('codex mcp add rovi-docs --url ' + target + '/mcp'));
+    assert(ai.text.includes('codex mcp add kivri-docs --url ' + target + '/mcp'));
     assert(ai.text.includes('.cursor/mcp.json'));
     for (const page of catalog.pages.values()) {
       const file = join(output, new URL(page.url).pathname, 'index.html');

@@ -8,8 +8,8 @@ description: Запустите демо, затем подпишите и до�
 В чистой копии проекта с Node 24 выполните команды ниже. Демо само создаст временные ключи и базу. Телефон и Docker не нужны.
 
 ```sh
-git clone https://github.com/denbka/rovi.git
-cd rovi
+git clone https://github.com/denbka/kivri.git
+cd kivri
 npm ci --ignore-scripts
 npm ci --ignore-scripts --prefix sdk
 npm run demo
@@ -22,11 +22,11 @@ SDK сразу получит флаг, а бандл скачает тольк�
 [Запустите сервер](/ru/docs/server/) с `STRICT_DELIVERY=true`. [Подключите CLI](/ru/docs/cli/) от имени администратора. Создайте по приложению для каждой платформы и отдельное окружение для каждого этапа выпуска.
 
 ```sh
-rovi keygen Wallet-iOS
-rovi app add Wallet-iOS
-rovi app signing Wallet-iOS --public-key ~/.rovi/keys/Wallet-iOS/codepush-public.pem
-rovi deployment add Wallet-iOS Staging
-rovi deployment add Wallet-iOS Production
+kivri keygen Wallet-iOS
+kivri app add Wallet-iOS
+kivri app signing Wallet-iOS --public-key ~/.kivri/keys/Wallet-iOS/codepush-public.pem
+kivri deployment add Wallet-iOS Staging
+kivri deployment add Wallet-iOS Production
 ```
 
 [Настройте SDK](/ru/docs/sdk/) с ключом окружения Staging, открытым ключом PEM и runtime `ios-42`. Для конфигурации нужен [отдельный ключ](/ru/docs/access/#pin-configuration-responses). Перед первой доставкой установите нативную сборку Release.
@@ -36,14 +36,14 @@ rovi deployment add Wallet-iOS Production
 В корне приложения один раз привяжите проект. CLI найдёт ключ, созданный для `Wallet-iOS`. Если ключ уже был, [укажите путь к нему при привязке](/ru/docs/cli/#push-a-signed-update).
 
 ```sh
-rovi link Wallet -p ios
+kivri link Wallet -p ios
 ```
 
 Измените JavaScript и отправьте обновление с [ключом CI для этого окружения](/ru/docs/access/). Укажите версию установленного приложения или опустите её, чтобы взять версию из профиля. Для проверки без загрузки ZIP добавьте `--preview`.
 
 ```sh
-rovi push Wallet 1.0.0
-rovi ls Wallet-iOS Staging --json
+kivri push Wallet 1.0.0
+kivri ls Wallet-iOS Staging --json
 ```
 
 Если вы не меняли режим доставки, откройте приложение, дождитесь загрузки и перезапустите его. Проверьте метку релиза в [аналитике](/ru/docs/admin/). Если приложение не подтвердит пробный запуск, при следующем старте вернётся рабочая версия.
@@ -51,13 +51,13 @@ rovi ls Wallet-iOS Staging --json
 Для остановки доставки используйте ключ оператора. В `LABEL` укажите метку проблемного релиза. Подписанный откат создаёт новый релиз с большим номером `sequence`.
 
 ```sh
-rovi patch Wallet-iOS Staging "$LABEL" --disabled
+kivri patch Wallet-iOS Staging "$LABEL" --disabled
 ```
 
 Например, после неудачного v2 подставьте в `TRUSTED_HASH` сохранённый хеш v1.
 
 ```sh
-rovi rollback Wallet-iOS Staging --target v1 \
+kivri rollback Wallet-iOS Staging --target v1 \
   --expected-hash "$TRUSTED_HASH"
 ```
 
@@ -70,5 +70,5 @@ rovi rollback Wallet-iOS Staging --target v1 \
 Укажите в `LABEL` метку активного релиза.
 
 ```sh
-rovi patch Wallet-iOS Staging "$LABEL" --audience '{"country":["FR","IT"]}'
+kivri patch Wallet-iOS Staging "$LABEL" --audience '{"country":["FR","IT"]}'
 ```

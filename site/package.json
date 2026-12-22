@@ -1,9 +1,9 @@
 {
-  "name": "@rovi/site",
-  "version": "0.1.0",
+  "name": "@kivri/site",
+  "version": "0.1.1",
   "license": "FSL-1.1-ALv2",
   "private": true,
-  "description": "Public landing page and documentation for Rovi",
+  "description": "Public landing page and documentation for Kivri",
   "type": "module",
   "scripts": {
     "console:demo": "npm --prefix ../admin run build:demo",
@@ -28,7 +28,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/denbka/rovi.git",
+    "url": "git+https://github.com/denbka/kivri.git",
     "directory": "site"
   }
 }

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 
-const serverName = 'rovi-docs';
+const serverName = 'kivri-docs';
 const languages = [
   ['', 'Install for AI agent', 'Copy'],
   ['/ru', 'Подключить ИИ-агента', 'Копировать'],

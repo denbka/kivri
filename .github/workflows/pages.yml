@@ -23,7 +23,7 @@ jobs:
             site/package-lock.json
       - run: npm ci --ignore-scripts && npm ci --ignore-scripts --prefix site
       - run: npm run site:pages
-      - name: Check links, language switching, search and Console under /rovi/
+      - name: Check links, language switching, search and Console under /kivri/
         env:
           PLAYWRIGHT_CHANNEL: chrome
         run: npm run test:pages

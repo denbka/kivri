@@ -11,7 +11,7 @@ const env = {
   SITE_URL: pagesUrl.origin,
   DOCS_URL: '',
   DOCS_ONLY: 'false',
-  ROVI_PAGES: 'true',
+  KIVRI_PAGES: 'true',
 };
 
 const setup = {

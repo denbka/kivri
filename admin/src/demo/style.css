@@ -88,6 +88,15 @@
     flex-basis: 100%;
   }
 }
+@media (max-width: 350px) {
+  .demo-bar {
+    padding-inline: 10px;
+    column-gap: 8px;
+  }
+  .demo-bar select {
+    padding-inline: 4px;
+  }
+}
 @media (min-width: 981px) {
   .demo-bar {
     position: sticky;

@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 
-const name = 'rovi-docs';
+const name = 'kivri-docs';
 
 // Only trusted build configuration can enter a shell command or editor link.
 // Never derive an installer from a request, query parameter or browser host.

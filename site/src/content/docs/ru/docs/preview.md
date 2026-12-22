@@ -20,7 +20,7 @@ description: Проверьте подпись и аудиторию до заг
 [Подготовьте бандл](/ru/docs/doctor/#validate-a-package-locally) в `./prepared` и [настройте подпись](/ru/docs/cli/#signing-keys) в проекте.
 
 ```sh
-rovi push Wallet-iOS 1.0.0 --input ./prepared --rollout 10 \
+kivri push Wallet-iOS 1.0.0 --input ./prepared --rollout 10 \
   --audience '{"tier":["pilot"]}' --preview --devices @samples.json --json
 ```
 

@@ -6,9 +6,9 @@ description: Подпишите релиз для старого клиента 
 Для актуального SDK используйте [подписанные OTA](/ru/docs/signed-ota/). На [сервере совместимости](/ru/docs/quick-start/) зарегистрируйте открытый ключ и включите его в [клиент](/ru/docs/client/). Закрытый ключ храните в защищённом задании подписи.
 
 ```sh
-rovi keygen --out ~/.codepush-keys
-rovi app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
-rovi app signing MyApp-iOS
+kivri keygen --out ~/.codepush-keys
+kivri app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
+kivri app signing MyApp-iOS
 ```
 
 CLI подписывает хеш пакета через RS256 и записывает `CodePush/.codepushrelease`. Клиент проверяет подпись и распакованные файлы. Старая подписанная версия может быть предложена повторно.

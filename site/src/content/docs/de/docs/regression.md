@@ -6,7 +6,7 @@ description: Halten Sie den Rollout an, wenn mehr Fehler als bei der Vergleichsv
 Aktivieren Sie den Schutz nach dem ersten stabilen Release. Wählen Sie `LABEL` aus dem Verlauf. Ein geänderter [Rollout-Plan](/de/docs/rollout/) beginnt wieder bei der ersten Stufe.
 
 ```sh
-rovi rollout Wallet-iOS Production "$LABEL" --set \
+kivri rollout Wallet-iOS Production "$LABEL" --set \
   '{"enabled":true,"minDevices":50,"intervalMinutes":30,"failurePercent":8,"regression":{"maxFailurePp":2,"sustainMinutes":15,"windowHours":24}}'
 ```
 

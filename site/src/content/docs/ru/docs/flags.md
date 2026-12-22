@@ -6,10 +6,10 @@ description: Проверьте новый главный экран и изме
 Включите `newHome` для половины подходящих установок. Ревизия `0` создаёт ключ. Для правок укажите текущую ревизию. При включённом [согласовании](/ru/docs/settings-review/) дождитесь одобрения.
 
 ```sh
-rovi settings Wallet-iOS Production newHome --revision 0 --set \
+kivri settings Wallet-iOS Production newHome --revision 0 --set \
   '{"kind":"flag","owner":"Mobile","value":true,"fallback":false,"rollout":50,"experiment":{"goal":"finish","minDevices":20}}'
-rovi settings Wallet-iOS Production --due-soon
-rovi settings Wallet-iOS Production --stale
+kivri settings Wallet-iOS Production --due-soon
+kivri settings Wallet-iOS Production --stale
 ```
 
 ## Чтение флага и отправка результата [#read-a-flag-and-report-the-outcome]
@@ -29,7 +29,7 @@ async function onFinished() {
 ## Сравнение результатов [#compare-results]
 
 ```sh
-rovi experiment Wallet-iOS Production newHome --json
+kivri experiment Wallet-iOS Production newHome --json
 ```
 
 В каждой группе установка учитывается один раз и даёт не более одной конверсии. Пока в каждой группе нет 20 установок, статус — `collecting`, а доли скрыты. `deltaPp` показывает разницу в процентных пунктах. Данные хранятся 30 дней. Изменение аудитории, значений, цели или минимума сбрасывает сравнение.

@@ -214,6 +214,6 @@ test('Chrome follows a local OIDC code flow through HTTPS, rejects the stale tab
   assert.equal(logout.status(), 200);
   await second.page.getByText('Sign in', { exact: true }).waitFor();
   assert.ok(!(await context.cookies(origin)).some((c) => c.name === '__Host-now-session'));
-  assert.ok(!(await second.page.evaluate(() => sessionStorage.getItem('rovi.session'))));
+  assert.ok(!(await second.page.evaluate(() => sessionStorage.getItem('kivri.session'))));
   assert.deepEqual(errors, []);
 });

@@ -1,9 +1,9 @@
 {
-  "name": "@rovi/docs-mcp",
-  "version": "0.1.0",
+  "name": "@kivri/docs-mcp",
+  "version": "0.1.1",
   "license": "FSL-1.1-ALv2",
   "private": true,
-  "description": "Read-only MCP for the published Rovi guides and CLI help",
+  "description": "Read-only MCP for the published Kivri guides and CLI help",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
@@ -17,7 +17,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/denbka/rovi.git",
+    "url": "git+https://github.com/denbka/kivri.git",
     "directory": "site/mcp"
   }
 }

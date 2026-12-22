@@ -69,7 +69,7 @@ export const examples = [
   {
     key: 'release',
     guide: 'signed-ota/#release-and-rollback',
-    lines: ['rovi push Wallet 1.0.0'],
+    lines: ['kivri push Wallet 1.0.0'],
   },
 ] as const;
 

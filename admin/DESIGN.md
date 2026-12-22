@@ -1,4 +1,4 @@
-# Rovi Console
+# Kivri Console
 
 ## First pass
 
@@ -17,7 +17,7 @@ The totals could describe any deployment and bury a stalled stage. Lead with the
 
 ```
 Desktop                                         Phone
-Apps    | LinguaPath / Production    Signing    Menu       Rovi
+Apps    | LinguaPath / Production    Signing    Menu       Kivri
         | Releases  Flags  Analytics …          LinguaPath / Production
         | v8  Awaiting review       Review      Releases  Flags  …
         | Planned rollout              25%      v8  Awaiting review
@@ -91,7 +91,7 @@ App / Deployment                     Code signing
 No releases in Staging
 Register public key  |  Prepare ZIP  |  Check reach
 Example for [iOS]                     Copy
-rovi release-react ... --out update.zip
+kivri release-react ... --out update.zip
 ```
 
 On phones stack the instructions in reading order. Give waiting and failed requests their own status so an unavailable deployment cannot look empty.

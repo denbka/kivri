@@ -5,7 +5,7 @@ description: Install the native loader, confirm a working launch and choose when
 
 ## React Native New Architecture
 
-The `react-native-rovi` SDK supports iOS and Android through the native module interop layer. Use a Release build. Debug builds skip OTA. [Existing CodePush clients](/docs/quick-start/) use a separate protocol.
+The `@kivri/react-native-sdk` SDK supports iOS and Android through the native module interop layer. Use a Release build. Debug builds skip OTA. [Existing CodePush clients](/docs/quick-start/) use a separate protocol.
 
 ## Sample app
 
@@ -29,21 +29,23 @@ The original checkout has an empty profile and runs offline. To use your own ser
 
 ## Connect a native project
 
-[Create the deployment](/docs/signed-ota/#server-and-keys). From the Rovi repository, set `APP` to your app’s absolute path, `IOS_STAGE_KEY` to the public deployment ID and `CONFIG_PUBLIC_PEM` to the public configuration key path. Replace the device URL.
+[Create the deployment](/docs/signed-ota/#server-and-keys). From the Kivri repository, set `APP` to your app’s absolute path, `IOS_STAGE_KEY` to the public deployment ID and `CONFIG_PUBLIC_PEM` to the public configuration key path. Replace the device URL.
 
 For signed settings, [configure the server key](/docs/access/#pin-configuration-responses) first. If you only run the minimal local server, omit `--config-public-key "$CONFIG_PUBLIC_PEM"`. Settings then rely on HTTPS.
 
-On the machine that ran `rovi keygen Wallet-iOS`, `init` finds the public release key. Otherwise add `--public-key "$RELEASE_PUBLIC_PEM"` with the public PEM path.
+On the machine that ran `kivri keygen Wallet-iOS`, `init` finds the public release key. Otherwise add `--public-key "$RELEASE_PUBLIC_PEM"` with the public PEM path.
 
-To use the [prebuilt SDK](https://github.com/denbka/rovi/releases/tag/v0.1.0), verify `react-native-rovi-0.1.0.tgz` against `SHA256SUMS` and place it in `$APP/vendor`. Skip the two npm commands that build the SDK below.
+To use the [prebuilt SDK](https://github.com/denbka/kivri/releases/tag/v0.1.1), verify `kivri-react-native-sdk-0.1.1.tgz` against `SHA256SUMS` and place it in `$APP/vendor`. Skip the two npm commands that build the SDK below.
+
+When upgrading from 0.1.0, remove the old SDK dependency before installing `@kivri/react-native-sdk`. Update imports, including the `/react` entry point, then reinstall pods on iOS and rebuild each native app. Keep your existing deployment keys and signing keys.
 
 ```sh
 mkdir -p "$APP/vendor"
 npm --prefix sdk ci --ignore-scripts
 (cd sdk && npm pack --pack-destination "$APP/vendor")
 cd "$APP"
-rovi init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
-  --sdk ./vendor/react-native-rovi-0.1.0.tgz \
+kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
+  --sdk ./vendor/kivri-react-native-sdk-0.1.1.tgz \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
 (cd ios && pod install)
@@ -60,7 +62,7 @@ import { useEffect, useState } from 'react'
 import { NativeModules, Platform } from 'react-native'
 import {
   createNativeClient, useOTA, useFeatureFlag, useRemoteConfig,
-} from 'react-native-rovi/react'
+} from '@kivri/react-native-sdk/react'
 import config from './nowpush.config.json'
 
 const startup = createNativeClient(config, {
@@ -97,7 +99,7 @@ For optional delivery on first open, add `--delivery push,startup,foreground` to
 ```tsx
 import { useEffect, useState } from 'react'
 import { AppState, NativeModules, Platform } from 'react-native'
-import { createNativeClient, useLaunch, useOTA } from 'react-native-rovi/react'
+import { createNativeClient, useLaunch, useOTA } from '@kivri/react-native-sdk/react'
 import config from './nowpush.config.json'
 
 const startup = createNativeClient(config, {
@@ -142,7 +144,7 @@ Use a [pinned configuration key](/docs/access/#pin-configuration-responses) and 
 
 ```js
 import { verify } from 'node:crypto'
-import { createClient } from 'react-native-rovi'
+import { createClient } from '@kivri/react-native-sdk'
 
 const client = createClient({
   server: 'https://updates.example.org',

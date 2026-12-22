@@ -1,4 +1,4 @@
-# Rovi Console
+# Kivri Console
 
 For the public demo, run `npm run site:dev` from the repository root and open **Try the Console demo**. The build in `vite.demo.config.ts` pairs the same screens with a simulated client from `src/demo/`. It has no login or API connection. Switch reviewers, approve a release, advance a rollout and roll back. Refresh or choose **Reset demo** to start over.
 
@@ -12,7 +12,7 @@ Open **Projects** to create a product or link existing platform apps. In the dem
 
 ## Language
 
-Choose **English**, **Русский** or **Deutsch** on the sign-in page, in the sidebar or in the mobile header. The first supported browser language is used until you choose one. English is the fallback. The console stores the explicit choice in `rovi.locale` on this origin. If storage is unavailable, the choice lasts for the current page.
+Choose **English**, **Русский** or **Deutsch** on the sign-in page, in the sidebar or in the mobile header. The first supported browser language is used until you choose one. English is the fallback. The console stores the explicit choice in `kivri.locale` on this origin. If storage is unavailable, the choice lasts for the current page.
 
 The dictionaries in `src/i18n/` share the English type. Keep request fields, role identifiers, app data, CLI snippets and exports independent of translated labels. Known API diagnostics are translated at display time. Unrecognized errors stay verbatim.
 

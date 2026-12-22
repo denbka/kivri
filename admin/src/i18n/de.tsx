@@ -383,7 +383,7 @@ export const de = {
   publicPem: 'Öffentlicher Schlüssel (PEM)',
   keygenHelp: () => (
     <>
-      Führen Sie <code>rovi keygen</code> aus und fügen Sie den Inhalt von{' '}
+      Führen Sie <code>kivri keygen</code> aus und fügen Sie den Inhalt von{' '}
       <code>codepush-public.pem</code> ein.
     </>
   ),

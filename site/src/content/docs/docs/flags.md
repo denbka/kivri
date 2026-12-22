@@ -6,10 +6,10 @@ description: Test a new home screen and measure how often users complete a goal.
 Create `newHome` for half the eligible installations. Revision `0` creates a new key. Use the current revision for edits. If [review](/docs/settings-review/) is enabled, wait for approval.
 
 ```sh
-rovi settings Wallet-iOS Production newHome --revision 0 --set \
+kivri settings Wallet-iOS Production newHome --revision 0 --set \
   '{"kind":"flag","owner":"Mobile","value":true,"fallback":false,"rollout":50,"experiment":{"goal":"finish","minDevices":20}}'
-rovi settings Wallet-iOS Production --due-soon
-rovi settings Wallet-iOS Production --stale
+kivri settings Wallet-iOS Production --due-soon
+kivri settings Wallet-iOS Production --stale
 ```
 
 ## Read a flag and report the outcome
@@ -29,7 +29,7 @@ async function onFinished() {
 ## Compare results
 
 ```sh
-rovi experiment Wallet-iOS Production newHome --json
+kivri experiment Wallet-iOS Production newHome --json
 ```
 
 Each installation counts once per group with at most one conversion. Until each group reaches 20 installations in this example, the status is `collecting` and rates are hidden. `deltaPp` is the difference in percentage points. Samples expire after 30 days. Changing targeting, values, goal or minimum resets the comparison.

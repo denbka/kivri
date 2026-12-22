@@ -15,7 +15,7 @@ Starlight renders the search control. The build hook in `src/search-index.mjs` o
 
 ## GitHub Pages
 
-[The public site](https://denbka.github.io/rovi/) includes all three languages, [documentation](https://denbka.github.io/rovi/docs/) and the [Console demo](https://denbka.github.io/rovi/demo/). Run these commands from the repository root after installing the dependencies above.
+[The public site](https://denbka.github.io/kivri/) includes all three languages, [documentation](https://denbka.github.io/kivri/docs/) and the [Console demo](https://denbka.github.io/kivri/demo/). Run these commands from the repository root after installing the dependencies above.
 
 ```sh
 npm run site:pages
@@ -41,7 +41,7 @@ For a local crawl, set `SITE_URL=http://127.0.0.1:4321` for both builds, omit `D
 
 **Try the Console demo** opens a static build at `/demo/`. Serve `demo/index.html` at that path. The demo loads only when opened and keeps sample changes in memory. Both `site:dev` and `site:build` build it first. After editing Console code, run `npm --prefix site run console:demo` and refresh the dev preview. The standalone docs link back to the demo on `SITE_URL`.
 
-[Landing.astro](src/components/Landing.astro) links the feature list to the guides. [Examples.astro](src/components/Examples.astro) switches between the terminal demo, [React Native sample](../example/README.md), React hooks and the signed update command `rovi push Wallet 1.0.0`. The signed OTA guide covers one-time key setup and linking. Native radio buttons work without JavaScript. Keep the byte counts in sync with [the SDK measurement](src/content/docs/docs/sdk.md#block-reuse) and DOC-17.
+[Landing.astro](src/components/Landing.astro) links the feature list to the guides. [Examples.astro](src/components/Examples.astro) switches between the terminal demo, [React Native sample](../example/README.md), React hooks and the signed update command `kivri push Wallet 1.0.0`. The signed OTA guide covers one-time key setup and linking. Native radio buttons work without JavaScript. Keep the byte counts in sync with [the SDK measurement](src/content/docs/docs/sdk.md#block-reuse) and DOC-17.
 
 ## Implementation and support
 
@@ -72,10 +72,10 @@ npm run docs:build
 npm run docs:check
 npm run test:mcp
 
-docker build -f site/mcp/Dockerfile -t rovi-docs:local .
-docker run --rm --name rovi-docs --read-only --cap-drop=ALL \
+docker build -f site/mcp/Dockerfile -t kivri-docs:local .
+docker run --rm --name kivri-docs --read-only --cap-drop=ALL \
   --security-opt=no-new-privileges:true --pids-limit=64 --memory=192m \
-  -p 127.0.0.1:8787:8787 rovi-docs:local
+  -p 127.0.0.1:8787:8787 kivri-docs:local
 ```
 
 Without Docker, run `npm run docs:mcp` for `dist-docs` or `npm run docs:mcp -- dist` for `dist`. The process binds to `127.0.0.1` by default. Reserve `DOCS_MCP_BIND=0.0.0.0` for isolated container networks. Keep the service separate from management, block outbound traffic and supply no secrets or writable volumes.
@@ -84,7 +84,7 @@ In Nginx place `limit_req_zone $binary_remote_addr zone=docs_mcp:10m rate=10r/s;
 
 Serve the certificate for the docs hostname and its intermediate chain. For a private CA, trust the root in each client and issue a separate server certificate. Keep TLS verification enabled.
 
-Check discovery through the proxy. The following request returns `rovi-docs`, its version and public capabilities.
+Check discovery through the proxy. The following request returns `kivri-docs`, its version and public capabilities.
 
 ```sh
 curl -fsS "$DOCS_URL/mcp" \
@@ -106,7 +106,7 @@ The pinned [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-s
 
 The unprefixed site is English. Russian and German use `/ru/` and `/de/`. The combined site serves Russian docs at `/ru/docs/` and the separate documentation host serves them at `/ru/`. For a split deployment, forward both localized prefixes as well as `/docs/`. For example, `/de/docs/sdk/` maps to `https://docs.example.org/de/sdk/`. Hosts supporting localized error pages can serve `/ru/404/index.html` and `/de/404/index.html` for their respective prefixes.
 
-The language selector stores only the language code in `rovi.locale`. The site root uses that preference or the first supported browser language. Translated paths open directly. Changing the website language loads the corresponding page. The explorer does not store drafts.
+The language selector stores only the language code in `kivri.locale`. The site root uses that preference or the first supported browser language. Translated paths open directly. Changing the website language loads the corresponding page. The explorer does not store drafts.
 
 Edit each guide in `src/content/docs/docs/`, `src/content/docs/ru/docs/` and `src/content/docs/de/docs/`. Register navigation in `astro.config.mjs`. Prefix links by language, e.g. `/ru/docs/sdk/`. The standalone build removes the `docs/` segment. Reuse English section IDs in translated headings, e.g. `## Выбор времени [#delivery-timing]`. The build removes these markers from visible text. Keep code blocks identical across languages.
 
