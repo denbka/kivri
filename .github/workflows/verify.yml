@@ -57,10 +57,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push'
         with:
-          name: rovi-packages
+          name: kivri-packages
           path: |
-            artifacts/react-native-rovi-*.tgz
-            artifacts/rovi-cli-*.tgz
+            artifacts/kivri-react-native-sdk-*.tgz
+            artifacts/kivri-cli-*.tgz
             artifacts/SHA256SUMS
             artifacts/RELEASE.md
           if-no-files-found: error
@@ -76,7 +76,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rovi-packages
+          name: kivri-packages
           path: release
       - name: Publish the tested SDK and CLI on GitHub
         working-directory: release
@@ -86,9 +86,9 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           version="${GITHUB_REF_NAME#v}"
-          files=("react-native-rovi-$version.tgz" "rovi-cli-$version.tgz")
+          files=("kivri-react-native-sdk-$version.tgz" "kivri-cli-$version.tgz")
           sha256sum "${files[@]}" | diff - SHA256SUMS
           notes=(--generate-notes)
           if [[ -s RELEASE.md ]]; then notes=(--notes-file RELEASE.md); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "Rovi $GITHUB_REF_NAME" "${notes[@]}" "${files[@]}" SHA256SUMS
+            --verify-tag --title "Kivri $GITHUB_REF_NAME" "${notes[@]}" "${files[@]}" SHA256SUMS

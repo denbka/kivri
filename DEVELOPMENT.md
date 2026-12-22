@@ -1,14 +1,14 @@
-# Как доработать Rovi
+# Как доработать Kivri
 
 ## GitHub и проверка сайта
 
 Основная ветка — `main`. Для новой функции объединяй реализацию, тесты и переводы в одном смысловом коммите. В сообщении укажи тип, область и результат, например `feat(console): add a rollout preview`. Для PR и изменений в main запускаются [Verify](.github/workflows/verify.yml) и [GitHub Pages](.github/workflows/pages.yml). У PR только сборка и проверки. В main публикация сайта зависит от проверок статической сборки, полный Verify идёт отдельно.
 
-Для [GitHub Pages](https://denbka.github.io/rovi/) установи зависимости корня и `site/`, затем выполни `npm run site:pages` и `PLAYWRIGHT_CHANNEL=chrome npm run test:pages`. Сборка `site/scripts/build-pages.mjs` создаёт временную копию с префиксом проекта из `site/src/origins.mjs`. Публикуется только `site/dist-pages/`. Тест DOC-21 проверяет ссылки и поиск под префиксом, затем прогоняет сценарии демо. Для проверки опубликованного сайта добавь `-- --live` к команде теста. Вернуть предыдущую версию сайта можно откатом изменения в main после проверки.
+Для [GitHub Pages](https://denbka.github.io/kivri/) установи зависимости корня и `site/`, затем выполни `npm run site:pages` и `PLAYWRIGHT_CHANNEL=chrome npm run test:pages`. Сборка `site/scripts/build-pages.mjs` создаёт временную копию с префиксом проекта из `site/src/origins.mjs`. Публикуется только `site/dist-pages/`. Тест DOC-21 проверяет ссылки и поиск под префиксом, затем прогоняет сценарии демо. Для проверки опубликованного сайта добавь `-- --live` к команде теста. Вернуть предыдущую версию сайта можно откатом изменения в main после проверки.
 
 При push тега `vX.Y.Z` Verify проверяет собранные архивы и создаёт GitHub Release с SDK, полным CLI и SHA256SUMS. Номер тега должен совпасть с версиями пакетов. Теги создаются только по поручению владельца. Отправка в npm запускается вручную через [Publish npm package](.github/workflows/publish.yml).
 
-Для [описания выпуска](releases/v0.1.0.md) добавь `releases/vX.Y.Z.md` с версией из корневого package.json. Проверяющее задание передаёт этот файл вместе с архивами. При его отсутствии GitHub генерирует описание. После публикации скачай три файла со страницы релиза в чистый каталог, выполни `shasum -a 256 -c SHA256SUMS` и сверь адрес SDK с `sdk/NowPush.podspec`.
+Для [описания выпуска](releases/v0.1.1.md) добавь `releases/vX.Y.Z.md` с версией из корневого package.json. Проверяющее задание передаёт этот файл вместе с архивами. При его отсутствии GitHub генерирует описание. После публикации скачай три файла со страницы релиза в чистый каталог, выполни `shasum -a 256 -c SHA256SUMS` и сверь адрес SDK с `sdk/NowPush.podspec`.
 
 ## Демо Console на лендинге
 
@@ -64,7 +64,7 @@ Console использует `#projects` и `#projects/<id>`, компонент
 ## Выпуск из CLI
 
 - `cli/src/push.mjs` выбирает одну платформу по локальной привязке, имени приложения или проекту сервера. `profiles.mjs` сверяет общедоступный `nowpush.config.json`, версию, область подписи и открытые ключи. Команды `push` и `release` используют один `releaseReact`. Проверка, экспорт и отправка собирают пакет через `preflight.mjs`.
-- `links.mjs` хранит локальные цели в `~/.rovi/projects.json`. `local-files.mjs` проверяет права и находит именованные пары. `signing.mjs` выбирает PEM или KMS. Для `module publish` ключ команды передаётся отдельно. Логин в `~/.rovi.json` сохраняет только адрес управления и токен. Для тестов используй временный HOME.
+- `links.mjs` хранит локальные цели в `~/.kivri/projects.json`. `local-files.mjs` проверяет права и находит именованные пары. `signing.mjs` выбирает PEM или KMS. Для `module publish` ключ команды передаётся отдельно. Логин в `~/.kivri.json` сохраняет только адрес управления и токен. Для тестов используй временный HOME.
 - `scripts/publish.sh` с `PROJECT` запускает `push`. В CI укажи имя приложения или заранее создай привязку. По умолчанию скрипт использует `ROLLOUT=10`. Прямой вызов CLI без настройки раскатки использует 100%. Старый вариант скрипта с `APP` требует полный набор параметров.
 - После сборки сервера и SDK запусти `node --test tests/push.mjs tests/doctor.mjs tests/init.mjs tests/preview.mjs tests/module-profile.mjs`. После изменения `help.mjs` пересобери оба индекса документации и проверь `get_cli_help` для `overview`, `push`, `module` и `all`.
 
@@ -116,7 +116,7 @@ npm run demo:console
 | Права и вход | `server/src/common/auth.guard.ts`, `scope.ts`, `server/src/control/oidc.ts`, `access.controller.ts` | `tests/oidc.mjs`, `tests/release-controls.mjs`, `tests/audit-export.mjs` |
 | Мобильный SDK | `sdk/src/index.ts` управляет состоянием. `types.ts`, `verification.ts`, `download.ts` содержат контракты, проверки и загрузку. Хуки в `react.ts` | `npm --prefix sdk test` |
 | Холодный запуск | `sdk/ios/NowPush.m`, `sdk/android/src/main/java/dev/nowpush/NowPush.kt` | Release-сборки из [мобильных сценариев](infra/qa/field-checks.md) |
-| Команды | `cli/bin/rovi.mjs` выбирает команду, `cli/src/options.mjs` разбирает аргументы, `cli/src/commands.mjs` содержит базовые команды, `management.mjs` управляет политиками. HTTP и логин в `config.mjs` | `npm run cli -- --help` и профильный E2E |
+| Команды | `cli/bin/kivri.mjs` выбирает команду, `cli/src/options.mjs` разбирает аргументы, `cli/src/commands.mjs` содержит базовые команды, `management.mjs` управляет политиками. HTTP и логин в `config.mjs` | `npm run cli -- --help` и профильный E2E |
 | Console | `admin/src/api.ts` задаёт HTTP-контракты. Начни с `AppView.tsx`, дальше смотри `modules/`, `delivery.ts`, `Releases`, `RolloutPlan`, `Settings`, `ExperimentResults`, `Monitor` | `npm run console:build`, затем Chrome |
 | Docs MCP | `site/scripts/build-mcp.mjs` собирает публичный индекс. Поиск в `site/mcp/catalog.mjs`, инструменты в `service.mjs`, HTTP в `http.mjs`. Установка в `site/src/components/AgentInstall.astro` и `site/src/agent-config.mjs` | После сборок `npm run test:mcp` и `npm run test:browser` |
 | Сайт и документация | `site/src/components/Landing.astro`, `site/src/content/docs/docs/`, `site/astro.config.mjs`. OpenAPI и интерактивные запросы используют `site/src/api.mjs` и `site/src/contracts.mjs` | Обе сборки и `npm run docs:check` |
@@ -202,6 +202,6 @@ node infra/qa/image-advisories.mjs "$qa/images" "$qa"
 
 Для Android сравни [суммы Gradle](https://gradle.org/release-checksums/) с [distributionSha256Sum](https://docs.gradle.org/current/userguide/gradle_wrapper.html#sec:verification) и JAR. Сверь изменения обоих скриптов запуска с плагином React Native. После проверки обнови `scripts/gradle-check.mjs`. При смене версии проверь загрузку с новым кэшем Gradle.
 
-Для сборки комплекта выполни `npm run pack:kit` после успешных сборок, `npm run deps:sbom` и `npm run pack:release`. Используй чистую копию без локальных данных. Скрипт проверяет контрольные суммы пакетов, исключает рабочие данные и ищет известные форматы секретов. Проверь состав вручную перед передачей. В каталоге `artifacts` выполни `shasum -a 256 -c rovi-0.1.0-kit.zip.sha256`. После распаковки в корне комплекта выполни `shasum -a 256 -c CONTENTS.sha256`. Подлинность внешней суммы сверяй по доверенному каналу.
+Для сборки комплекта выполни `npm run pack:kit` после успешных сборок, `npm run deps:sbom` и `npm run pack:release`. Используй чистую копию без локальных данных. Скрипт проверяет контрольные суммы пакетов, исключает рабочие данные и ищет известные форматы секретов. Проверь состав вручную перед передачей. В каталоге `artifacts` выполни `shasum -a 256 -c kivri-0.1.1-kit.zip.sha256`. После распаковки в корне комплекта выполни `shasum -a 256 -c CONTENTS.sha256`. Подлинность внешней суммы сверяй по доверенному каналу.
 
-Чтобы сохранить предыдущий архив того же релиза, используй `KIT_VARIANT=docs-mcp npm run pack:kit`. Новый файл получит имя `rovi-0.1.0-docs-mcp-kit.zip`. После сверки SHA-256 по доверенному каналу запусти `KIT_VARIANT=docs-mcp KIT_SHA256="ВСТАВЬ_СУММУ" bash infra/qa/kit.sh` с подставленной суммой. Подробности установки и проксирования в [инструкции сайта](site/README.md#docs-mcp).
+Чтобы сохранить предыдущий архив того же релиза, используй `KIT_VARIANT=docs-mcp npm run pack:kit`. Новый файл получит имя `kivri-0.1.1-docs-mcp-kit.zip`. После сверки SHA-256 по доверенному каналу запусти `KIT_VARIANT=docs-mcp KIT_SHA256="ВСТАВЬ_СУММУ" bash infra/qa/kit.sh` с подставленной суммой. Подробности установки и проксирования в [инструкции сайта](site/README.md#docs-mcp).
