@@ -5,6 +5,7 @@
 | ID | Reproduce | Observed |
 | --- | --- | --- |
 | KIVRI-NPM-013 | On macOS, compare the npm package pages with their 0.1.3 versions, including Repository, Homepage and the Versions tab. | The CLI page and the SDK 0.1.3 page linked to madreir/kivri. The SDK page without a version initially showed 0.1.2 with the previous owner even after the 0.1.3 page listed the new version as latest. |
+| KIVRI-TRUST-013 | In Chrome on macOS, check the Trusted Publisher list under Settings for both packages and compare it with the release workflow. | The old connection was already absent from the SDK. npm confirmed its deletion for the CLI. Each list showed only madreir/kivri, publish.yml, npm-production, Valid, with npm publish and npm stage publish. The SDK page now showed 0.1.3 and the new links. No new release was triggered. |
 
 ## GitHub owner rename on 2026-12-22
 
