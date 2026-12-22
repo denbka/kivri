@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, renameSync, rmSync, existsSync } from 'node:fs';
 import { check, CheckError } from './checks.mjs';
 
-const CONFIG_PATH = join(homedir(), '.rovi.json');
+const CONFIG_PATH = join(homedir(), '.kivri.json');
 const scoped = new AsyncLocalStorage();
 
 // Keep a local Staging credential within this call. Never log in globally or
@@ -82,7 +82,7 @@ export function resolveAuth({ optional = false } = {}) {
   if (optional && !cfg.server && !cfg.key) return;
   if (!cfg.server || !cfg.key)
     throw new CheckError(
-      'Not configured. Run rovi login or set CODEPUSH_SERVER_URL and CODEPUSH_ACCESS_KEY',
+      'Not configured. Run kivri login or set CODEPUSH_SERVER_URL and CODEPUSH_ACCESS_KEY',
     );
   return credentials(cfg.server, cfg.key);
 }

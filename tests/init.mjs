@@ -53,7 +53,7 @@ test('init configures two platforms independently, supports dry runs and never e
   const config = join(root, 'nowpush.config.json');
   writeFileSync(
     join(root, 'package.json'),
-    JSON.stringify({ dependencies: { 'react-native-rovi': '0.1.0' } }),
+    JSON.stringify({ dependencies: { '@kivri/react-native-sdk': '0.1.1' } }),
   );
   writeFileSync(app, swift);
   writeFileSync(main, kotlin);
@@ -76,7 +76,7 @@ test('init configures two platforms independently, supports dry runs and never e
       execFileSync(
         process.execPath,
         [
-          'cli/bin/rovi.mjs',
+          'cli/bin/kivri.mjs',
           'init',
           'Wallet',
           'Stage',
@@ -262,7 +262,7 @@ test('installed CLI version and module help are local and do not require a login
   const temp = mkdtempSync(join(tmpdir(), 'now-help-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const cli = (...args) =>
-    execFileSync(process.execPath, [join(process.cwd(), 'cli/bin/rovi.mjs'), ...args], {
+    execFileSync(process.execPath, [join(process.cwd(), 'cli/bin/kivri.mjs'), ...args], {
       cwd: temp,
       encoding: 'utf8',
       env: {
@@ -282,14 +282,14 @@ test('installed CLI version and module help are local and do not require a login
   assert.equal(cli('module', 'publish', '--help'), help);
   assert.match(help, /module publish .*--version X.Y.Z/);
   assert.match(help, /module approve\|reject/);
-  assert.doesNotMatch(help, /incomplete-is-intentional|rovi login/);
-  assert.match(cli('release', '--help'), /rovi release/);
+  assert.doesNotMatch(help, /incomplete-is-intentional|kivri login/);
+  assert.match(cli('release', '--help'), /kivri release/);
   assert.match(cli('init', '--help'), /--check .*--stop .*--undo/);
   assert.match(cli('init', '--help'), /--delivery push,startup,foreground/);
   // E2E CLI-20
   const overview = cli('--help');
   assert(overview.split('\n').length <= 25);
-  assert.match(overview, /rovi push Wallet 1\.0\.0/);
+  assert.match(overview, /kivri push Wallet 1\.0\.0/);
   assert.match(overview, /help all/);
   const push = cli('push', '--help');
   assert.equal(push, cli('help', 'push'));

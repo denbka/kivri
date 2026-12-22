@@ -72,7 +72,7 @@ test('preview is read-only and matches SDK offers for synthetic profiles', async
   const cli = async (key, ...args) =>
     JSON.parse(
       (
-        await promisify(execFile)(process.execPath, ['cli/bin/rovi.mjs', ...args, '--json'], {
+        await promisify(execFile)(process.execPath, ['cli/bin/kivri.mjs', ...args, '--json'], {
           env: {
             PATH: process.env.PATH,
             HOME: dir,

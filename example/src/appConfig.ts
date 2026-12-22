@@ -1,5 +1,5 @@
 import { NativeModules, Platform } from 'react-native';
-import { createNativeClient, type NativeConfig } from 'react-native-rovi/react';
+import { createNativeClient, type NativeConfig } from '@kivri/react-native-sdk/react';
 import config from '../nowpush.config.json';
 
 const platform = Platform.OS;

@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { isolated } from './fixtures/isolated.mjs';
 
-const cli = fileURLToPath(new URL('../cli/bin/rovi.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../cli/bin/kivri.mjs', import.meta.url));
 const exec = promisify(execFile);
 
 // E2E AIRGAP-01 AIRGAP-02 AIRGAP-03 AIRGAP-04 AIRGAP-05 AIRGAP-06 AIRGAP-07 AIRGAP-08

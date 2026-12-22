@@ -59,7 +59,7 @@ function readLinks() {
     if (!Array.isArray(links) || !links.every(validLink)) throw new Error();
     return links;
   } catch {
-    throw new CheckError('Check ~/.rovi/projects.json. No links have been changed.');
+    throw new CheckError('Check ~/.kivri/projects.json. No links have been changed.');
   }
 }
 
@@ -133,7 +133,7 @@ export function localLinks({ root, name, platforms, adminPort }, action = 'check
   }
   check(
     !links.some((item) => item.name === name && !own(item)),
-    'This project name is linked to another checkout or service. Choose --name or review rovi link.',
+    'This project name is linked to another checkout or service. Choose --name or review kivri link.',
   );
   if (action === 'check') return;
   const dir = stateDirectory(root);
@@ -151,7 +151,7 @@ export function localLinks({ root, name, platforms, adminPort }, action = 'check
   const current = links.filter(own);
   check(
     current.every((item) => entries.some((next) => isDeepStrictEqual(item, next))),
-    'The local link changed. Review rovi link before repeating init.',
+    'The local link changed. Review kivri link before repeating init.',
   );
   if (action === 'verify')
     check(current.length === entries.length, 'Missing local link. Repeat init to restore it.');
@@ -170,7 +170,7 @@ export async function withProjectAuth(item, flags, task) {
       project.platforms.some((t) => t.platform === item.platform && t.app === item.app) &&
       item.server === url(project.adminPort) + '/api' &&
       item.deviceServer === url(project.devicePort),
-    'Check the local installation with npx --no-install rovi init --check.',
+    'Check the local installation with npx --no-install kivri init --check.',
   );
   const { requireRunning } = await import('./local/service.mjs');
   const verify = () => requireRunning(dir, project);
@@ -182,7 +182,7 @@ export function link([name], flags, command) {
   const links = readLinks();
   if (name === undefined && command === 'link' && !Object.keys(flags).length) {
     if (!links.length)
-      console.log('No local projects. Run rovi link <project> in the app checkout.');
+      console.log('No local projects. Run kivri link <project> in the app checkout.');
     return links.map(summary);
   }
   name = name?.normalize('NFC');

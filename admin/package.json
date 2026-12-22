@@ -1,9 +1,9 @@
 {
-  "name": "@rovi/console",
-  "version": "0.1.0",
+  "name": "@kivri/console",
+  "version": "0.1.1",
   "license": "FSL-1.1-ALv2",
   "private": true,
-  "description": "Console for the Rovi server",
+  "description": "Console for the Kivri server",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,7 +24,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/denbka/rovi.git",
+    "url": "git+https://github.com/denbka/kivri.git",
     "directory": "admin"
   }
 }

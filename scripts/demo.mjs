@@ -96,7 +96,7 @@ try {
   const server = await app.getUrl();
   const cli = async (key, ...args) => {
     const { stdout } = await node(
-      [requireServer.resolve('../cli/bin/rovi.mjs'), ...args, '--json'],
+      [requireServer.resolve('../cli/bin/kivri.mjs'), ...args, '--json'],
       { ...local, CODEPUSH_SERVER_URL: server, CODEPUSH_ACCESS_KEY: key },
     );
     return JSON.parse(stdout);

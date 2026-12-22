@@ -1,4 +1,4 @@
-# react-native-rovi
+# @kivri/react-native-sdk
 
 SDK распространяется по [лицензии MIT](LICENSE). Его можно включать в закрытые приложения с сохранением уведомлений из файла `LICENSE`.
 
@@ -11,8 +11,8 @@ SDK работает с New Architecture через слой совместим�
 Сохраните архив из `npm ci --ignore-scripts && npm pack` в `vendor/` приложения. В корне приложения выполните
 
 ```sh
-rovi init Wallet-iOS Stage -p ios -t 1.0.0 --runtime ios-stage-42 \
-  --sdk ./vendor/react-native-rovi-0.1.0.tgz --server https://updates.example.org \
+kivri init Wallet-iOS Stage -p ios -t 1.0.0 --runtime ios-stage-42 \
+  --sdk ./vendor/kivri-react-native-sdk-0.1.1.tgz --server https://updates.example.org \
   --deployment-key="$IOS_STAGE_KEY" --public-key "$RELEASE_PUBLIC_PEM" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
 (cd ios && pod install)
@@ -21,7 +21,7 @@ rovi init Wallet-iOS Stage -p ios -t 1.0.0 --runtime ios-stage-42 \
 Команда настраивает Swift или Kotlin и сохраняет публичные параметры в `nowpush.config.json`. Для Android повторите с его ключом, приложением, версией, `-p android` и новым runtime. После установки SDK можно опустить `--sdk`. Предпросмотр через `--dry-run`, отключение через `init -p ios --disabled`. Пересоберите приложение.
 
 ```tsx
-import { createNativeClient, useOTA, useFeatureFlag, useRemoteConfig } from 'react-native-rovi/react'
+import { createNativeClient, useOTA, useFeatureFlag, useRemoteConfig } from '@kivri/react-native-sdk/react'
 import config from './nowpush.config.json'
 
 // Один раз на процесс. В Debug и без профиля вернёт null.
@@ -53,7 +53,7 @@ const title = useRemoteConfig(client, 'welcome', 'Привет')
 Пропущенные параметры выключены. `--delivery none` отключает все три источника, сохраняя запуск подготовленного патча. Без поля `delivery` действует прежний режим.
 
 ```tsx
-// useLaunch и useOTA импортируются из react-native-rovi/react, AppState из react-native.
+// useLaunch и useOTA импортируются из @kivri/react-native-sdk/react, AppState из react-native.
 // Передайте undefined до создания клиента и null для отключённой сборки.
 const opened = useLaunch(client, AppState)
 useOTA(client, opened && healthy, AppState)
@@ -76,7 +76,7 @@ return <App />
 ```tsx
 import React from 'react'
 import { AppState, Text, View } from 'react-native'
-import { moduleScreen, useConfigRefresh } from 'react-native-rovi/react'
+import { moduleScreen, useConfigRefresh } from '@kivri/react-native-sdk/react'
 import LocalTraining from './LocalTraining'
 
 // Создайте один раз, когда клиент инициализирован.
@@ -118,7 +118,7 @@ Runtime выбирает каталог установки. Используйт
 
 ```ts
 import { NativeModules, Platform } from 'react-native'
-import { createClient, nativeStore } from 'react-native-rovi'
+import { createClient, nativeStore } from '@kivri/react-native-sdk'
 
 const platform = Platform.OS === 'ios' ? 'ios' : 'android'
 const runtime = platform + '-42'

@@ -25,7 +25,7 @@ services:
       context: .
       args:
         DATABASE_PROVIDER: "${DATABASE_PROVIDER:-sqlite}"
-    image: ${CODEPUSH_IMAGE:-rovi:local}
+    image: ${CODEPUSH_IMAGE:-kivri:local}
     restart: unless-stopped
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
@@ -74,7 +74,7 @@ services:
       dockerfile: admin/Dockerfile
       args:
         VITE_DOCS_URL: "${VITE_DOCS_URL:-}"
-    image: ${ADMIN_IMAGE:-rovi-console:local}
+    image: ${ADMIN_IMAGE:-kivri-console:local}
     restart: unless-stopped
     depends_on:
       - codepush
@@ -94,7 +94,7 @@ services:
       target: backup
       args:
         DATABASE_PROVIDER: "${DATABASE_PROVIDER:-sqlite}"
-    image: ${BACKUP_IMAGE:-rovi-backup:local}
+    image: ${BACKUP_IMAGE:-kivri-backup:local}
     restart: unless-stopped
     depends_on:
       codepush:

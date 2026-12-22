@@ -1,6 +1,6 @@
 {
-  "name": "react-native-rovi",
-  "version": "0.1.0",
+  "name": "@kivri/react-native-sdk",
+  "version": "0.1.1",
   "nowPush": {
     "localInit": true,
     "deviceApi": true,
@@ -70,8 +70,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/denbka/rovi.git",
+    "url": "git+https://github.com/denbka/kivri.git",
     "directory": "sdk"
   },
-  "description": "Rovi SDK for signed React Native updates, feature flags and remote configuration."
+  "description": "Kivri SDK for signed React Native updates, feature flags and remote configuration."
 }

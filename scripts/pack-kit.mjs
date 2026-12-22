@@ -17,7 +17,7 @@ const hash = (data) => createHash('sha256').update(data).digest('hex');
 const manifest = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const { version } = manifest('package.json');
 assert(/^\d+\.\d+\.\d+$/.test(version));
-const name = 'rovi-' + version;
+const name = 'kivri-' + version;
 const variant = process.env.KIT_VARIANT ?? '';
 assert(!variant || /^[a-z0-9][a-z0-9-]{0,40}$/.test(variant), 'Invalid kit name');
 const archive = 'artifacts/' + name + (variant ? '-' + variant : '') + '-kit.zip';
@@ -172,7 +172,7 @@ for (const [dir, project] of Object.entries(inventories)) {
   const report = manifest('artifacts/sbom/' + project + '.cdx.json');
   assert(report.components.length, 'Generate the software inventory');
   if (dir === 'example') {
-    const sdk = report.components.find((item) => item.name === 'react-native-rovi');
+    const sdk = report.components.find((item) => item.name === '@kivri/react-native-sdk');
     assert(
       sdk?.version === version &&
         sdk.externalReferences?.some(

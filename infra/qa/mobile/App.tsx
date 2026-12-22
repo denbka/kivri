@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { NativeModules, Platform, Text, View } from 'react-native';
-import { createNativeClient, moduleScreen } from 'react-native-rovi/react';
+import { createNativeClient, moduleScreen } from '@kivri/react-native-sdk/react';
 import profiles from './nowpush.config.json';
 
 // Hermes provides a monotonic clock without the browser DOM definitions.

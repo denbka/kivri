@@ -82,16 +82,16 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
   }
 
   async function run(...args) {
-    return JSON.parse(await command('npx', '--no-install', 'rovi', ...args, '--json'));
+    return JSON.parse(await command('npx', '--no-install', 'kivri', ...args, '--json'));
   }
 
   t.after(async () => {
-    if (existsSync(join(home, '.rovi/local'))) await run('init', '--stop');
+    if (existsSync(join(home, '.kivri/local'))) await run('init', '--stop');
     rmSync(home, { recursive: true, force: true });
   });
 
   stockApp(root);
-  const pkg = resolve('artifacts/rovi-cli-' + version + '.tgz');
+  const pkg = resolve('artifacts/kivri-cli-' + version + '.tgz');
   await command(
     'npm',
     'install',
@@ -101,7 +101,7 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
     '--no-audit',
     pkg,
   );
-  assert(!existsSync(join(root, 'node_modules/react-native-rovi')));
+  assert(!existsSync(join(root, 'node_modules/@kivri/react-native-sdk')));
   assert.equal((await run('init', '--dry-run')).name, 'CodePushExample');
   const deployed = await run('init');
   assert(deployed.ok && deployed.adminDir.startsWith(home + '/'));
@@ -112,11 +112,11 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
   writeFileSync(appFile, read(appFile).replace('Local bundle', 'Signed update'));
   const profiles = JSON.parse(read(join(root, 'nowpush.config.json')));
   const requireApp = createRequire(join(root, 'package.json'));
-  const { createClient } = requireApp('react-native-rovi');
+  const { createClient } = requireApp('@kivri/react-native-sdk');
   const native = JSON.parse(
     await command(process.execPath, 'node_modules/react-native/cli.js', 'config'),
   );
-  const linked = native.dependencies['react-native-rovi'].platforms;
+  const linked = native.dependencies['@kivri/react-native-sdk'].platforms;
   assert(linked.ios.podspecPath.endsWith('NowPush.podspec'));
   assert(linked.android.packageImportPath.includes('dev.nowpush.NowPushPackage'));
   for (const platform of ['ios', 'android']) {

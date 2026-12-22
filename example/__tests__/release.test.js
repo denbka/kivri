@@ -3,7 +3,7 @@ import { dependencies } from '../package.json';
 import profiles from '../nowpush.config.json';
 
 test('the sample installs its own SDK from the checkout', () => {
-  expect(dependencies['react-native-rovi']).toBe('file:../sdk');
+  expect(dependencies['@kivri/react-native-sdk']).toBe('file:../sdk');
 });
 
 test.each([

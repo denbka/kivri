@@ -186,10 +186,10 @@ export async function init(pos, flags, { quiet = false } = {}) {
   const pkg = JSON.parse(read(join(root, 'package.json')));
   const sdk = flags.sdk && realpathSync(required(flags, 'sdk'));
   if (sdk && !sdk.endsWith('.tgz')) throw new Error('Expected --sdk path/to/sdk.tgz');
-  if (pkg.dependencies?.['@now-codepush/sdk'])
-    throw new Error('Replace the old SDK with react-native-rovi before running init.');
-  if (!pkg.dependencies?.['react-native-rovi'] && !sdk)
-    throw new Error('Install react-native-rovi or pass --sdk path/to/sdk.tgz');
+  if (pkg.dependencies?.['@now-codepush/sdk'] || pkg.dependencies?.['react-native-rovi'])
+    throw new Error('Replace the old SDK with @kivri/react-native-sdk before running init.');
+  if (!pkg.dependencies?.['@kivri/react-native-sdk'] && !sdk)
+    throw new Error('Install @kivri/react-native-sdk or pass --sdk path/to/sdk.tgz');
   const configPath = join(root, 'nowpush.config.json');
   const nativeRoot = join(root, ios ? 'ios' : 'android/app/src/main');
   for (const path of [nativeRoot, configPath, join(root, 'package.json')])

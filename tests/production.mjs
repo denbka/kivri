@@ -246,23 +246,23 @@ test('the server and CLI reject incomplete HTTP schemes before URL normalization
   const key = secret();
   for (const url of ['https:127.0.0.1:1', 'https:/127.0.0.1:1', 'https:///127.0.0.1:1']) {
     assert.equal(environment.validEndpoint(url), false);
-    const result = execute('cli/bin/rovi.mjs', ['login', '--server', url, '--key', key], {
+    const result = execute('cli/bin/kivri.mjs', ['login', '--server', url, '--key', key], {
       HOME: home,
       USERPROFILE: home,
     });
     assert.equal(result.status, 1);
     assert(!result.stderr.includes(key));
-    assert(!existsSync(join(home, '.rovi.json')));
+    assert(!existsSync(join(home, '.kivri.json')));
   }
 });
 
 // E2E PROD-04
 test('CLI validates before saving and never mixes environment and stored login', (t) => {
   const home = workspace(t);
-  const path = join(home, '.rovi.json');
+  const path = join(home, '.kivri.json');
   const key = secret();
   const cli = (args, env = {}) =>
-    execute('cli/bin/rovi.mjs', args, { HOME: home, USERPROFILE: home, ...env });
+    execute('cli/bin/kivri.mjs', args, { HOME: home, USERPROFILE: home, ...env });
   const login = (url) => cli(['login', '--server', url, '--key', key]);
 
   for (const url of [
@@ -296,7 +296,7 @@ test('CLI validates before saving and never mixes environment and stored login',
 test('CLI can save a piped key without putting it in the command line or logs', (t) => {
   const home = workspace(t);
   const key = secret();
-  const args = ['cli/bin/rovi.mjs', 'login', '--server', 'http://127.0.0.1:1', '--key-stdin'];
+  const args = ['cli/bin/kivri.mjs', 'login', '--server', 'http://127.0.0.1:1', '--key-stdin'];
   const run = (input, extra = []) =>
     spawnSync(process.execPath, [...args, ...extra], {
       env: { HOME: home, USERPROFILE: home },
@@ -311,6 +311,6 @@ test('CLI can save a piped key without putting it in the command line or logs', 
   assert.equal(run(key, ['--key', 'ambiguous']).status, 1);
   assert.equal(run('two\nlines').status, 1);
   assert.equal(run('').status, 1);
-  const path = join(home, '.rovi.json');
+  const path = join(home, '.kivri.json');
   assert.equal(JSON.parse(readFileSync(path, 'utf8')).key, key);
 });

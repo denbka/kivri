@@ -87,7 +87,7 @@ test('signed settings, principals, gated release, worker, outbox and rotation', 
   const cli = async (key, ...args) =>
     JSON.parse(
       (
-        await promisify(execFile)(process.execPath, ['cli/bin/rovi.mjs', ...args, '--json'], {
+        await promisify(execFile)(process.execPath, ['cli/bin/kivri.mjs', ...args, '--json'], {
           env: {
             PATH: process.env.PATH,
             HOME: dir,

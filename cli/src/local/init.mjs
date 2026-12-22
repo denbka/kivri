@@ -33,7 +33,7 @@ function summary({ root, dir, adminDir }, project, changes, verified) {
     );
   const target = platforms[0];
   const push =
-    'npx --no-install rovi push ' +
+    'npx --no-install kivri push ' +
     (name.includes(' ') ? JSON.stringify(name) : name) +
     ' ' +
     target.version +
@@ -45,7 +45,7 @@ function summary({ root, dir, adminDir }, project, changes, verified) {
   if (changes.length) console.log('Updated: ' + changes.join(', '));
   console.log(steps.join('\n'));
   console.log('After the native build: ' + push);
-  console.log('In the app: npx --no-install rovi init --check | --stop | --undo');
+  console.log('In the app: npx --no-install kivri init --check | --stop | --undo');
   return {
     ok: true,
     root,
@@ -154,7 +154,7 @@ export async function initLocal(pos, flags, json) {
   };
   check(
     !flags.check || locations.saved?.connected,
-    'No connected local service. Run npx --no-install rovi init first.',
+    'No connected local service. Run npx --no-install kivri init first.',
   );
   let plan;
   if (!flags.stop && !flags.undo) {

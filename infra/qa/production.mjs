@@ -222,7 +222,7 @@ function setup() {
 function createProject(mode, recovered) {
   const pg = mode === 'postgres';
   const id = name + mode + (recovered ? 'restore' : 'source');
-  const tag = 'rovi:' + name + '-' + mode;
+  const tag = 'kivri:' + name + '-' + mode;
   const env = {
     ...settings,
     ...(restricted ? { CODEPUSH_RUN_AS: process.getuid() + ':' + process.getgid() } : {}),
@@ -232,10 +232,10 @@ function createProject(mode, recovered) {
     CODEPUSH_IMAGE: tag,
     ADMIN_PORT: '0',
     VITE_DOCS_URL: 'https://docs.example.invalid',
-    ADMIN_IMAGE: 'rovi:' + name + '-admin',
+    ADMIN_IMAGE: 'kivri:' + name + '-admin',
     CODEPUSH_PG_IMAGE: tag,
-    CODEPUSH_DATABASE_IMAGE: 'rovi:' + name + '-database',
-    BACKUP_IMAGE: 'rovi:' + name + '-backup-' + mode,
+    CODEPUSH_DATABASE_IMAGE: 'kivri:' + name + '-database',
+    BACKUP_IMAGE: 'kivri:' + name + '-backup-' + mode,
   };
   if (mode !== 'sqlite-volume') mkdirSync(env.DATA_DIR);
   mkdirSync(env.BACKUP_DIR, { recursive: true });
@@ -468,7 +468,7 @@ try {
     );
     console.log(JSON.stringify({ mode, ...report }));
   }
-  if (inventory) inspectImages(docker, images, 'rovi:' + name + '-', inventory);
+  if (inventory) inspectImages(docker, images, 'kivri:' + name + '-', inventory);
 } finally {
   let failed = false;
   for (const project of projects.reverse()) {

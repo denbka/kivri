@@ -27,4 +27,4 @@ if [[ -n "${ALLOW_DEPLOYMENTS:-}" ]]; then args+=(--allow-deployments "$ALLOW_DE
 if [[ -n "${AUDIENCE:-}" ]]; then args+=(--audience "$AUDIENCE"); fi
 if [[ -n "${SEQUENCE:-}" ]]; then args+=(--sequence "$SEQUENCE"); fi
 if [[ -n "${DESCRIPTION:-}" ]]; then args+=(--description "$DESCRIPTION"); fi
-exec node "$(dirname "$0")/../cli/bin/rovi.mjs" "${args[@]}" "$@"
+exec node "$(dirname "$0")/../cli/bin/kivri.mjs" "${args[@]}" "$@"

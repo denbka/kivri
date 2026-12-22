@@ -232,13 +232,13 @@ export function validateArgs(cmd, { positionals, flags, duplicate }) {
       : cmd;
   const [limit, allowed] = commands[name] ?? [];
   if (allowed && positionals.length > limit)
-    throw new CheckError('Unexpected argument. See rovi ' + name + ' --help.');
+    throw new CheckError('Unexpected argument. See kivri ' + name + ' --help.');
   if (allowed && duplicate) throw new CheckError('Specify --' + duplicate + ' only once.');
 
   for (const [option, value] of Object.entries(flags)) {
     if (allowed && !allowed.includes(option))
       throw new CheckError(
-        'Unexpected option --' + option + ' for ' + cmd + '. See rovi ' + name + ' --help.',
+        'Unexpected option --' + option + ' for ' + cmd + '. See kivri ' + name + ' --help.',
       );
     if (!allowed && !otherOptions.has(option)) throw new CheckError('Unknown option --' + option);
     if (!BOOLEAN.has(option)) {

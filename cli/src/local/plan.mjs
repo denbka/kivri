@@ -5,11 +5,11 @@ import { findHosts, nativeVersions, patchHost } from '../init.mjs';
 import { platforms, releaseProfiles } from '../profiles.mjs';
 import { inside, read, stat, validPort } from './state.mjs';
 
-const sdkName = 'react-native-rovi';
+const sdkName = '@kivri/react-native-sdk';
 const profileFile = 'nowpush.config.json';
 const androidDir = 'android/app/src/main';
 const sdkVersion = JSON.parse(read(new URL('../../package.json', import.meta.url))).version;
-export const archive = 'vendor/react-native-rovi-' + sdkVersion + '.tgz';
+export const archive = 'vendor/kivri-react-native-sdk-' + sdkVersion + '.tgz';
 
 // npm and native hosts must never write through a link outside the checkout.
 export function appFile(root, name, optional = false) {
@@ -87,7 +87,7 @@ const registration =
 function entryPoint(root, old, existing) {
   const entry = appFile(root, 'index.js');
   const managed =
-    entry.includes("from 'react-native-rovi/react'") && entry.includes('withNowPush(');
+    entry.includes("from '@kivri/react-native-sdk/react'") && entry.includes('withNowPush(');
   if (old && managed && entry.includes("from './nowpush.config.json'")) return;
   const message =
     'Unsupported entry point. Use a single AppRegistry.registerComponent(name, () => App) in index.js or follow the manual SDK guide.';
@@ -95,7 +95,7 @@ function entryPoint(root, old, existing) {
   check(
     matches.length === 1 &&
       entry.match(/registerComponent\s*\(/g)?.length === 1 &&
-      !/withNowPush|nowPushProfiles|NowPushNative|NowPushRoot|codePush|nowpush\.config|@now-codepush|react-native-rovi/i.test(
+      !/withNowPush|nowPushProfiles|NowPushNative|NowPushRoot|codePush|nowpush\.config|@now-codepush|react-native-rovi|@kivri\/react-native-sdk/i.test(
         entry,
       ),
     message,
@@ -109,7 +109,7 @@ function entryPoint(root, old, existing) {
   ].filter((name) => stat(join(root, name))?.isFile());
   check(sources.length === 1, message);
   const app = appFile(root, sources[0]);
-  if (existing && /\buseOTA\(/.test(app) && /react-native-rovi\/react/.test(app)) {
+  if (existing && /\buseOTA\(/.test(app) && /@kivri\/react-native-sdk\/react/.test(app)) {
     check(
       /\buseLaunch\(/.test(app) &&
         /startClient\(/.test(app) &&
@@ -118,11 +118,17 @@ function entryPoint(root, old, existing) {
     );
     return;
   }
-  check(!old && !/codePush|nowpush\.config|@now-codepush|react-native-rovi/i.test(app), message);
+  check(
+    !old &&
+      !/codePush|nowpush\.config|@now-codepush|react-native-rovi|@kivri\/react-native-sdk/i.test(
+        app,
+      ),
+    message,
+  );
   const ending = entry.includes('\r\n') ? '\r\n' : '\n';
   const insert = [
     "import * as NowPushNative from 'react-native';",
-    "import { withNowPush } from 'react-native-rovi/react';",
+    "import { withNowPush } from '@kivri/react-native-sdk/react';",
     "import nowPushProfiles from './nowpush.config.json';",
     '',
     'const NowPushRoot = withNowPush(' +
@@ -228,8 +234,8 @@ export function planApp({ root, dir, adminDir, saved }, flags) {
   const edits = {};
   if (selected.includes('android')) androidNetwork(root, edits);
   check(
-    !pkg.dependencies['@now-codepush/sdk'],
-    'Replace the old SDK with react-native-rovi before running init.',
+    !pkg.dependencies['@now-codepush/sdk'] && !pkg.dependencies['react-native-rovi'],
+    'Replace the old SDK with @kivri/react-native-sdk before running init.',
   );
   const exists = !!pkg.dependencies[sdkName];
   const entry = entryPoint(root, connected, exists);

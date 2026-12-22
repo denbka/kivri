@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { useLaunch, useOTA } from 'react-native-rovi/react';
+import { useLaunch, useOTA } from '@kivri/react-native-sdk/react';
 import { profile, startClient, type Client } from './src/appConfig';
 import { strings, systemLanguage, type Language } from './src/strings';
 import { Timer } from './src/Timer';
@@ -67,7 +67,7 @@ export default function App({ installationId }: Props) {
         <ScrollView contentContainerStyle={s.body}>
           <View style={s.row}>
             <Text accessibilityRole="header" style={s.title}>
-              Rovi
+              Kivri
             </Text>
             <View style={s.languages}>
               {(['en', 'ru', 'de'] as Language[]).map((lang) => (

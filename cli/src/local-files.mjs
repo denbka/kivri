@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { lstatSync, mkdirSync } from 'node:fs';
 import { check, validName } from './checks.mjs';
 
-export const home = join(homedir(), '.rovi');
+export const home = join(homedir(), '.kivri');
 
 export function privatePath(path, directory) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -11,7 +11,7 @@ export function privatePath(path, directory) {
   check(
     (directory ? stat.isDirectory() : stat.isFile()) &&
       (!process.getuid || (stat.uid === process.getuid() && !(stat.mode & 0o077))),
-    'Use private directories (700) and regular owner-only files (600) under ~/.rovi.',
+    'Use private directories (700) and regular owner-only files (600) under ~/.kivri.',
   );
   return true;
 }

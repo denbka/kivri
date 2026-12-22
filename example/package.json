@@ -11,12 +11,12 @@
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest",
-    "tsc": "tsc -p node_modules/react-native-rovi --rootDir node_modules/react-native-rovi/src --emitDeclarationOnly && tsc --noEmit",
-    "cp": "node ../cli/bin/rovi.mjs",
+    "tsc": "tsc -p node_modules/@kivri/react-native-sdk --rootDir node_modules/@kivri/react-native-sdk/src --emitDeclarationOnly && tsc --noEmit",
+    "cp": "node ../cli/bin/kivri.mjs",
     "demo": "npm --prefix .. run demo:example --"
   },
   "dependencies": {
-    "react-native-rovi": "file:../sdk",
+    "@kivri/react-native-sdk": "file:../sdk",
     "react": "19.2.3",
     "react-native": "0.87.1",
     "react-native-safe-area-context": "5.11.1"
@@ -69,7 +69,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/denbka/rovi.git",
+    "url": "git+https://github.com/denbka/kivri.git",
     "directory": "example"
   }
 }

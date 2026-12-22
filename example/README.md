@@ -1,6 +1,6 @@
-# Focus timer with Rovi
+# Focus timer with Kivri
 
-A React Native 0.87.1 app for iOS and Android using [react-native-rovi](../sdk/). Start a timer, stage a signed update while it runs, then reopen the app to change its duration and color. The update panel shows downloaded bytes and cache reuse. Switch between English, Russian and German at the top.
+A React Native 0.87.1 app for iOS and Android using [@kivri/react-native-sdk](../sdk/). Start a timer, stage a signed update while it runs, then reopen the app to change its duration and color. The update panel shows downloaded bytes and cache reuse. Switch between English, Russian and German at the top.
 
 [English](../site/src/content/docs/docs/sdk.md#sample-app) · [Русский](../site/src/content/docs/ru/docs/sdk.md#sample-app) · [Deutsch](../site/src/content/docs/de/docs/sdk.md#sample-app)
 

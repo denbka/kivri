@@ -199,7 +199,7 @@ async function run(options) {
   process.send({ ok: true, instance, stop, platforms, ...ports });
 }
 
-if (!process.send) throw Error('Start from the app with npx --no-install rovi init.');
+if (!process.send) throw Error('Start from the app with npx --no-install kivri init.');
 process.on('disconnect', () => {
   if (!owned) void close().finally(() => process.exit(1));
 });

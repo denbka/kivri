@@ -19,7 +19,7 @@ const androidSource =
 const binary = { ios: /\.a$/i, android: /\.(?:aar|jar|so)$/i };
 const packageName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i;
 const defaultNative =
-  /^(?:@now-codepush\/sdk|react-native-rovi|react-native|expo|expo-modules-core)$/;
+  /^(?:@now-codepush\/sdk|react-native-rovi|@kivri\/react-native-sdk|react-native|expo|expo-modules-core)$/;
 const change =
   'Native inputs changed. Choose a new --runtime, rebuild the native binary and record its fingerprint.';
 const stat = (file) => lstatSync(file, { throwIfNoEntry: false });

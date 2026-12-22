@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const cliPath = fileURLToPath(new URL('../../cli/bin/rovi.mjs', import.meta.url));
+const cliPath = fileURLToPath(new URL('../../cli/bin/kivri.mjs', import.meta.url));
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const prefix = '/management/apps/Fixture/deployments/Stage/';
 const asset = Buffer.alloc(32 * 1024, 23);

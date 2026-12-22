@@ -17,7 +17,7 @@ const reviewed = new Set([
 const projects = Object.keys(inventories);
 const registry = 'https://registry.npmjs.org';
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const sampleSdk = 'react-native-rovi';
+const sampleSdk = '@kivri/react-native-sdk';
 const localSdk = 'file:../sdk';
 
 function checkManifest(directory) {

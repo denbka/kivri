@@ -18,7 +18,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-const cli = resolve('cli/bin/rovi.mjs');
+const cli = resolve('cli/bin/kivri.mjs');
 const read = (file) => readFileSync(file, 'utf8');
 const readJson = (file) => JSON.parse(read(file));
 
@@ -56,7 +56,7 @@ function fixture(t) {
   write(pkg, {
     dependencies: {
       'react-native': '0.88.1',
-      'react-native-rovi': '^0.1.0',
+      '@kivri/react-native-sdk': '^0.1.1',
       'pure-js': '1.0.0',
       'native-test': '^1',
     },
@@ -67,9 +67,9 @@ function fixture(t) {
       'node_modules/pure-js': { version: '1.0.0' },
     },
   });
-  write(appFile('node_modules/react-native-rovi/package.json'), {
-    name: 'react-native-rovi',
-    version: '0.1.0',
+  write(appFile('node_modules/@kivri/react-native-sdk/package.json'), {
+    name: '@kivri/react-native-sdk',
+    version: '0.1.1',
     nowPush: { deviceApi: true },
   });
   write(appFile('node_modules/native-test/package.json'), {
@@ -349,7 +349,7 @@ test('external CI pin is independent from editable profiles and protects prepare
   const released = await f.run([...f.release, '--expected-fingerprint', baseline.fingerprint]);
   assert.equal(released.nativeFingerprint, baseline.fingerprint);
   assert.equal(requests.length, 1);
-  write(f.appFile('ios/Podfile.lock'), 'PODS:\n  - NowPush (0.1.0)\n');
+  write(f.appFile('ios/Podfile.lock'), 'PODS:\n  - NowPush (0.1.1)\n');
   await f.run(f.fp('ios', '--record'));
   await f.run([...f.release, '--expected-fingerprint', baseline.fingerprint], true);
   assert.equal(requests.length, 1);

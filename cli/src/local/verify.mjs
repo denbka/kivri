@@ -26,7 +26,7 @@ async function request(server, path, options = {}) {
 async function signedConfig(profile, platform) {
   const query = {
     deploymentKey: profile.deploymentKey,
-    clientUniqueId: 'rovi-init',
+    clientUniqueId: 'kivri-init',
     appVersion: profile.appVersion,
     platform,
     runtime: profile.runtime,

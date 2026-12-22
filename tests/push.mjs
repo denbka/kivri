@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isolated } from './fixtures/isolated.mjs';
 
-const cli = fileURLToPath(new URL('../cli/bin/rovi.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../cli/bin/kivri.mjs', import.meta.url));
 const read = (file) => readFileSync(file, 'utf8');
 
 async function appProject(t) {
@@ -16,17 +16,17 @@ async function appProject(t) {
   const root = join(dir, 'mobile');
   for (const folder of [
     'ios',
-    'node_modules/react-native-rovi',
+    'node_modules/@kivri/react-native-sdk',
     'node_modules/react-native',
     'build',
   ])
     mkdirSync(join(root, folder), { recursive: true });
   const app = (path, data) => put(join('mobile', path), data);
 
-  app('package.json', { dependencies: { 'react-native-rovi': '0.1.0' } });
-  app('node_modules/react-native-rovi/package.json', {
-    name: 'react-native-rovi',
-    version: '0.1.0',
+  app('package.json', { dependencies: { '@kivri/react-native-sdk': '0.1.1' } });
+  app('node_modules/@kivri/react-native-sdk/package.json', {
+    name: '@kivri/react-native-sdk',
+    version: '0.1.1',
     nowPush: { deviceApi: true },
   });
   app(
@@ -137,13 +137,13 @@ test('link remembers only local references, supports overrides and can be remove
   assert.equal(link.platform, 'ios');
   assert.equal(link.app, 'Wallet');
   assert.equal(link.deployment, 'Prod');
-  const stored = join(dir, '.rovi', 'projects.json');
+  const stored = join(dir, '.kivri', 'projects.json');
   assert.equal(read(profile), before);
   assert(!read(stored).includes(env.CODEPUSH_ACCESS_KEY));
   assert(!read(stored).includes('PRIVATE KEY'));
   assert(!read(stored).includes(JSON.parse(before).ios.deploymentKey));
   assert.equal(statSync(stored).mode & 0o777, 0o600);
-  assert.equal(statSync(join(dir, '.rovi')).mode & 0o777, 0o700);
+  assert.equal(statSync(join(dir, '.kivri')).mode & 0o777, 0o700);
 
   const local = ['--dry-run', '--offline'];
   const plan = await run('push', 'Mobile Wallet', ...local);
@@ -177,7 +177,7 @@ test('link remembers only local references, supports overrides and can be remove
 // E2E CLI-15
 test('a named key stays in the user home and signs only for the matching installed public key', async (t) => {
   const { dir, root, run, manage, options, config } = await appProject(t);
-  const local = join(dir, '.rovi', 'keys', 'Wallet');
+  const local = join(dir, '.kivri', 'keys', 'Wallet');
   const generated = await run('keygen', 'Wallet', '--bits', '2048');
   assert.equal(generated.publicKeyPath, join(local, 'codepush-public.pem'));
   const privateFile = join(local, 'codepush-private.pem');
@@ -302,7 +302,7 @@ test('relinking is explicit and invalid local defaults cannot widen the rollout'
   const replacement = await run(...link, '20', '--force');
   assert.equal(replacement.rollout, 20);
   assert.deepEqual(await run('link'), [replacement]);
-  const registry = join(dir, '.rovi/projects.json');
+  const registry = join(dir, '.kivri/projects.json');
   const saved = JSON.parse(read(registry));
   saved[0].rollout = 0;
   writeFileSync(registry, JSON.stringify(saved));

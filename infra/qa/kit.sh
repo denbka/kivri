@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 
 version=$(node -p "require('./package.json').version")
 react=$(node -p "require('./sdk/package.json').devDependencies.react")
-base="rovi-$version"
+base="kivri-$version"
 [[ -z "${KIT_VARIANT:-}" || "$KIT_VARIANT" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]]
 archive="${base}${KIT_VARIANT:+-$KIT_VARIANT}-kit.zip"
 digest=$(shasum -a 256 "artifacts/$archive" | cut -d ' ' -f1)
@@ -22,14 +22,14 @@ export npm_config_userconfig=/dev/null
 unset NODE_PATH NODE_AUTH_TOKEN NPM_TOKEN CODEPUSH_ACCESS_KEY CODEPUSH_SERVER_URL
 # An inherited log filter can hide Prisma's missing-file signal for a fresh SQLite test.
 unset RUST_LOG
-tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/rovi-check.XXXXXX")
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/kivri-check.XXXXXX")
 trap 'rm -rf -- "$tmpdir"' EXIT
 unzip -tq "artifacts/$archive"
 unzip -q "artifacts/$archive" -d "$tmpdir"
 cd "$tmpdir/$base"
 shasum -a 256 --quiet -c CONTENTS.sha256
 (cd artifacts && shasum -a 256 -c SHA256SUMS)
-test -x cli/bin/rovi.mjs
+test -x cli/bin/kivri.mjs
 test -x example/android/gradlew
 
 node --version
@@ -73,19 +73,19 @@ tarballs="$PWD/artifacts"
 cd "$tmpdir/user"
 echo '{"name":"example-consumer","version":"1.0.0","private":true}' >package.json
 npm install --ignore-scripts --offline --no-fund --no-audit \
-  "$tarballs/rovi-cli-$version.tgz" "$tarballs/react-native-rovi-$version.tgz" "react@$react"
-test "$(node_modules/.bin/rovi --version)" = "$version"
-node_modules/.bin/rovi module --help >"$tmpdir/module"
+  "$tarballs/kivri-cli-$version.tgz" "$tarballs/kivri-react-native-sdk-$version.tgz" "react@$react"
+test "$(node_modules/.bin/kivri --version)" = "$version"
+node_modules/.bin/kivri module --help >"$tmpdir/module"
 grep -Fq 'module approve|reject' "$tmpdir/module"
-node_modules/.bin/rovi --help >"$tmpdir/cli"
+node_modules/.bin/kivri --help >"$tmpdir/cli"
 grep -q 'module release' "$tmpdir/cli"
-grep -Fq 'rovi push Wallet 1.0.0' "$tmpdir/cli"
-node_modules/.bin/rovi push --help >"$tmpdir/push"
-grep -Fq 'rovi link Wallet' "$tmpdir/push"
+grep -Fq 'kivri push Wallet 1.0.0' "$tmpdir/cli"
+node_modules/.bin/kivri push --help >"$tmpdir/push"
+grep -Fq 'kivri link Wallet' "$tmpdir/push"
 node - <<'JS'
 const assert = require('node:assert/strict');
-const { createModuleHost, createClient } = require('react-native-rovi');
-const { moduleScreen, useConfigRefresh } = require('react-native-rovi/react');
+const { createModuleHost, createClient } = require('@kivri/react-native-sdk');
+const { moduleScreen, useConfigRefresh } = require('@kivri/react-native-sdk/react');
 
 for (const method of [createModuleHost, createClient, moduleScreen, useConfigRefresh])
   assert.equal(typeof method, 'function');
@@ -96,7 +96,7 @@ console.log('New app SDK, React and CLI import check passed');
 JS
 
 # Fixed loopback endpoint. No registry account or publishing credentials.
-for p in "$tarballs"/{rovi-cli,react-native-rovi}-"$version".tgz; do
+for p in "$tarballs"/{kivri-cli,kivri-react-native-sdk}-"$version".tgz; do
   npm publish --dry-run --offline --ignore-scripts --access public --registry=http://127.0.0.1:9/ "$p"
 done
 echo "Clean install passed for $base"

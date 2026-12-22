@@ -27,7 +27,7 @@ test('offline dependency policy works before npm install and rejects unreviewed 
     write(name + '/package-lock.json', { packages: {} });
   }
 
-  const sdk = { name: 'react-native-rovi', version: '0.1.0' };
+  const sdk = { name: '@kivri/react-native-sdk', version: '0.1.1' };
   const sample = { dependencies: { [sdk.name]: 'file:../sdk' } };
   const lockSample = (override) =>
     write('example/package-lock.json', {

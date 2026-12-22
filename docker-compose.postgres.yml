@@ -3,7 +3,7 @@ x-db: &db
 
 services:
   postgres:
-    image: ${CODEPUSH_DATABASE_IMAGE:-rovi-database:17.12}
+    image: ${CODEPUSH_DATABASE_IMAGE:-kivri-database:17.12}
     build:
       context: .
       target: database
@@ -21,7 +21,7 @@ services:
       timeout: 3s
       retries: 15
   codepush:
-    image: ${CODEPUSH_PG_IMAGE:-rovi:postgres}
+    image: ${CODEPUSH_PG_IMAGE:-kivri:postgres}
     build:
       args:
         DATABASE_PROVIDER: postgresql
@@ -30,7 +30,7 @@ services:
       postgres:
         condition: service_healthy
   backup:
-    image: ${BACKUP_IMAGE:-rovi-backup:postgres}
+    image: ${BACKUP_IMAGE:-kivri-backup:postgres}
     build:
       args:
         DATABASE_PROVIDER: postgresql

@@ -1,6 +1,6 @@
 {
-  "name": "@rovi/server",
-  "version": "0.1.0",
+  "name": "@kivri/server",
+  "version": "0.1.1",
   "license": "FSL-1.1-ALv2",
   "private": true,
   "description": "CodePush-compatible OTA update server (NestJS)",
@@ -67,7 +67,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/denbka/rovi.git",
+    "url": "git+https://github.com/denbka/kivri.git",
     "directory": "server"
   }
 }

@@ -26,15 +26,15 @@ test('set up a split binary, overlap team pins and check the profile before sign
   const profile = 'mobile/nowpush.config.json';
   mkdirSync('mobile/ios/App', { recursive: true });
   mkdirSync('mobile/ios/App.xcodeproj', { recursive: true });
-  mkdirSync('mobile/node_modules/react-native-rovi', { recursive: true });
+  mkdirSync('mobile/node_modules/@kivri/react-native-sdk', { recursive: true });
   const sdk = (options = {}) => {
-    const version = '0.1.0';
-    put('mobile/node_modules/react-native-rovi/package.json', {
-      name: 'react-native-rovi',
+    const version = '0.1.1';
+    put('mobile/node_modules/@kivri/react-native-sdk/package.json', {
+      name: '@kivri/react-native-sdk',
       version,
       nowPush: { deviceApi: true, split: true, configKeyOverlap: true, ...options },
     });
-    put('mobile/package.json', { dependencies: { 'react-native-rovi': version } });
+    put('mobile/package.json', { dependencies: { '@kivri/react-native-sdk': version } });
   };
   sdk();
   put('mobile/ios/App.xcodeproj/project.pbxproj', 'MARKETING_VERSION = 1.0.0;');

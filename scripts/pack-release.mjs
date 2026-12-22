@@ -26,7 +26,7 @@ function prepare(project, stage) {
     encoding: 'utf8',
   });
   const [{ files, filename }] = JSON.parse(preview);
-  assert(/^(?:rovi-cli|react-native-rovi)-[0-9]+\.[0-9]+\.[0-9]+\.tgz$/.test(filename));
+  assert(/^(?:kivri-cli|kivri-react-native-sdk)-[0-9]+\.[0-9]+\.[0-9]+\.tgz$/.test(filename));
 
   for (const { path } of files) {
     if (path.startsWith('dist/')) continue;
@@ -34,7 +34,7 @@ function prepare(project, stage) {
     const output = join(stage, path);
     mkdirSync(dirname(output), { recursive: true });
     copyFileSync(join(project, path), output);
-    chmodSync(output, path === 'bin/rovi.mjs' ? 0o755 : 0o644);
+    chmodSync(output, path === 'bin/kivri.mjs' ? 0o755 : 0o644);
   }
 
   if (project === 'sdk') {
@@ -56,7 +56,10 @@ function prepare(project, stage) {
     const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
     pkg.files.push('local');
     writeFileSync(manifest, JSON.stringify(pkg, null, 2) + '\n');
-    prepareLocal(join(stage, 'local'), join(dir, 'react-native-rovi-' + pkg.version + '.tgz'));
+    prepareLocal(
+      join(stage, 'local'),
+      join(dir, 'kivri-react-native-sdk-' + pkg.version + '.tgz'),
+    );
   }
   return filename;
 }

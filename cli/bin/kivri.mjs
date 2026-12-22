@@ -174,7 +174,7 @@ async function main() {
         e instanceof CheckError ||
         e instanceof FingerprintError ||
         e instanceof SignerError ||
-        /^(Invalid runtime|Invalid sequence or ttl-hours|Expected rollout 1\.\.100|Signed delivery requires a private key|Invalid bundle name|Use the standard bundle name for signed delivery|--platform must be|usage: rovi release-react)/.test(
+        /^(Invalid runtime|Invalid sequence or ttl-hours|Expected rollout 1\.\.100|Signed delivery requires a private key|Invalid bundle name|Use the standard bundle name for signed delivery|--platform must be|usage: kivri release-react)/.test(
           e.message,
         )
           ? e.message

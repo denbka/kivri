@@ -102,14 +102,14 @@ export async function installConsole({ adminDir }, progress) {
     'Use Node 24 for the local server (minimum 22.12).',
   );
   mkdirSync(dirname(adminDir), { recursive: true, mode: 0o700 });
-  const staging = mkdtempSync(join(dirname(adminDir), '.rovi-admin-'));
+  const staging = mkdtempSync(join(dirname(adminDir), '.kivri-admin-'));
   try {
     if (existsSync(join(payload, 'workspace.lock')))
       cpSync(payload, staging, { recursive: true });
     else {
       check(
         basename(cli) === 'cli' && existsSync(join(cli, '../scripts/prepare-local.mjs')),
-        'Use the full @rovi/cli archive with local Console assets.',
+        'Use the full @kivri/cli archive with local Console assets.',
       );
       const { prepareLocal } = await import('../../../scripts/prepare-local.mjs');
       prepareLocal(staging);

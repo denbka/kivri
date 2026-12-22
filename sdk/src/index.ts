@@ -23,7 +23,7 @@ function validateServer(raw: string, allowLocalHttp = false) {
     /^(https?):\/\/(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(?::(\d{1,5}))?(\/[^?#\\\s]*)?$/.exec(
       server,
     );
-  if (!match) throw new Error('Rovi: HTTPS required without credentials, query or fragment');
+  if (!match) throw new Error('Kivri: HTTPS required without credentials, query or fragment');
 
   const [, scheme, host, port, path] = match;
   const local =

@@ -49,7 +49,7 @@ export const publicDigest = (pem) => keyDigest(publicKey(pem));
 export const publicPem = (pem) => publicKey(pem).export({ type: 'spki', format: 'pem' });
 
 export function sensitiveName(name) {
-  return /^(?:\.env.*|\.git|\.(?:rovi|now-codepush)(?:\.json(?:\..*)?)?|.*\.(?:pem|p8|p12|pfx|key|jks|keystore))$/i.test(
+  return /^(?:\.env.*|\.git|\.(?:kivri|rovi|now-codepush)(?:\.json(?:\..*)?)?|.*\.(?:pem|p8|p12|pfx|key|jks|keystore))$/i.test(
     name,
   );
 }

@@ -9,7 +9,7 @@ import { releaseReact } from './release.mjs';
 // Scoped CI credentials cannot list apps. Linked projects and exact app names
 // work entirely from local data, including offline signing and archive export.
 async function serverPlatform(name, profiles, platformFilter, server) {
-  const hint = 'Use the exact app name or run rovi link <project> first.';
+  const hint = 'Use the exact app name or run kivri link <project> first.';
   check(server, 'Local signing needs a known project. ' + hint);
   let apps;
   try {
@@ -37,7 +37,7 @@ async function serverPlatform(name, profiles, platformFilter, server) {
 }
 
 export async function push([name, version], flags) {
-  check(name, 'Use rovi push <project> [version].');
+  check(name, 'Use kivri push <project> [version].');
   check(!version || !flags['target-binary-version'], 'Use a positional version or -t, not both.');
   check(
     version === undefined || semver.valid(version) === version,

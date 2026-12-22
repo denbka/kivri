@@ -26,7 +26,7 @@ function unsafeProjectFiles(dir) {
       )
         return true;
     } else if (entry.isFile()) {
-      if (/^(?:codepush-private\.pem|\.(?:rovi|now-codepush)\.json)$/i.test(entry.name))
+      if (/^(?:codepush-private\.pem|\.(?:kivri|rovi|now-codepush)\.json)$/i.test(entry.name))
         return true;
       if (/\.(?:pem|p8|key)$/i.test(entry.name) && containsSecret(read(file))) return true;
     }
@@ -38,14 +38,14 @@ function checkSdk(root, report, checks) {
   try {
     if (!inProject(join(root, 'package.json'), root)) throw new Error();
     const pkg = JSON.parse(read(join(root, 'package.json')));
-    const spec = pkg.dependencies?.['react-native-rovi'];
+    const spec = pkg.dependencies?.['@kivri/react-native-sdk'];
     if (!spec)
-      return checks.error('sdk', 'Add react-native-rovi to dependencies using init --sdk.');
-    const installed = join(root, 'node_modules/react-native-rovi/package.json');
+      return checks.error('sdk', 'Add @kivri/react-native-sdk to dependencies using init --sdk.');
+    const installed = join(root, 'node_modules/@kivri/react-native-sdk/package.json');
     if (!inProject(installed, root)) throw new Error();
     const sdk = JSON.parse(read(installed));
     if (
-      sdk.name !== 'react-native-rovi' ||
+      sdk.name !== '@kivri/react-native-sdk' ||
       !semver.valid(sdk.version) ||
       sdk.nowPush?.deviceApi !== true ||
       (semver.validRange(spec) && !semver.satisfies(sdk.version, spec))
@@ -70,8 +70,9 @@ function checkSdk(root, report, checks) {
       const lock = join(root, 'package-lock.json');
       if (existsSync(lock)) {
         if (!inProject(lock, root)) throw new Error();
-        const integrity = JSON.parse(read(lock)).packages?.['node_modules/react-native-rovi']
-          ?.integrity;
+        const integrity = JSON.parse(read(lock)).packages?.[
+          'node_modules/@kivri/react-native-sdk'
+        ]?.integrity;
         if (
           integrity?.startsWith('sha512-') &&
           integrity !==

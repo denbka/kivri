@@ -19,7 +19,7 @@ import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
-const cli = resolve('cli/bin/rovi.mjs');
+const cli = resolve('cli/bin/kivri.mjs');
 const swift = 'ios/Wallet/AppDelegate.swift';
 const kotlin = 'android/app/src/main/java/app/MainApplication.kt';
 const manifest = 'android/app/src/main/AndroidManifest.xml';
@@ -106,7 +106,7 @@ class MainApplication {
     return JSON.parse(stdout);
   }
   t.after(async () => {
-    if (existsSync(join(home, '.rovi/local'))) await run('init', '--stop');
+    if (existsSync(join(home, '.kivri/local'))) await run('init', '--stop');
     rmSync(home, { force: true, recursive: true });
   });
   return { root, home, app, read, put, run, env };
@@ -129,7 +129,17 @@ test('init plans the local console and two native profiles without touching the 
   );
   assert.equal(read('index.js'), entry);
   assert(!existsSync(app('nowpush.config.json')));
-  assert(!existsSync(join(home, '.rovi')));
+  assert(!existsSync(join(home, '.kivri')));
+
+  const manifest = JSON.parse(read('package.json'));
+  put('package.json', {
+    ...manifest,
+    dependencies: { ...manifest.dependencies, 'react-native-rovi': '0.1.0' },
+  });
+  await assert.rejects(run('init', '--dry-run'), /Replace the old SDK/);
+  assert(!existsSync(join(home, '.kivri')));
+  put('package.json', manifest);
+
   put('index.js', entry + entry);
   await assert.rejects(run('init'), /entry|registration/);
   put('index.js', entry);
@@ -139,7 +149,7 @@ test('init plans the local console and two native profiles without touching the 
   put(kotlin, '// custom host');
   await assert.rejects(run('init'), /loader/);
   await assert.rejects(run('init', '--server', 'https://example.org'), /option|manual/);
-  assert(!existsSync(join(home, '.rovi')));
+  assert(!existsSync(join(home, '.kivri')));
 });
 
 // E2E LOCAL-06
@@ -157,7 +167,7 @@ test('a busy port leaves a clean first installation for retry', async (t) => {
     );
     assert.equal(read('index.js'), entry);
     assert(!existsSync(join(home, 'console')));
-    assert(!existsSync(join(home, '.rovi')));
+    assert(!existsSync(join(home, '.kivri')));
   }
   const port = socket.address().port;
   await new Promise((resolve) => socket.close(resolve));
@@ -171,7 +181,7 @@ test('a busy port leaves a clean first installation for retry', async (t) => {
 // E2E LOCAL-02 LOCAL-03
 test('two paths install and check a console, SDK, signed push and a reusable scoped service', async (t) => {
   const { root, home, app, put, read, run } = fixture(t);
-  const login = join(home, '.rovi.json');
+  const login = join(home, '.kivri.json');
   const before = JSON.stringify({ server: 'https://remote.invalid', key: 'unrelated' });
   writeFileSync(login, before, { mode: 0o600 });
   const result = await run('init', '../console', '.');
@@ -182,7 +192,7 @@ test('two paths install and check a console, SDK, signed push and a reusable sco
   assert.equal(result.platforms.length, 2);
   assert(result.checks.includes('signed-config'));
   assert(existsSync(join(result.adminDir, 'admin/dist/index.html')));
-  assert(existsSync(app('node_modules/react-native-rovi/package.json')));
+  assert(existsSync(app('node_modules/@kivri/react-native-sdk/package.json')));
   const config = read('nowpush.config.json');
   const profiles = JSON.parse(config);
   assert.notEqual(profiles.ios.publicKey, profiles.android.publicKey);
@@ -203,7 +213,7 @@ test('two paths install and check a console, SDK, signed push and a reusable sco
     config,
     read('index.js'),
     read('package.json'),
-    readFileSync(join(home, '.rovi/projects.json'), 'utf8'),
+    readFileSync(join(home, '.kivri/projects.json'), 'utf8'),
   ]) {
     assert(
       !text.includes(adminKey) && !text.includes('PRIVATE KEY') && !text.includes('unrelated'),
@@ -276,7 +286,7 @@ test('init resumes a fresh console if the requested port is claimed during insta
   await once(other, 'listening');
   await failed;
   await assert.rejects(run('init'), /port is in use.*run init again/i);
-  const local = join(home, '.rovi/local');
+  const local = join(home, '.kivri/local');
   const state = join(local, readdirSync(local)[0]);
   const publicKey = () => readFileSync(join(state, 'ios.pub'), 'utf8');
   const before = publicKey();

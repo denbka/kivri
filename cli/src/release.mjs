@@ -108,7 +108,7 @@ export async function releaseReact(pos, flags, { modulePolicy, saved, profiles, 
 
   if (!appName || !depName || !platform || !targetVersion) {
     throw new Error(
-      'usage: rovi release-react <app> <deployment> ' +
+      'usage: kivri release-react <app> <deployment> ' +
         '--platform ios|android --target-binary-version <semver-or-range> ' +
         '[--entry-file index.js] [--project-dir .] [--dev false] ' +
         '[--mandatory] [--rollout N] [--description "..."] [--disabled] ' +
@@ -154,7 +154,7 @@ export async function releaseReact(pos, flags, { modulePolicy, saved, profiles, 
   // Archive layout: <root>/CodePush/<bundle + assets>. The client reads the
   // signature from exactly CodePush/.codepushrelease, and the package hash is
   // computed over paths relative to <root>, so both sides see "CodePush/...".
-  const work = mkdtempSync(join(tmpdir(), 'rovi-'));
+  const work = mkdtempSync(join(tmpdir(), 'kivri-'));
   const root = join(work, 'package');
   const staging = join(root, 'CodePush');
   mkdirSync(staging, { recursive: true });
@@ -291,7 +291,7 @@ export async function releaseReact(pos, flags, { modulePolicy, saved, profiles, 
       throw new Error(
         `server hash ${release.packageHash} != local ${localHash} — ` +
           `devices will reject ${release.label}; disable it with ` +
-          `"rovi patch ${appName} ${depName} ${release.label} --disabled"`,
+          `"kivri patch ${appName} ${depName} ${release.label} --disabled"`,
       );
     }
     console.log(

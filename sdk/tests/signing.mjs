@@ -191,7 +191,7 @@ test('validate split trust roots and preserve the original keys through caller m
     { timeoutMs: 0 },
     { moduleContract: '^2' },
   ])
-    assert.throws(() => createClient({ ...options, ...update }), /Rovi/);
+    assert.throws(() => createClient({ ...options, ...update }), /Kivri/);
 
   const tried = [];
   const client = createClient({

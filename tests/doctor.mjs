@@ -20,7 +20,7 @@ import { promisify } from 'node:util';
 import AdmZip from 'adm-zip';
 import { packageHashOfZip } from '../cli/src/hash.mjs';
 
-const cli = resolve('cli/bin/rovi.mjs');
+const cli = resolve('cli/bin/kivri.mjs');
 const read = (file) => readFileSync(file, 'utf8');
 const readJson = (file) => JSON.parse(read(file));
 const write = (file, data, mode = 0o600) => {
@@ -48,7 +48,7 @@ function fixture(t) {
   const key = join(root, 'private.pem'),
     pub = join(root, 'public.pem'),
     out = join(root, 'output.zip');
-  const sdk = join(project, 'node_modules/react-native-rovi/package.json');
+  const sdk = join(project, 'node_modules/@kivri/react-native-sdk/package.json');
   const swift = join(project, 'ios/App/AppDelegate.swift');
   const kotlin = join(project, 'android/app/src/main/java/app/MainApplication.kt');
   const token = secret(),
@@ -57,8 +57,8 @@ function fixture(t) {
   write(bundle, 'global.version = "' + marker + '";');
   write(key, release.privateKey);
   write(pub, release.publicKey);
-  write(join(project, 'package.json'), { dependencies: { 'react-native-rovi': '^0.1.0' } });
-  write(sdk, { name: 'react-native-rovi', version: '0.1.0', nowPush: { deviceApi: true } });
+  write(join(project, 'package.json'), { dependencies: { '@kivri/react-native-sdk': '^0.1.1' } });
+  write(sdk, { name: '@kivri/react-native-sdk', version: '0.1.1', nowPush: { deviceApi: true } });
   write(
     swift,
     `import React
@@ -244,7 +244,7 @@ test('doctor reads both initialized platforms and checks expected release pins',
   // E2E PRE-02
   write(f.swift, read(f.swift).replace('ios-1', 'ios-stale'));
   write(f.kotlin, read(f.kotlin).replace('android-1', 'android-stale'));
-  write(f.sdk, { name: 'react-native-rovi', version: '1.0.0' });
+  write(f.sdk, { name: '@kivri/react-native-sdk', version: '1.0.0' });
   const config = readJson(f.config);
   config.android.appVersion = '1.0.0';
   config.ios.publicKey = settings.publicKey;
@@ -487,7 +487,12 @@ test('compare reads the requested pair and time window', async (t) => {
 test('a prepared bundle cannot include workstation login files or saved project links', async (t) => {
   const f = fixture(t);
   const calls = await management(t, f, () => ({}));
-  for (const name of ['.rovi.json', '.rovi/projects.json']) {
+  for (const name of [
+    '.kivri.json',
+    '.kivri/projects.json',
+    '.rovi.json',
+    '.rovi/projects.json',
+  ]) {
     const file = join(f.input, name);
     write(file, { server: 'https://other.invalid', key: secret() });
     await f.run([...f.build, '--dry-run', '--offline'], true);
@@ -743,7 +748,7 @@ test('a local bundler cannot stage links, login files or switch the profile duri
   ];
   for (const edit of [
     "fs.symlinkSync('main.jsbundle', path.join(dir,'alias.js'))",
-    "fs.writeFileSync(path.join(dir,'.rovi.json'),'{}')",
+    "fs.writeFileSync(path.join(dir,'.kivri.json'),'{}')",
     "fs.writeFileSync('nowpush.config.json', '{}')",
   ]) {
     write(
@@ -839,7 +844,7 @@ test('a saved link refuses changes in management server, signing key or file per
   await f.initialize();
   const link = ['link', 'Wallet', '-p', 'ios', '--project-dir', f.project, '--input', f.input];
   const push = ['push', 'Wallet', '--dry-run'];
-  const registry = join(f.root, '.rovi/projects.json');
+  const registry = join(f.root, '.kivri/projects.json');
   const inside = join(f.project, 'signer.pem');
   write(inside, release.privateKey);
   const refused = (...args) =>
@@ -898,7 +903,7 @@ test('a link cannot persist credentials or select an incomplete profile', async 
       promisify(execFile)(process.execPath, [cli, ...args], { cwd: f.root, env: f.env }),
       /profile|server|delivery/i,
     );
-    assert(!existsSync(join(f.root, '.rovi/projects.json')));
+    assert(!existsSync(join(f.root, '.kivri/projects.json')));
     await f.run(
       [
         'push',
@@ -986,7 +991,7 @@ test('a project build cannot redirect a signed release by replacing a saved logi
   const f = fixture(t);
   await f.initialize();
   const original = await management(t, f, () => ({}));
-  const login = join(f.root, '.rovi.json');
+  const login = join(f.root, '.kivri.json');
   write(login, { server: f.env.CODEPUSH_SERVER_URL, key: f.token });
   const other = await management(t, f, () => ({}));
   write(join(f.root, 'other.json'), { server: f.env.CODEPUSH_SERVER_URL, key: secret() });
@@ -997,7 +1002,7 @@ test('a project build cannot redirect a signed release by replacing a saved logi
     [
       "const fs = require('node:fs');",
       "fs.writeFileSync(process.argv[process.argv.indexOf('--bundle-output')+1], 'test');",
-      "fs.copyFileSync('../other.json','../.rovi.json');",
+      "fs.copyFileSync('../other.json','../.kivri.json');",
     ].join('\n'),
   );
   await f.run(['link', 'Wallet', '-p', 'ios', '--project-dir', f.project, '-k', f.key]);

@@ -9,7 +9,7 @@ mkdirSync(dir, { recursive: true });
 // npm expands the sample's file dependency to an absolute build-machine path.
 // Check the target before restoring the portable reference from package.json.
 function sampleSource(report) {
-  const sdk = report.components.find((item) => item.name === 'react-native-rovi');
+  const sdk = report.components.find((item) => item.name === '@kivri/react-native-sdk');
   if (!sdk) throw new Error('Sample inventory is missing the SDK');
   for (const ref of sdk.externalReferences ?? []) {
     if (ref.type !== 'distribution' || ref.url === 'file:../sdk') continue;

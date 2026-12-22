@@ -39,6 +39,8 @@ site/public/demo/
 .codex/
 .rovi/
 .rovi.json
+.kivri/
+.kivri.json
 .now-codepush/
 .now-codepush.json
 site/dist-pages/

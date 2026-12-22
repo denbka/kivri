@@ -8,7 +8,7 @@ import { writePrivateJson } from '../config.mjs';
 import { environment, installationDigest } from './install.mjs';
 import { readState, url, validPort } from './state.mjs';
 
-const stopped = 'The local console is stopped. Run npx --no-install rovi init in the app.';
+const stopped = 'The local console is stopped. Run npx --no-install kivri init in the app.';
 const mismatch = 'Another service owns the local port. Stop it before running init.';
 
 // Fail before creating any keys, database or admin files on a fresh install.

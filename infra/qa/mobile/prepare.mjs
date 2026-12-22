@@ -63,7 +63,7 @@ export function template(dir, example) {
 
   const pkg = readJSON(join(dir, 'package.json'));
   // The temporary app consumes the packed SDK, outside the source checkout.
-  delete pkg.dependencies['react-native-rovi'];
+  delete pkg.dependencies['@kivri/react-native-sdk'];
   pkg.scripts = {
     'ios:release': pkg.scripts['ios:release'],
     'android:release': pkg.scripts['android:release'],
@@ -109,7 +109,7 @@ function install(pkg, dir, env) {
       encoding: 'utf8',
     },
   ).trim();
-  assert.match(filename, /^(?:rovi-cli|react-native-rovi)-[\w.-]+\.tgz$/);
+  assert.match(filename, /^(?:kivri-cli|kivri-react-native-sdk)-[\w.-]+\.tgz$/);
   const archive = 'vendor/' + filename;
   const options = { cwd: dir, env, stdio: 'inherit' };
   const flags = ['--no-audit', '--no-fund', '--ignore-scripts', '--offline'];
@@ -176,7 +176,7 @@ export function prepare(dir, platforms, env, { example = false } = {}) {
       { cwd: join(app, 'android/app'), env },
     );
   }
-  return { app, cli: join(tool, 'node_modules/@rovi/cli/bin/rovi.mjs') };
+  return { app, cli: join(tool, 'node_modules/@kivri/cli/bin/kivri.mjs') };
 }
 
 export function bundle(dir, app, platform, env) {

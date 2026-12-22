@@ -136,7 +136,7 @@ export async function createSandbox({ replica = false, consoleUI = false } = {})
       await start(Number(new URL(server).port));
     };
     const cli =
-      (key, executable = requireServer.resolve('../cli/bin/rovi.mjs')) =>
+      (key, executable = requireServer.resolve('../cli/bin/kivri.mjs')) =>
       async (...args) => {
         try {
           const result = await exec(process.execPath, [executable, ...args, '--json'], {

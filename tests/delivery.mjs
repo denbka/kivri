@@ -77,7 +77,7 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
     await wait(100);
   }
   const cli = (...args) =>
-    JSON.parse(exec(process.execPath, ['cli/bin/rovi.mjs', ...args, '--json']));
+    JSON.parse(exec(process.execPath, ['cli/bin/kivri.mjs', ...args, '--json']));
   const prefix = '/management/apps/Bank/deployments/Stage';
   const http = (path, method = 'GET', body, key = admin) =>
     fetch(server + path, {

@@ -16,7 +16,7 @@ export function stateDirectory(root, create = false) {
   const dir = join(local, digest(root).slice(0, 24));
   check(
     !inside(root, home) && !inside(home, root),
-    'Choose a mobile checkout separate from ~/.rovi.',
+    'Choose a mobile checkout separate from ~/.kivri.',
   );
   for (const path of [home, local, dir]) {
     if (create) privateDirectory(path);
@@ -31,7 +31,7 @@ export function readState(dir, filename) {
   try {
     return JSON.parse(read(file));
   } catch {
-    throw new CheckError('Check the local installation files under ~/.rovi/local.');
+    throw new CheckError('Check the local installation files under ~/.kivri/local.');
   }
 }
 
@@ -54,7 +54,7 @@ function destination(input) {
 export function paths(pos, flags) {
   check(
     pos.length === 0 || (pos.length === 2 && !flags['admin-dir'] && !flags['project-dir']),
-    'Use npx --no-install rovi init [<admin-dir> <app-dir>] or named directories.',
+    'Use npx --no-install kivri init [<admin-dir> <app-dir>] or named directories.',
   );
   const app = resolve(pos[1] ?? flags['project-dir'] ?? '.');
   check(stat(app)?.isDirectory(), 'Choose a React Native app directory as the second path.');

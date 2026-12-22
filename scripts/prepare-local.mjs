@@ -87,7 +87,7 @@ export function prepareLocal(target, sdkFile) {
   const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
   writeFileSync(
     join(target, 'NOTICE.txt'),
-    'rovi ' +
+    'kivri ' +
       version +
       '\nConsole and server: FSL-1.1-ALv2. See LICENSE and LICENSES/Apache-2.0.txt.\nCLI and SDK: MIT. See the respective package licenses.\n',
   );

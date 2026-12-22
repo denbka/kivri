@@ -1,11 +1,11 @@
 # CodePush compatibility mode
 
-This guide is for the older CodePush protocol. Run commands from the repository root. See the [SDK guide](../site/src/content/docs/docs/sdk.md) and [sample app](../example/README.md) for strict delivery. Keep legacy endpoints isolated. The upgrade process does not turn a legacy binary into a rovi SDK client.
+This guide is for the older CodePush protocol. Run commands from the repository root. See the [SDK guide](../site/src/content/docs/docs/sdk.md) and [sample app](../example/README.md) for strict delivery. Keep legacy endpoints isolated. The upgrade process does not turn a legacy binary into a kivri SDK client.
 
 - **Server** — NestJS + Prisma + SQLite, single container, Docker-on-a-VPS.
 - **Client** — the unmodified `react-native-code-push` (v9, iOS + Android), pointed
   at your server URL.
-- **CLI** — `rovi`, bundles your JS + assets, **signs** and publishes
+- **CLI** — `kivri`, bundles your JS + assets, **signs** and publishes
   releases (`release-react`, `promote`, `rollback`, `patch`, `keygen`, …).
 - **Admin** — `admin/`, a separate monochrome web UI for managing apps,
   deployments and releases (rollout, mandatory, disable, promote, rollback,
@@ -24,7 +24,7 @@ and the **legacy** one (`/updateCheck`, `/reportStatus/*`).
 
 ```
    ┌─────────────┐   release-react (bundle + zip + upload)   ┌────────────────┐
-   │  rovi│ ───────────────────────────────────────► │  rovi  │
+   │  kivri│ ───────────────────────────────────────► │  kivri  │
    │     CLI      │                                          │     server     │
    └─────────────┘                                           │  (this repo)   │
                                                              │  SQLite + /data│
@@ -80,7 +80,7 @@ disk, not even someone who has stolen `ADMIN_ACCESS_KEY` or owns the server.
 
 ```bash
 # 1. key pair — on the release machine / CI secret store. NEVER commit or upload the private key.
-rovi keygen --out ~/.codepush-keys          # RSA-4096: codepush-private.pem + codepush-public.pem
+kivri keygen --out ~/.codepush-keys          # RSA-4096: codepush-private.pem + codepush-public.pem
 
 # 2. bake the PUBLIC key into the binary (then ship a new store build)
 #    iOS     Info.plist:   <key>CodePushPublicKey</key>
@@ -92,10 +92,10 @@ rovi keygen --out ~/.codepush-keys          # RSA-4096: codepush-private.pem + c
 #                          -----END PUBLIC KEY-----</string>
 
 # 3. make the server refuse anything not signed with that key (or: admin → Code signing)
-rovi app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
+kivri app signing MyApp-iOS --public-key ~/.codepush-keys/codepush-public.pem
 
 # 4. every release
-rovi release-react MyApp-iOS Staging -p ios -t 1.0.0 -k ~/.codepush-keys/codepush-private.pem
+kivri release-react MyApp-iOS Staging -p ios -t 1.0.0 -k ~/.codepush-keys/codepush-private.pem
 #    (or export CODEPUSH_PRIVATE_KEY_PATH)
 ```
 
@@ -147,26 +147,26 @@ public HTTPS origin (see [Production](#production)).
 ## The CLI
 
 ```bash
-npm i -g ./cli          # or: npm link, or run node cli/bin/rovi.mjs
+npm i -g ./cli          # or: npm link, or run node cli/bin/kivri.mjs
 # Inject CODEPUSH_SERVER_URL and CODEPUSH_ACCESS_KEY from a secret manager.
-rovi whoami
+kivri whoami
 ```
 
-`login` writes `~/.rovi.json` (chmod 600). Alternatively export
+`login` writes `~/.kivri.json` (chmod 600). Alternatively export
 `CODEPUSH_SERVER_URL` and `CODEPUSH_ACCESS_KEY` (handy in CI).
 
 ### Create app + deployments
 
 ```bash
-rovi app add MyApp-iOS
-rovi app add MyApp-Android
+kivri app add MyApp-iOS
+kivri app add MyApp-Android
 
-rovi deployment add MyApp-iOS Staging
-rovi deployment add MyApp-iOS Production
-rovi deployment add MyApp-Android Staging
-rovi deployment add MyApp-Android Production
+kivri deployment add MyApp-iOS Staging
+kivri deployment add MyApp-iOS Production
+kivri deployment add MyApp-Android Staging
+kivri deployment add MyApp-Android Production
 
-rovi deployment ls MyApp-iOS      # prints the deployment keys
+kivri deployment ls MyApp-iOS      # prints the deployment keys
 ```
 
 ### Publish a JS-only update
@@ -174,7 +174,7 @@ rovi deployment ls MyApp-iOS      # prints the deployment keys
 Run from anywhere, pointing at your RN project:
 
 ```bash
-rovi release-react MyApp-iOS Staging \
+kivri release-react MyApp-iOS Staging \
   --platform ios \
   --target-binary-version 1.0.0 \
   --project-dir /path/to/app \
@@ -193,13 +193,13 @@ Other flags: `--entry-file index.js` · `--dev false` · `--mandatory` ·
 ### Ship, roll out, roll back
 
 ```bash
-rovi ls MyApp-iOS Staging                       # release history
-rovi promote MyApp-iOS Staging Production --rollout 10
+kivri ls MyApp-iOS Staging                       # release history
+kivri promote MyApp-iOS Staging Production --rollout 10
 # Review each protected revision with another identity before delivery.
-rovi patch  MyApp-iOS Production v7 --rollout 100
-rovi patch  MyApp-iOS Production v7 --disabled   # stop serving it
-rovi rollback MyApp-iOS Production               # re-serve the previous release
-rovi metrics MyApp-iOS Production
+kivri patch  MyApp-iOS Production v7 --rollout 100
+kivri patch  MyApp-iOS Production v7 --disabled   # stop serving it
+kivri rollback MyApp-iOS Production               # re-serve the previous release
+kivri metrics MyApp-iOS Production
 ```
 
 ---
@@ -273,13 +273,13 @@ curl "https://codepush.example.com/v0.1/public/codepush/update_check?deployment_
    `client_unique_id`.
 3. The client downloads the `.zip`, unpacks it, and **recomputes the package hash**
    over the contents. It must match `package_hash` from step 2 or the update is
-   rejected. `rovi` computes that hash the exact way the native client does
+   rejected. `kivri` computes that hash the exact way the native client does
    (`server/src/packages/hash.util.ts`, mirrored in `cli/src/hash.mjs`): sorted
    `"<relPath>:<sha256>"` manifest lines, `sha256(JSON.stringify(lines))`,
    ignoring `__MACOSX/*`, `.DS_Store`, `.codepushrelease`.
 4. On next restart the new bundle loads; the client posts
    `report_status/deploy` (`DeploymentSucceeded` / `DeploymentFailed`), visible via
-   `rovi metrics`.
+   `kivri metrics`.
 
 ---
 

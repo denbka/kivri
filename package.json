@@ -1,6 +1,6 @@
 {
-  "name": "rovi",
-  "version": "0.1.0",
+  "name": "kivri",
+  "version": "0.1.1",
   "license": "FSL-1.1-ALv2",
   "private": true,
   "description": "Self-hosted OTA updates for React Native with signed releases, staged rollouts, rollbacks and feature flags.",
@@ -14,7 +14,7 @@
     "start": "npm run start:prod --workspace server",
     "dev": "npm run start:dev --workspace server",
     "test": "npm test --workspace server",
-    "cli": "node cli/bin/rovi.mjs",
+    "cli": "node cli/bin/kivri.mjs",
     "console:dev": "npm run dev --workspace admin",
     "admin:dev": "npm run console:dev",
     "console:build": "npm run build --workspace admin",
@@ -62,6 +62,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/denbka/rovi.git"
+    "url": "git+https://github.com/denbka/kivri.git"
   }
 }

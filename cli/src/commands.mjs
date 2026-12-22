@@ -38,7 +38,7 @@ export async function login(_pos, flags) {
   const server = flags.server;
   const stdin = flags['key-stdin'];
   if (!server || Boolean(stdin) === Boolean(flags.key))
-    throw new Error('usage: rovi login --server <url> (--key-stdin or --key <token>)');
+    throw new Error('usage: kivri login --server <url> (--key-stdin or --key <token>)');
   if (stdin && process.stdin.isTTY)
     throw new Error('Pipe an access key from your secret manager to --key-stdin');
 
@@ -64,7 +64,7 @@ export async function whoami() {
 export async function appCmd(pos, flags) {
   const [sub, name] = pos;
   if (sub === 'add') {
-    if (!name) throw new Error('usage: rovi app add <name>');
+    if (!name) throw new Error('usage: kivri app add <name>');
     const app = await api('management/apps', { method: 'POST', json: { name } });
     console.log(`created app "${app.name}"`);
   } else if (sub === 'ls' || sub === 'list' || !sub) {
@@ -78,12 +78,12 @@ export async function appCmd(pos, flags) {
       ['app', 'deployments', 'signing'],
     );
   } else if (sub === 'rm' || sub === 'remove') {
-    if (!name) throw new Error('usage: rovi app rm <name>');
+    if (!name) throw new Error('usage: kivri app rm <name>');
     await api(`management/apps/${enc(name)}`, { method: 'DELETE' });
     console.log(`removed app "${name}"`);
   } else if (sub === 'signing') {
     if (!name) {
-      throw new Error('usage: rovi app signing <name> [--public-key public.pem | --remove]');
+      throw new Error('usage: kivri app signing <name> [--public-key public.pem | --remove]');
     }
     const path = `management/apps/${enc(name)}/signing`;
     let s;
@@ -121,7 +121,7 @@ export async function deploymentCmd(pos) {
   const [sub, appName, depName] = pos;
   if (sub === 'add') {
     if (!appName || !depName) {
-      throw new Error('usage: rovi deployment add <app> <name>');
+      throw new Error('usage: kivri deployment add <app> <name>');
     }
     const dep = await api(`management/apps/${enc(appName)}/deployments`, {
       method: 'POST',
@@ -130,21 +130,21 @@ export async function deploymentCmd(pos) {
     console.log(`created deployment "${dep.name}"`);
     console.log(`deployment key: ${dep.key}`);
   } else if (sub === 'ls' || sub === 'list') {
-    if (!appName) throw new Error('usage: rovi deployment ls <app>');
+    if (!appName) throw new Error('usage: kivri deployment ls <app>');
     const deps = await api(`management/apps/${enc(appName)}/deployments`);
     table(
       deps.map((d) => ({ deployment: d.name, key: d.key })),
       ['deployment', 'key'],
     );
   } else if (sub === 'rm' || sub === 'remove') {
-    if (!appName || !depName) throw new Error('usage: rovi deployment rm <app> <name>');
+    if (!appName || !depName) throw new Error('usage: kivri deployment rm <app> <name>');
     await api(`management/apps/${enc(appName)}/deployments/${enc(depName)}`, {
       method: 'DELETE',
     });
     console.log(`removed deployment "${depName}"`);
   } else if (sub === 'rotate-key') {
     if (!appName || !depName) {
-      throw new Error('usage: rovi deployment rotate-key <app> <name>');
+      throw new Error('usage: kivri deployment rotate-key <app> <name>');
     }
     const dep = await api(
       `management/apps/${enc(appName)}/deployments/${enc(depName)}/rotate-key`,
@@ -217,7 +217,7 @@ export async function keygen([app], flags) {
 export async function promote(pos, flags) {
   const [appName, src, dest] = pos;
   if (!appName || !src || !dest) {
-    throw new Error('usage: rovi promote <app> <source> <target>');
+    throw new Error('usage: kivri promote <app> <source> <target>');
   }
   const body = {};
   if (flags['expected-hash']) body.expectedHash = flags['expected-hash'];
@@ -240,7 +240,7 @@ export async function promote(pos, flags) {
 export async function rollback(pos, flags) {
   const [appName, depName] = pos;
   if (!appName || !depName) {
-    throw new Error('usage: rovi rollback <app> <deployment> [--target vN]');
+    throw new Error('usage: kivri rollback <app> <deployment> [--target vN]');
   }
   const path = depPath(appName, depName);
   const releases = await api(path + '/history');
@@ -346,7 +346,7 @@ export async function patch(pos, flags) {
   const [appName, depName, label] = pos;
   if (!appName || !depName || !label) {
     throw new Error(
-      'usage: rovi patch <app> <deployment> <label> ' +
+      'usage: kivri patch <app> <deployment> <label> ' +
         '[--disabled|--enabled] [--mandatory|--optional] [--rollout N] [--description "..."]',
     );
   }
@@ -376,7 +376,7 @@ export async function patch(pos, flags) {
 export async function ls(pos) {
   const [appName, depName] = pos;
   if (!appName || !depName) {
-    throw new Error('usage: rovi ls <app> <deployment>');
+    throw new Error('usage: kivri ls <app> <deployment>');
   }
   const history = await api(
     `management/apps/${enc(appName)}/deployments/${enc(depName)}/history`,
@@ -416,7 +416,7 @@ export async function ls(pos) {
 export async function metrics(pos) {
   const [appName, depName] = pos;
   if (!appName || !depName) {
-    throw new Error('usage: rovi metrics <app> <deployment>');
+    throw new Error('usage: kivri metrics <app> <deployment>');
   }
   const m = await api(`management/apps/${enc(appName)}/deployments/${enc(depName)}/metrics`);
   console.log(JSON.stringify(m, null, 2));

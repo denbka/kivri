@@ -21,7 +21,7 @@ async function bootstrap() {
 
   const publicUrl = process.env.PUBLIC_BASE_URL || `http://localhost:${port}`;
   const log = new Logger('Bootstrap');
-  log.log(`Rovi server listening on port ${port}`);
+  log.log(`Kivri server listening on port ${port}`);
 
   if (process.env.NODE_ENV === 'production') {
     if (!publicUrl.startsWith('https://')) {

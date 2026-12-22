@@ -13,7 +13,7 @@ export const decode = (s: string) =>
   String.fromCharCode(...toByteArray(s + '='.repeat((4 - (s.length % 4)) % 4)));
 export const encodeState = (state: Journal) => fromByteArray(ascii(JSON.stringify(state)));
 export const assert = (ok: unknown, why: string) => {
-  if (!ok) throw new Error('Rovi: ' + why);
+  if (!ok) throw new Error('Kivri: ' + why);
 };
 
 export async function signatureOK(
