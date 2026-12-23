@@ -16,7 +16,7 @@
 
 ## Следующие публикации в npm
 
-[Автопубликация 0.1.3](https://github.com/madreir/kivri/actions/runs/51063903592/attempts/2) проверена для обоих пакетов. У [SDK](https://www.npmjs.com/package/@kivri/react-native-sdk/access) и [CLI](https://www.npmjs.com/package/@kivri/cli/access) осталась только привязка Trusted Publisher к `madreir/kivri` для `publish.yml` в окружении `npm-production`.
+[Автопубликация 0.2.0](https://github.com/madreir/kivri/actions/runs/51367950837) прошла с первой попытки для [SDK](https://www.npmjs.com/package/@kivri/react-native-sdk) и [CLI](https://www.npmjs.com/package/@kivri/cli). Обе версии доступны как `latest`. В npm сохрани привязку Trusted Publisher к `madreir/kivri` для `publish.yml` в окружении `npm-production`.
 
 Для следующего выпуска согласуй новую версию. Администратор репозитория отправляет [подготовленный тег](DEVELOPMENT.md#github-и-проверка-сайта) вида `vX.Y.Z`. GitHub Actions выпустит архивы и опубликует оба пакета автоматически. Храни доступ к 2FA у себя. Если одна публикация прервётся, открой [Release Kivri](https://github.com/madreir/kivri/actions/workflows/publish.yml) и повтори только упавшие задания на том же теге.
 
