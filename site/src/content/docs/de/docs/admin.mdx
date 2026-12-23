@@ -11,7 +11,7 @@ Starten Sie für einen lokalen Test `npm run demo:console` oder öffnen Sie nach
 2. Laden Sie unter **Releases** das signierte ZIP und die Datei `.zip.json` aus der [CI](/de/docs/cli/) hoch. Prüfen Sie Hash, Zielgruppe und Rollout in der Vorschau. Private Schlüssel bleiben in der CI.
 3. Ist eine Freigabe erforderlich, teilen Sie den Prüfungslink mit einer anderen Person. Sie muss die konkrete Revision vor der [Auslieferung](/de/docs/rollout/) bestätigen. Paket-Hash und Geltungsbereich sind direkt sichtbar. Unter **Archivdetails** vergleichen Sie den ZIP-Hash mit der CI.
 
-Wählen Sie in einem leeren Deployment **Plan**, **Vorschau**, **Senden** oder **ZIP**. Kopieren Sie den Befehl für die [lokal erstellte CLI](/de/docs/cli/#deploy-from-the-app). Die Plattform kommt aus dem Projekt. Für eine eigenständige App wählen Sie sie selbst. Das Senden bestätigen Sie im Terminal. Unter **JSON bearbeiten** können Sie Metadaten eingeben oder korrigieren.
+Wählen Sie in einem leeren Deployment **Plan**, **Vorschau**, **Senden** oder **ZIP**. Kopieren Sie den Befehl für die [CLI](/de/docs/cli/#deploy-from-the-app). Die Plattform kommt aus dem Projekt. Für eine eigenständige App wählen Sie sie selbst. Das Senden bestätigen Sie im Terminal. Unter **JSON bearbeiten** können Sie Metadaten eingeben oder korrigieren.
 
 ## Aufgaben finden [#find-a-task]
 
@@ -31,7 +31,7 @@ Nutzen Sie die Zurück-Taste im Browser. Ein Link öffnet dieselbe Ansicht. Such
 
 ## Wiederherstellung nach einem Fehler [#recovery-after-a-failure]
 
-Öffnen Sie im [Build aus dem Quellcode](/de/docs/cli/#track-recovery) **Analysen → Wiederherstellung**. Wählen Sie Release und Zeitraum. Klappen Sie eine Installation auf, um die Meldungen zu sehen. Der Code gilt nur für dieses Release im gewählten Deployment.
+Öffnen Sie **Analysen → Wiederherstellung** oder [rufen Sie den Bericht in der CLI ab](/de/docs/cli/#track-recovery). Wählen Sie Release und Zeitraum. Klappen Sie eine Installation auf, um die Meldungen zu sehen. Der Code gilt nur für dieses Release im gewählten Deployment.
 
 - **Wartet auf Download** bedeutet, dass ein Patch angeboten wurde. Das SDK kann den [Download abschließen](/de/docs/sdk/#delivery-outcomes).
 - **Startbereit** bedeutet, dass der Patch geprüft und gespeichert ist. Der erste Start ist noch offen.

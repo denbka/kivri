@@ -1,6 +1,6 @@
 {
   "name": "kivri",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "license": "FSL-1.1-ALv2",
   "private": true,
   "description": "Self-hosted OTA updates for React Native with signed releases, staged rollouts, rollbacks and feature flags.",

@@ -11,7 +11,7 @@ For a local API, run `npm run demo:console` or open `http://127.0.0.1:8080` afte
 2. Under **Releases**, upload the signed ZIP and `.zip.json` from [CI](/docs/cli/). Check the hash, audience and rollout in the preview. Keep private keys in CI.
 3. If approval is required, share the review link with another approver. They confirm the specific revision before [delivery](/docs/rollout/). The package hash and scope are visible. Expand **Archive details** to compare the ZIP digest with CI.
 
-In an empty deployment, pick **Plan**, **Preview**, **Submit** or **ZIP**. Copy one command for the [CLI built from source](/docs/cli/#deploy-from-the-app). A project supplies the platform. For a standalone app, choose it manually. Submit asks for confirmation in the terminal. Use **Edit JSON** only to enter or correct metadata.
+In an empty deployment, pick **Plan**, **Preview**, **Submit** or **ZIP**. Copy one command for the [CLI](/docs/cli/#deploy-from-the-app). A project supplies the platform. For a standalone app, choose it manually. Submit asks for confirmation in the terminal. Use **Edit JSON** only to enter or correct metadata.
 
 ## Find a task
 
@@ -31,7 +31,7 @@ Use the browser’s Back button to return. A section URL opens the same screen. 
 
 ## Recovery after a failure
 
-Use **Analytics → Recovery** in the [source build](/docs/cli/#track-recovery). Select a release and a period. Expand an installation to see the sequence of reports. Its code applies only to that release in that deployment.
+Open **Analytics → Recovery** or [use the CLI](/docs/cli/#track-recovery). Select a release and a period. Expand an installation to see the sequence of reports. Its code applies only to that release in that deployment.
 
 - **Waiting for download** means a patch was offered. The SDK can still [finish the download](/docs/sdk/#delivery-outcomes).
 - **Ready to launch** means the patch was verified and saved. Its first launch is pending.

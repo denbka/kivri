@@ -35,12 +35,12 @@ Für signierte Einstellungen [richten Sie zuerst den Serverschlüssel ein](/de/d
 
 Auf dem Rechner, auf dem Sie `kivri keygen Wallet-iOS` ausgeführt haben, findet `init` den öffentlichen Release-Schlüssel. Andernfalls ergänzen Sie `--public-key "$RELEASE_PUBLIC_PEM"` mit dem Pfad zur öffentlichen PEM-Datei.
 
-Installieren Sie [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) über npm. Für das [Archiv von GitHub](https://github.com/madreir/kivri/releases/tag/v0.1.3) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.1.3.tgz` anhand von `SHA256SUMS`. Ersetzen Sie im Installationsbefehl den Paketnamen samt Version durch den Pfad zum Archiv.
+Installieren Sie [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) über npm. Für das [Archiv von GitHub](https://github.com/madreir/kivri/releases/tag/v0.2.0) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.2.0.tgz` anhand von `SHA256SUMS`. Ersetzen Sie im Installationsbefehl den Paketnamen samt Version durch den Pfad zum Archiv.
 
 Entfernen Sie beim Wechsel von 0.1.0 die alte SDK-Abhängigkeit, bevor Sie `@kivri/react-native-sdk` installieren. Aktualisieren Sie alle Importe einschließlich `/react`, installieren Sie die Pods für iOS erneut und erstellen Sie neue native Builds. Behalten Sie Ihre Deployment- und Signaturschlüssel.
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.1.3
+npm install --ignore-scripts @kivri/react-native-sdk@0.2.0
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
@@ -136,7 +136,7 @@ Warten Sie im [Push-Handler](/de/docs/notifications/#silent-update-hints) auf `o
 
 ### Zustellergebnis [#delivery-outcomes]
 
-Der aktuelle Build aus dem Quellcode erfasst automatische Versuche bei aktivem `startup`. Eine fehlende Push-Nachricht verursacht keine zusätzliche Wartezeit. Das SDK nutzt die laufende Übertragung eines Patches oder einzelner Blöcke. Nach zwei Sekunden kann die App öffnen, während der Download weiterläuft. Ein später fertiggestellter und geprüfter Patch startet beim nächsten sichtbaren Kaltstart.
+Das SDK erfasst automatische Versuche bei aktivem `startup`. Eine fehlende Push-Nachricht verursacht keine zusätzliche Wartezeit. Das SDK nutzt die laufende Übertragung eines Patches oder einzelner Blöcke. Nach zwei Sekunden kann die App öffnen, während der Download weiterläuft. Ein später fertiggestellter und geprüfter Patch startet beim nächsten sichtbaren Kaltstart.
 
 Ein Zustellfehler setzt ein bekanntes Angebot und zwei erfolglose Versuche bei verschiedenen App-Starts voraus. Wiederholte Push-Signale, Hintergrundprüfungen, der Ablauf von zwei Sekunden oder ausbleibende Meldungen reichen dafür nicht aus. Ein neues Angebot beginnt von vorn. Ein fehlgeschlagener Teststart zählt separat und löst weiterhin ein Rollback aus.
 
@@ -167,7 +167,7 @@ await client.flush()
 
 ## Hermes und Kaltstarts [#hermes-and-cold-starts]
 
-Mit einem neuen nativen Build und [CLI und SDK aus demselben Quellstand](/de/docs/cli/#hermes-patches) ist schon beim ersten OTA ein Binärpatch möglich. Das SDK verwendet das integrierte oder das zuletzt bestätigte Bundle nur bei passender SHA-256-Prüfsumme. Ein [Split-Host](/de/docs/modules/) benötigt unverändertes JavaScript von Metro.
+Mit einem neuen nativen Build und [CLI und SDK derselben Version](/de/docs/cli/#hermes-patches) ist schon beim ersten OTA ein Binärpatch möglich. Das SDK verwendet das integrierte oder das zuletzt bestätigte Bundle nur bei passender SHA-256-Prüfsumme. Ein [Split-Host](/de/docs/modules/) benötigt unverändertes JavaScript von Metro.
 
 ## Wiederverwendung von Blöcken [#block-reuse]
 

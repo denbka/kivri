@@ -3,14 +3,14 @@ title: Release comparison
 description: Compare launch outcomes and transferred bytes in one deployment.
 ---
 
-In an app connected to the [source build](/docs/cli/#deploy-from-the-app), compare the newest signed release on the selected platform with the previous approved match. If the newest release is pending or rejected, choose an approved label explicitly. With one label, the CLI finds the preceding match. With two, the first is the candidate.
+In an app connected to the [CLI](/docs/cli/#deploy-from-the-app), compare the newest signed release on the selected platform with the previous approved match. If the newest release is pending or rejected, choose an approved label explicitly. With one label, the CLI finds the preceding match. With two, the first is the candidate.
 
 ```sh
 kivri bundle compare -p ios
 kivri bundle compare v42 v41 -p ios --days 14 --json
 ```
 
-When a pair exists, `--json` includes the server report in `comparison`. For an empty history or a missing baseline, check `comparison.reason` for `no_release` or `no_baseline`. The legacy command is also available in 0.1.3.
+When a pair exists, `--json` includes the server report in `comparison`. For an empty history or a missing baseline, check `comparison.reason` for `no_release` or `no_baseline`. You can also compare two labels by app and deployment.
 
 ```sh
 kivri compare Wallet-iOS Staging --label v42 --baseline v41 --days 7 --json

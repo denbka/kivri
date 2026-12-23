@@ -5,7 +5,7 @@ The CLI is available under the [MIT License](LICENSE). The full distribution inc
 Install the [full CLI](https://www.npmjs.com/package/@kivri/cli) with Node 24. In a disposable checkout of a standard React Native npm app, preview the [local Staging setup](https://madreir.github.io/kivri/docs/cli/#local-staging).
 
 ```sh
-npm install -g --ignore-scripts @kivri/cli@0.1.3
+npm install -g --ignore-scripts @kivri/cli@0.2.0
 kivri init --dry-run
 ```
 
@@ -13,11 +13,11 @@ Run `kivri init` and follow the printed Release build steps. Use `init --check` 
 
 If a requested port becomes busy during setup, free it and repeat `init`. The installer reuses the prepared admin files and keys.
 
-You can also install the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.1.3) with `npm install -g --ignore-scripts ./kivri-cli-0.1.3.tgz` after checking `SHA256SUMS`. Use `kivri --help` for a quick start, `kivri push --help` for release options and `kivri help all` for every command.
+You can also install the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.2.0) with `npm install -g --ignore-scripts ./kivri-cli-0.2.0.tgz` after checking `SHA256SUMS`. Use `kivri --help` for a quick start, `kivri deploy --help` for release options and `kivri help all` for every command.
 
 ## Deploy from the app
 
-This checkout adds `deploy`, `bundle` and `console`. The published 0.1.3 CLI uses [push](#push-a-signed-update). Install this checkout’s full archive built with `npm run pack:release` for the new commands. After local setup and a native rebuild, run them in the trusted app root.
+After setup and a native rebuild, run `deploy`, `bundle` and `console` in the trusted app root. You can also [push a signed update](#push-a-signed-update) by project name.
 
 ```sh
 kivri console
@@ -62,7 +62,7 @@ kivri bundle recovery v1 -p ios
 kivri bundle recovery v1 -p ios --days 7 --group staged --json
 ```
 
-Omit the label for the latest approved signed release. Choose `--group affected`, `waiting`, `staged` or `unknown`. Use `--page 2` for the next 20 installations. JSON includes the timeline in `recovery.rows`. A successful launch on this release or a newer compatible release confirms recovery. The current source build of the server provides the report. Use the matching SDK with automatic startup checks for delivery failures.
+Omit the label for the latest approved signed release. Choose `--group affected`, `waiting`, `staged` or `unknown`. Use `--page 2` for the next 20 installations. JSON includes the timeline in `recovery.rows`. A successful launch on this release or a newer compatible release confirms recovery. Use the matching server and SDK with automatic startup checks for delivery failures.
 
 ## Push a signed update
 
@@ -110,7 +110,7 @@ For AWS KMS, supply the dedicated RSA key ARN with `--kms-key-id` and omit the p
 
 ## Hermes patches
 
-With the matching SDK and server from this source tree, run `init` for a new runtime and rebuild the native app. Standard React Native Release builds save the embedded bytecode locally. Keep using `kivri deploy -p ios`. Check candidate patch sizes with `--dry-run --json` in `patchBytes`. A prepared `--input` remains byte-for-byte unchanged.
+With the matching SDK and server, run `init` for a new runtime and rebuild the native app. Standard React Native Release builds save the embedded bytecode locally. Keep using `kivri deploy -p ios`. Check candidate patch sizes with `--dry-run --json` in `patchBytes`. A prepared `--input` remains byte-for-byte unchanged.
 
 Protect `~/.kivri/bundles` like your app artifacts. It contains the embedded bundle and up to three recent submissions per profile. In CI, share only this directory between trusted jobs for the same project. Keep the ZIP and sidecar together when using `upload`. Set `KIVRI_DELTA=0` during build and release to skip capture and patch generation. Without a compatible base, block delivery still works.
 

@@ -31,7 +31,7 @@ kivri deployment add Wallet-iOS Production
 
 [Konfigurieren Sie das SDK](/de/docs/sdk/) mit dem Staging-Deployment-Schlüssel, der öffentlichen PEM-Datei und der Laufzeit `ios-42`. Verwenden Sie einen [separaten Konfigurationsschlüssel](/de/docs/access/#pin-configuration-responses). Installieren Sie zuerst einen nativen Release-Build.
 
-Im aktuellen Quellstand speichert der reguläre native Build auch die [lokale Hermes-Basis](/de/docs/cli/#hermes-patches) für das erste Update.
+Der reguläre native Build speichert auch die [lokale Hermes-Basis](/de/docs/cli/#hermes-patches) für das erste Update.
 
 ## Release und Rollback [#release-and-rollback]
 

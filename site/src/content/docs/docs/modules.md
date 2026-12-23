@@ -18,7 +18,7 @@ Choose `bundle` to keep a compatible signed binary. Finish or pause the rollout,
 For `split` ship a new binary with a new runtime and a versioned host contract. Use a plain Metro JS host, CommonJS modules and built-in fallback screens. Keep native dependencies in the host. Pin trusted keys with the [reviewed policy](/docs/module-release/#1-register-trusted-keys).
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.1.3
+npm install --ignore-scripts @kivri/react-native-sdk@0.2.0
 kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
   --policy @policy.json \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \

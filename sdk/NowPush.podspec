@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'NowPush'
-  s.version = '0.1.3'
+  s.version = '0.2.0'
   s.homepage = 'https://github.com/madreir/kivri'
   s.summary = 'Signed, resumable updates for React Native'
   s.author = 'Kivri'

@@ -31,7 +31,7 @@ kivri deployment add Wallet-iOS Production
 
 [Настройте SDK](/ru/docs/sdk/) с ключом окружения Staging, открытым ключом PEM и runtime `ios-42`. Для конфигурации нужен [отдельный ключ](/ru/docs/access/#pin-configuration-responses). Перед первой доставкой установите нативную сборку Release.
 
-В текущей версии из исходников штатная нативная сборка также сохраняет [локальную базу Hermes](/ru/docs/cli/#hermes-patches) для первого обновления.
+Штатная нативная сборка также сохраняет [локальную базу Hermes](/ru/docs/cli/#hermes-patches) для первого обновления.
 
 ## Выпуск и откат [#release-and-rollback]
 

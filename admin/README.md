@@ -36,7 +36,7 @@ Select an app and deployments for each scoped user. A team restriction limits ch
 
 ## Release flow
 
-In an empty deployment, pick **Plan**, **Preview**, **Submit** or **ZIP**. Copy one command for the [CLI built from source](../site/src/content/docs/docs/cli.md#deploy-from-the-app). A project supplies the platform. For a standalone app, choose it manually. Submit asks for confirmation in the terminal. Use **Edit JSON** only to enter or correct metadata.
+In an empty deployment, pick **Plan**, **Preview**, **Submit** or **ZIP**. Copy one command for the [Kivri CLI](../site/src/content/docs/docs/cli.md#deploy-from-the-app). A project supplies the platform. For a standalone app, choose it manually. Submit asks for confirmation in the terminal. Use **Edit JSON** only to enter or correct metadata.
 
 1. Choose an app and deployment. In **Safety → Keys & signing → Code signing**, register the offline signer's public key. For a planned rotation, ship updated app trust first, retain the previous key during migration and retire it when old packages can leave service. **Keys & signing** also shows the separate configuration signing public key for the SDK.
 2. Choose the CLI-generated ZIP and matching JSON. **Preview release** checks metadata before upload or promotion. Fix blockers and preview again. The reach estimate uses seven days of observed devices. Targeted releases can have no estimate. For immediate delivery, confirm the destination and rollout. In **Manage release → Edit release**, choose an audience and a manual share or 2–20 increasing automatic stages ending at 100%. Changing the plan restarts at the first stage. Turning automation off preserves the current share.

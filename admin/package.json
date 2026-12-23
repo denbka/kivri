@@ -1,6 +1,6 @@
 {
   "name": "@kivri/console",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "license": "FSL-1.1-ALv2",
   "private": true,
   "description": "Console for the Kivri server",

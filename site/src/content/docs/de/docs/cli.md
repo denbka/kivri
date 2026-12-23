@@ -10,7 +10,7 @@ Das Paket [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli) enthält den 
 Beim Wechsel von 0.1.0 stoppen Sie den lokalen Dienst vor dem Austausch mit der bisherigen CLI. Führen Sie für einen bestehenden Server `kivri login` und `kivri link` erneut aus. Kivri speichert Zugangsdaten in `~/.kivri.json` und lokale Projekte in `~/.kivri/`. Alte Dateien und Schlüssel bleiben unverändert. Behalten Sie Ihre Signaturschlüssel.
 
 ```sh
-npm install -g --ignore-scripts @kivri/cli@0.1.3
+npm install -g --ignore-scripts @kivri/cli@0.2.0
 kivri --version --json
 kivri --help
 kivri push --help
@@ -22,10 +22,10 @@ Setzen Sie in CI sowohl `CODEPUSH_SERVER_URL` (interne Verwaltungsadresse) als a
 
 ## Lokales Staging [#local-staging]
 
-Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Das npm-Paket enthält die Console, den Server und das SDK. Sie können `kivri-cli-0.1.3.tgz` auch von [GitHub Releases](https://github.com/madreir/kivri/releases/tag/v0.1.3) herunterladen. Prüfen Sie dann die Prüfsumme anhand von `SHA256SUMS`. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
+Verwenden Sie Node 24 und eine Testkopie einer React-Native-App mit npm, einer Registrierung in `index.js`, einem Swift- oder Kotlin-Host und ohne OTA-Profil. Das npm-Paket enthält die Console, den Server und das SDK. Sie können `kivri-cli-0.2.0.tgz` auch von [GitHub Releases](https://github.com/madreir/kivri/releases/tag/v0.2.0) herunterladen. Prüfen Sie dann die Prüfsumme anhand von `SHA256SUMS`. CLI und SDK stehen unter MIT. Für den enthaltenen Server und die Console gilt weiterhin FSL 1.1.
 
 ```sh
-npm install --save-dev --ignore-scripts @kivri/cli@0.1.3
+npm install --save-dev --ignore-scripts @kivri/cli@0.2.0
 npx --no-install kivri init --dry-run
 npx --no-install kivri init
 npx --no-install kivri init --check
@@ -47,7 +47,7 @@ npm install --ignore-scripts
 
 ## Aus der App bereitstellen [#deploy-from-the-app]
 
-**Build aus dem Quellcode.** Verwenden Sie für die npm-Version 0.1.3 [push](#push-a-signed-update). Für die neuen Befehle installieren Sie die Abhängigkeiten von Kivri und führen im Repository `npm run pack:release` aus. Installieren Sie das CLI-Archiv aus `artifacts/` anstelle der npm-Version in einer Testkopie Ihrer App. Richten Sie [lokales Staging](#local-staging) ein und erstellen Sie die native App neu. Verwenden Sie lokal `npx --no-install kivri` oder global die CLI aus demselben Archiv.
+Erstellen Sie die native App nach der Einrichtung von [lokalem Staging](#local-staging) oder der Verbindung zum eigenen Server einmal neu. Führen Sie die Befehle im App-Verzeichnis aus. Verwenden Sie bei lokaler Installation `npx --no-install kivri` anstelle von `kivri`. Für verknüpfte Projekte steht auch [push](#push-a-signed-update) zur Verfügung.
 
 Prüfen Sie zuerst das Ziel. Der Plan liest Profile und Verknüpfungen ohne Metro, Signatur oder Netzwerk. Die Vorschau baut das Paket und sendet signierte Metadaten zur Prüfung. Beide Befehle lassen den Release-Verlauf unverändert.
 
@@ -87,7 +87,7 @@ Prüfen Sie nach zwei kompatiblen Releases Startfehler und Stichprobengröße mi
 
 ### Wiederherstellung prüfen [#track-recovery]
 
-Prüfen Sie im [Build aus dem Quellcode](#deploy-from-the-app) ein signiertes Release aus dem App-Verzeichnis. Ohne Label wählt die CLI das neueste freigegebene signierte Release der gewählten Plattform.
+Prüfen Sie ein signiertes Release im Verzeichnis der [verbundenen App](#deploy-from-the-app). Ohne Label wählt die CLI das neueste freigegebene signierte Release der gewählten Plattform.
 
 ```sh
 kivri bundle recovery v1 -p ios
@@ -124,7 +124,7 @@ In einem geschützten CI-Job nutzt `PROJECT=Wallet-iOS PROJECT_DIR=./mobile bash
 
 ## Hermes-Patches [#hermes-patches]
 
-Erstellen Sie Server, CLI und SDK aus demselben Quellstand. Führen Sie `init` für eine neue Runtime aus und bauen Sie die App einmal neu. Der reguläre React-Native-Release-Build in Gradle und die Standard-Bundle-Phase in Xcode speichern das integrierte Hermes-Bundle lokal. Nutzen Sie weiter `kivri deploy -p ios` oder `kivri push Wallet`. Mit `--dry-run --json` zeigt `patchBytes` die verfügbaren Patchgrößen in Byte an.
+Verwenden Sie dieselbe Version von Server, CLI und SDK. Führen Sie `init` für eine neue Runtime aus und bauen Sie die App einmal neu. Der reguläre React-Native-Release-Build in Gradle und die Standard-Bundle-Phase in Xcode speichern das integrierte Hermes-Bundle lokal. Nutzen Sie weiter `kivri deploy -p ios` oder `kivri push Wallet`. Mit `--dry-run --json` zeigt `patchBytes` die verfügbaren Patchgrößen in Byte an.
 
 Bei vorhandener Basis nutzt die CLI den Hermes-Compiler des Projekts. `--input` übernimmt Dateien unverändert. Die Basis bleibt lokal. Schützen Sie `~/.kivri/bundles` wie Ihre Build-Artefakte. Teilen Sie in der CI nur dieses Verzeichnis zwischen vertrauenswürdigen Jobs desselben Projekts. Es enthält die integrierte Basis und bis zu drei zuletzt gesendete Bundles je Profil. Bewahren Sie für `upload` das ZIP und die zugehörige JSON-Datei gemeinsam auf.
 

@@ -35,12 +35,12 @@ For signed settings, [configure the server key](/docs/access/#pin-configuration-
 
 On the machine that ran `kivri keygen Wallet-iOS`, `init` finds the public release key. Otherwise add `--public-key "$RELEASE_PUBLIC_PEM"` with the public PEM path.
 
-Install [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) from npm. To use the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.1.3), verify `kivri-react-native-sdk-0.1.3.tgz` against `SHA256SUMS` and replace the package name and version in the install command with the path to the archive.
+Install [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) from npm. To use the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.2.0), verify `kivri-react-native-sdk-0.2.0.tgz` against `SHA256SUMS` and replace the package name and version in the install command with the path to the archive.
 
 When upgrading from 0.1.0, remove the old SDK dependency before installing `@kivri/react-native-sdk`. Update imports, including the `/react` entry point, then reinstall pods on iOS and rebuild each native app. Keep your existing deployment keys and signing keys.
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.1.3
+npm install --ignore-scripts @kivri/react-native-sdk@0.2.0
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
@@ -136,7 +136,7 @@ Await `onPushData(message.data)` in your [push handler](/docs/notifications/#sil
 
 ### Delivery outcomes
 
-The current source build tracks automatic attempts when `startup` is enabled. A missed push costs no extra wait. The SDK joins an existing transfer and can use a binary patch or blocks. After two seconds the app can open while a slow transfer finishes. A verified patch that arrives late waits for the next visible cold start.
+The SDK tracks automatic attempts when `startup` is enabled. A missed push costs no extra wait. The SDK joins an existing transfer and can use a binary patch or blocks. After two seconds the app can open while a slow transfer finishes. A verified patch that arrives late waits for the next visible cold start.
 
 A delivery failure requires a known offer and two distinct visible starts that failed to stage it. Repeated hints, active polling, two seconds passing or a silent device alone cannot trigger a failure. A different offer starts over. A failed trial is separate and still restores the last working version.
 
@@ -167,7 +167,7 @@ await client.flush()
 
 ## Hermes and cold starts
 
-A new native build with the [matching CLI and SDK from source](/docs/cli/#hermes-patches) can receive a binary patch on its first OTA. The app uses the embedded or last confirmed bundle only when its SHA-256 matches. A [split host](/docs/modules/) uses plain Metro JavaScript.
+A new native build with the [matching CLI and SDK](/docs/cli/#hermes-patches) can receive a binary patch on its first OTA. The app uses the embedded or last confirmed bundle only when its SHA-256 matches. A [split host](/docs/modules/) uses plain Metro JavaScript.
 
 ## Block reuse
 

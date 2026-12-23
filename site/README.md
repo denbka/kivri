@@ -45,7 +45,7 @@ For a local crawl, set `SITE_URL=http://127.0.0.1:4321` for both builds, omit `D
 
 **Try the Console demo** opens a static build at `/demo/`. Serve `demo/index.html` at that path. The demo loads only when opened and keeps sample changes in memory. Both `site:dev` and `site:build` build it first. After editing Console code, run `npm --prefix site run console:demo` and refresh the dev preview. The standalone docs link back to the demo on `SITE_URL`.
 
-[Landing.astro](src/components/Landing.astro) links the feature list to the guides. [Examples.astro](src/components/Examples.astro) switches between the terminal demo, [React Native sample](../example/README.md), React hooks and the target plan and signed preview in the source build. The CLI guide distinguishes it from the published release. Native radio buttons work without JavaScript. Keep the byte counts in sync with [the SDK measurement](src/content/docs/docs/sdk.md#block-reuse) and DOC-17.
+[Landing.astro](src/components/Landing.astro) links the feature list to the guides. [Examples.astro](src/components/Examples.astro) switches between the terminal demo, [React Native sample](../example/README.md), React hooks and the target plan and signed preview in the CLI. Keep the commands in sync with the [CLI guide](src/content/docs/docs/cli.md#deploy-from-the-app). Native radio buttons work without JavaScript. Keep the byte counts in sync with [the SDK measurement](src/content/docs/docs/sdk.md#block-reuse) and DOC-17.
 
 ## Implementation and support
 

@@ -31,7 +31,7 @@ kivri deployment add Wallet-iOS Production
 
 [Connect the SDK](/docs/sdk/) with the Staging deployment key, the public PEM and runtime `ios-42`. Use a [separate key for configuration](/docs/access/#pin-configuration-responses). Ship a native Release build before sending updates.
 
-With the current source build, the standard native build also saves the [local Hermes base](/docs/cli/#hermes-patches) for the first update.
+The standard native build also saves the [local Hermes base](/docs/cli/#hermes-patches) for the first update.
 
 ## Release and rollback
 

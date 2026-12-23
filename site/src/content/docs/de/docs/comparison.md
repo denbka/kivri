@@ -3,14 +3,14 @@ title: Release-Vergleich
 description: Vergleichen Sie Starts und übertragene Daten in einem Deployment.
 ---
 
-Vergleichen Sie in einer App mit der [lokal erstellten CLI](/de/docs/cli/#deploy-from-the-app) das neueste signierte Release der Plattform mit dem vorigen passenden freigegebenen Release. Wählen Sie bei ausstehender oder abgelehnter Freigabe ausdrücklich ein freigegebenes Label. Bei einem Label sucht die CLI das vorige passende Release. Bei zwei Labels steht der Kandidat zuerst.
+Vergleichen Sie in einer App mit der [CLI](/de/docs/cli/#deploy-from-the-app) das neueste signierte Release der Plattform mit dem vorigen passenden freigegebenen Release. Wählen Sie bei ausstehender oder abgelehnter Freigabe ausdrücklich ein freigegebenes Label. Bei einem Label sucht die CLI das vorige passende Release. Bei zwei Labels steht der Kandidat zuerst.
 
 ```sh
 kivri bundle compare -p ios
 kivri bundle compare v42 v41 -p ios --days 14 --json
 ```
 
-Bei einem Paar enthält `comparison` im Ergebnis von `--json` den Serverbericht. Bei leerem Verlauf oder fehlender Vergleichsbasis liefert `comparison.reason` den Wert `no_release` oder `no_baseline`. Der folgende Befehl ist auch in 0.1.3 verfügbar.
+Bei einem Paar enthält `comparison` im Ergebnis von `--json` den Serverbericht. Bei leerem Verlauf oder fehlender Vergleichsbasis liefert `comparison.reason` den Wert `no_release` oder `no_baseline`. Für zwei Labels können Sie auch App und Deployment angeben.
 
 ```sh
 kivri compare Wallet-iOS Staging --label v42 --baseline v41 --days 7 --json

@@ -2,6 +2,12 @@
 
 Each ID identifies a scenario. One test can exercise several scenarios in sequence. See [mobile, infrastructure and manual checks](field-checks.md) for the separate release checklist.
 
+## Kivri 0.2.0 on 2026-12-23 <a id="release-020"></a>
+
+- Clean macOS arm64 checkout, Node 24.24.0 and npm 11.21.3. All five installs used `--ignore-scripts`. Dependency checks, signatures, SBOM, formatting, example TypeScript, lint and Jest (9), SDK (59), server (47), integration (103), `test:example`, packaged `test:init` and both loopback demos passed. The app installed through npx previewed and delivered signed builds on both platforms, then exercised comparison, recovery and undo.
+- Built the combined site, standalone docs and Pages. The link checks covered 201 canonical pages across both builds and 102 Pages URLs. All 11 Docs MCP tests passed. A fresh demo served current install instructions and the Hermes section in English, Russian and German, plus help for deploy, bundle and console.
+- Chrome with axe. Local Pages passed. macOS logged sleep during the first Console run. Two cases timed out and one was cancelled. Repeating `test:browser` with the same limits and idle sleep inhibited passed all six Console cases, the demo and both documentation builds.
+
 ## Reproduce the automated checks
 
 Use Node 24 in a clean checkout. Run commands from the repository root. Tests generate disposable keys, databases and storage. The notification receiver runs on loopback. Keep production credentials and customer data out of fixtures and logs.

@@ -1,5 +1,12 @@
 # Release checks
 
+## Kivri 0.2.0 on 2026-12-23 <a id="release-020"></a>
+
+| ID | Reproduce | Observed |
+| --- | --- | --- |
+| KIVRI-PACK-020 | On macOS arm64 with Node 24, inspect both release tarballs, compare SHA-256, modes, manifests, license files and the nested SDK. Review paths for local data. | The CLI has 127 files and the SDK has 64. Package metadata, repository, iOS URL, executable hooks, native patch sources and notices matched. The embedded SDK was identical to the separate package. |
+| KIVRI-DOC-020 | Check anchors from the release notes and READMEs in the Pages build. Inspect install, deployment and recovery commands in all locales. | Links resolved on 11 pages. All three languages contained 0.2.0, the deployment plan, preview, recovery and the opt-out for patch generation. |
+
 ## Hermes delivery on 2026-12-23 <a id="hermes"></a>
 
 All runs used disposable profiles, a loopback API, synthetic data and separate signing and approval identities. [Reproduction](mobile/README.md#hermes) · [metrics](../../METRICS.md#hermes).

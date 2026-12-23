@@ -474,7 +474,7 @@ export const spec = {
   openapi: '3.0.3',
   info: {
     title: 'Kivri',
-    version: '0.1.3',
+    version: '0.2.0',
     license: {
       name: 'FSL-1.1-ALv2',
       url: 'https://spdx.org/licenses/FSL-1.1-ALv2.html',
