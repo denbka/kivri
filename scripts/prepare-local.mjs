@@ -32,9 +32,10 @@ export function prepareLocal(target, sdkFile) {
     'LICENSE',
     'LICENSES/Apache-2.0.txt',
     'server/prisma/schema.prisma',
-    'scripts/local-service.mjs',
   ])
     copy(name);
+  // Preserve the installed runtime path for existing local Console clients.
+  copy('src/local-service.mjs', 'scripts/local-service.mjs');
   // npm excludes package-lock.json from tarballs.
   copy('package-lock.json', 'workspace.lock');
   if (sdkFile) {

@@ -274,6 +274,20 @@ export async function prepareArchive({
   };
 }
 
+function previewSummary({ signature, requiresApproval, reach, samples }) {
+  const details = [];
+  if (signature === 'verified') details.push('Signature verified');
+  if (requiresApproval === true) details.push('Independent review required');
+  if (requiresApproval === false) details.push('No review required');
+  if (Number.isSafeInteger(reach?.estimated) && Number.isSafeInteger(reach.compatible))
+    details.push(`Estimated reach ${reach.estimated} of ${reach.compatible} compatible devices`);
+  if (Array.isArray(samples) && samples.length)
+    details.push(
+      `${samples.filter((s) => s?.eligible).length}/${samples.length} samples eligible`,
+    );
+  if (details.length) console.log(details.join(' · '));
+}
+
 export async function inspectRelease(input) {
   const {
     pos,
@@ -353,8 +367,9 @@ export async function inspectRelease(input) {
     !errors.length &&
     !(flags.strict && warnings.length) &&
     (!flags.preview || result.preview?.ok === true);
+  if (result.preview && input.concise) previewSummary(result.preview);
   console.log('Dry run complete. No archive uploaded.');
-  if (result.preview) console.log(JSON.stringify(result.preview, null, 2));
+  if (result.preview && !input.concise) console.log(JSON.stringify(result.preview, null, 2));
   for (const message of warnings) console.log('[warning] ' + message);
   for (const message of errors) console.log('[error] ' + message);
   return result;

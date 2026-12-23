@@ -68,8 +68,12 @@ export const examples = [
   },
   {
     key: 'release',
-    guide: 'signed-ota/#release-and-rollback',
-    lines: ['kivri push Wallet 1.0.0'],
+    guide: 'cli/#deploy-from-the-app',
+    lines: [
+      'kivri deploy --plan',
+      'kivri bundle list -p ios --search checkout',
+      'kivri deploy -p ios -c Staging -r 5 --preview',
+    ],
   },
 ] as const;
 

@@ -32,7 +32,11 @@ async function checkLanding(page, language, origin, prefix) {
       'sdk/#sample-app',
     ],
     ['sdk', /useOTA\(client, healthy\)[\s\S]*useFeatureFlag\(/, 'sdk/#connect-react-18'],
-    ['release', /^kivri push Wallet 1\.0\.0$/, 'signed-ota/#release-and-rollback'],
+    [
+      'release',
+      /^kivri deploy --plan\nkivri bundle list -p ios --search checkout\nkivri deploy -p ios -c Staging -r 5 --preview$/,
+      'cli/#deploy-from-the-app',
+    ],
   ];
   for (const [key, pattern, guide] of commands) {
     if (key !== 'demo') await selected.press('ArrowRight');
@@ -192,6 +196,12 @@ async function checkLanguages(page, origin, standalone) {
     await page.waitForURL(url + 'cli/#push-a-signed-update');
     await page.locator('#push-a-signed-update').waitFor();
     assert((await page.locator('main').innerText()).includes('kivri link Wallet -p ios -k'));
+    await page.locator('#deploy-from-the-app').waitFor();
+    assert(
+      (await page.locator('main').innerText()).includes(
+        'kivri deploy -p ios -c Staging -r 5 --preview',
+      ),
+    );
     await page.goto(url + 'explorer/');
   }
 

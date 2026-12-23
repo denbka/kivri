@@ -71,7 +71,7 @@ export function useAction() {
 
 // ---- data loading -----------------------------------------------------------
 
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[], enabled = true) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -79,6 +79,10 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   useEffect(() => {
     let live = true;
     setError(null);
+    if (!enabled) {
+      setData(null);
+      return;
+    }
     load()
       .then((d) => live && setData(d))
       .catch((e: Error) => live && setError(e.message));
@@ -86,7 +90,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick]);
+  }, [...deps, tick, enabled]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { data, error, reload, setData };
@@ -102,6 +106,14 @@ export function useRefresh(reload: () => void) {
 }
 
 // ---- modal ------------------------------------------------------------------
+
+function visibleControl(el: HTMLElement) {
+  return (
+    el.getClientRects().length > 0 &&
+    el.checkVisibility?.() !== false &&
+    (!el.closest('details:not([open])') || el.matches('summary'))
+  );
+}
 
 export function Modal({
   title,
@@ -121,10 +133,10 @@ export function Modal({
     const root = document.getElementById('root')!;
     const prior = document.activeElement as HTMLElement | null;
     root.inert = true;
-    const target =
-      dialog.current?.querySelector<HTMLElement>(
-        'input:not([disabled]):not([type=checkbox]),textarea:not([disabled]),select:not([disabled])',
-      ) ?? dialog.current;
+    const fields = dialog.current?.querySelectorAll<HTMLElement>(
+      'input:enabled:not([type=checkbox]),textarea:enabled,select:enabled',
+    );
+    const target = Array.from(fields ?? []).find(visibleControl) ?? dialog.current;
     target?.focus({ preventScroll: true });
     return () => {
       root.inert = false;
@@ -144,7 +156,7 @@ export function Modal({
           ...dialog.current.querySelectorAll<HTMLElement>(
             'button:enabled,input:enabled,select:enabled,textarea:enabled,a[href],summary,[tabindex="0"]',
           ),
-        ].filter((el) => el.getClientRects().length);
+        ].filter(visibleControl);
         const first = controls[0];
         const last = controls.at(-1);
         if (!first || !last) {

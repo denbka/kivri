@@ -7,6 +7,8 @@
 
 [**Try the Console demo**](https://madreir.github.io/kivri/demo/?lang=en) · [Documentation](https://madreir.github.io/kivri/docs/) · [Website](https://madreir.github.io/kivri/) · [React Native SDK](https://www.npmjs.com/package/@kivri/react-native-sdk) · [CLI](https://www.npmjs.com/package/@kivri/cli) · [Releases](https://github.com/madreir/kivri/releases)
 
+In this checkout, [preview a signed update](site/src/content/docs/docs/cli.md#deploy-from-the-app) from a configured app with `kivri deploy -p ios --preview`. Inspect the target first with `kivri deploy --plan`. For npm 0.1.3 use [push](cli/README.md#push-a-signed-update).
+
 - [**Staged rollouts**](https://madreir.github.io/kivri/docs/rollout/) — start with 1% of devices and pause automatically if launch failures rise.
 - [**Launch recovery**](https://madreir.github.io/kivri/docs/sdk/#launch-recovery) — roll back on the device if an update fails to start.
 - [**Module releases**](https://madreir.github.io/kivri/docs/modules/) — roll back the cart while keeping the new catalog.

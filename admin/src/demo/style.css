@@ -3,7 +3,7 @@
   align-items: center;
   gap: 20px;
   padding: 10px 24px;
-  background: #151515;
+  background: #162524;
   color: #fff;
   font-size: 13px;
   color-scheme: dark;
@@ -23,14 +23,14 @@
   height: 9px;
   background: #ff7026;
 }
-.demo-bar span {
+.demo-bar > span {
   color: #dedede;
   margin-right: auto;
 }
 .demo-bar select {
   border-radius: 6px;
   border: 1px solid #707070;
-  background: #252525;
+  background: #203331;
   padding: 6px 10px;
 }
 .demo-bar :is(a, button):hover {
@@ -43,10 +43,11 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  padding: 2px 0 2px 14px;
-  border-left: 3px solid #ff5c00;
+  flex: 1 1 300px;
+  padding-left: 12px;
+  border-left: 2px solid #ff7026;
   gap: 10px;
-  margin: 22px 0;
+  color: var(--caption);
 }
 .demo-guide span {
   flex: 1 1 36ch;
@@ -57,7 +58,7 @@
     gap: 4px 14px;
     padding: 10px 16px;
   }
-  .demo-bar span {
+  .demo-bar > span {
     order: 1;
     flex: 1 0 100%;
   }
@@ -68,33 +69,30 @@
 @media (max-width: 540px) {
   .demo-bar {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) 36px 36px;
+    gap: 4px 8px;
+    padding: 8px 12px;
   }
-  .demo-bar a {
-    grid-area: 1/2;
-    justify-self: end;
+  .demo-bar > span {
+    grid-column: 1 / -1;
+    font-size: 12px;
   }
-  .demo-bar span {
-    grid-column: 1/-1;
-    order: 0;
-  }
-  .demo-bar button {
-    justify-self: end;
+  .demo-bar button span,
+  .demo-bar a span {
+    display: none;
   }
   .demo-bar select {
-    justify-self: start;
+    max-width: 100%;
+    padding: 7px;
+    justify-self: end;
+  }
+  .demo-bar button,
+  .demo-bar a {
+    min-height: 36px;
+    justify-content: center;
   }
   .demo-guide span {
     flex-basis: 100%;
-  }
-}
-@media (max-width: 350px) {
-  .demo-bar {
-    padding-inline: 10px;
-    column-gap: 8px;
-  }
-  .demo-bar select {
-    padding-inline: 4px;
   }
 }
 @media (min-width: 981px) {
@@ -117,8 +115,5 @@
   }
   .demo-bar + .shell .tabs {
     margin-bottom: 18px;
-  }
-  .demo-guide {
-    margin: 18px 0;
   }
 }

@@ -5,6 +5,7 @@ import { AccessKey, api, KeyRole, Scope } from './api';
 import { useAccess } from './access';
 import { Confirm, Copy, Modal, useAction, useLoad } from './ui';
 import { Icon } from './Icon';
+import { screenLink } from './routes';
 
 export function Audit() {
   const { t, fmt, issue, roleName } = useI18n();
@@ -467,7 +468,15 @@ function IssueKey({
   );
 }
 
-export function Notifications({ app, dep }: { app: string; dep: string }) {
+export function Notifications({
+  app,
+  dep,
+  destinations,
+}: {
+  app: string;
+  dep: string;
+  destinations: boolean;
+}) {
   const { t, fmt, issue, event, deliveryStatus } = useI18n();
 
   const { operate } = useAccess();
@@ -492,10 +501,31 @@ export function Notifications({ app, dep }: { app: string; dep: string }) {
   };
   return (
     <>
-      <h3>{t.integrations}</h3>
-      <p className="muted">{t.destinations(dep)}</p>
-      {settings.error && <div className="notice">{issue(settings.error)}</div>}
-      {active && (
+      <div className="row section notification-tools">
+        <h2>{destinations ? t.alertChannels : t.deliveryAttempts}</h2>
+        <span className="spacer" />
+        {!destinations && (
+          <button className="btn ghost" onClick={deliveries.reload}>
+            <Icon name="refresh" />
+            {t.refresh}
+          </button>
+        )}
+        <a
+          className="btn"
+          href={screenLink(app, dep, destinations ? 'integrations' : 'destinations')}
+        >
+          <Icon name={destinations ? 'back' : 'tune'} />
+          {destinations ? t.deliveryAttempts : t.alertChannels}
+        </a>
+      </div>
+      {settings.error && (
+        <div className="notice" role="alert">
+          {issue(settings.error)}
+        </div>
+      )}
+      {destinations && <p className="muted">{t.destinations(dep)}</p>}
+      {destinations && !active && !settings.error && <p role="status">{t.loading}</p>}
+      {destinations && active && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -589,64 +619,72 @@ export function Notifications({ app, dep }: { app: string; dep: string }) {
           )}
         </form>
       )}
-      <div className="row section">
-        <h3>{t.deliveryAttempts}</h3>
-        <span className="spacer" />
-        <button className="btn" onClick={deliveries.reload}>
-          <Icon name="refresh" />
-          {t.refresh}
-        </button>
-      </div>
-      {deliveries.error && <div className="notice">{issue(deliveries.error)}</div>}
-      {deliveries.data?.length === 0 ? (
-        <p className="muted">{t.noNotifications(dep)}</p>
-      ) : (
-        <div className="scroll" tabIndex={0} role="region" aria-label={t.deliveryAttempts}>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t.queued}</th>
-                <th>{t.event}</th>
-                <th>{t.channel}</th>
-                <th>{t.status}</th>
-                <th>{t.attempts}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deliveries.data?.map((r) => (
-                <tr key={r.id}>
-                  <td>{fmt.date(r.createdAt)}</td>
-                  <td>{event(r.type)}</td>
-                  <td>{r.channel}</td>
-                  <td>
-                    {deliveryStatus(r.status)}
-                    <div className="muted">{issue(r.lastError)}</div>
-                  </td>
-                  <td>
-                    {fmt.number(r.attempts)}
-                    {operate && r.status === 'failed' && (
-                      <button
-                        className="btn"
-                        type="button"
-                        disabled={
-                          dirty ||
-                          busy ||
-                          !routes.some(
-                            (route) =>
-                              route.name === r.channel && route.available && route.enabled,
-                          )
-                        }
-                        onClick={() => queue(() => api.retryDelivery(app, dep, r.id))}
-                      >
-                        {t.retry}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {!destinations && (
+        <>
+          {dirty && <p className="notice">{t.unfinishedChanges}</p>}
+          {!deliveries.data && !deliveries.error && <p role="status">{t.loading}</p>}
+          {deliveries.error && <div className="notice">{issue(deliveries.error)}</div>}
+          {deliveries.data?.length === 0 ? (
+            <p className="muted">{t.noNotifications(dep)}</p>
+          ) : (
+            <div
+              className="scroll deliveries"
+              tabIndex={0}
+              role="region"
+              aria-label={t.deliveryAttempts}
+            >
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>{t.queued}</th>
+                    <th>{t.event}</th>
+                    <th>{t.channel}</th>
+                    <th>{t.status}</th>
+                    <th>{t.attempts}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deliveries.data?.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <time dateTime={r.createdAt}>{fmt.date(r.createdAt)}</time>
+                      </td>
+                      <td>{event(r.type)}</td>
+                      <td>{r.channel}</td>
+                      <td className={'delivery-result ' + r.status}>
+                        {deliveryStatus(r.status)}
+                        <div className="muted">{issue(r.lastError)}</div>
+                      </td>
+                      <td>
+                        <span>
+                          <span className="attempt-count">{t.attempts} · </span>
+                          {fmt.number(r.attempts)}
+                        </span>
+                        {operate && r.status === 'failed' && (
+                          <button
+                            className="btn"
+                            type="button"
+                            disabled={
+                              dirty ||
+                              busy ||
+                              !routes.some(
+                                (route) =>
+                                  route.name === r.channel && route.available && route.enabled,
+                              )
+                            }
+                            onClick={() => queue(() => api.retryDelivery(app, dep, r.id))}
+                          >
+                            {t.retry}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </>
   );

@@ -1,4 +1,5 @@
-import { changeLink } from './routes';
+import { changeLink, type Screen } from './routes';
+import { SectionLinks } from './SectionLinks';
 import { ModuleReport } from './modules/Contents';
 import { useI18n } from './i18n';
 import { useCallback, useState } from 'react';
@@ -8,12 +9,19 @@ import { useLoad, useRefresh } from './ui';
 
 type Props = { app: string; dep: string };
 
-export function Monitor({
+export default function Monitor({
   app,
   dep,
+  screen,
+  historyError,
   releases,
   refreshHistory,
-}: Props & { releases: Release[]; refreshHistory: () => void }) {
+}: Props & {
+  screen: Screen;
+  historyError: string | null;
+  releases: Release[];
+  refreshHistory: () => void;
+}) {
   const { t, fmt, issue } = useI18n();
 
   const [revision, setRevision] = useState(0);
@@ -29,8 +37,21 @@ export function Monitor({
 
   return (
     <>
-      <div className="row section">
-        <h3>{t.deliveryUsage}</h3>
+      <SectionLinks
+        app={app}
+        dep={dep}
+        label={t.analytics}
+        screen={screen}
+        links={[
+          ['analytics', t.usageReport],
+          ['comparison', t.compareReport],
+          ['health', t.healthReport],
+          ['events', t.eventsReport],
+          ['module-report', t.modules],
+        ]}
+      />
+      <div className="row section report-tools">
+        {screen === 'analytics' && <h3>{t.deliveryUsage}</h3>}
         <span className="muted">{t.autoRefresh}</span>
         <span className="spacer" />
         <select
@@ -66,21 +87,35 @@ export function Monitor({
           {t.analyticsError} {issue(stats.error)}
         </div>
       )}
-      <CompareReleases app={app} dep={dep} days={days} releases={releases} refresh={revision} />
+      {screen === 'comparison' &&
+        (historyError ? (
+          <p role="alert" className="notice">
+            {t.historyError} {issue(historyError)}
+          </p>
+        ) : (
+          <CompareReleases
+            app={app}
+            dep={dep}
+            days={days}
+            releases={releases}
+            refresh={revision}
+          />
+        ))}
       {!s && !stats.error && <p role="status">{t.loadingAnalytics}</p>}
-      {s && !stats.error && <ModuleReport rows={s.modules ?? []} />}
-      {s && !stats.error && <DeliveryStats data={s} app={app} dep={dep} />}
+      {s && !stats.error && screen === 'module-report' && <ModuleReport rows={s.modules ?? []} />}
+      {s && !stats.error && screen === 'analytics' && <DeliveryStats data={s} />}
+      {s && !stats.error && screen === 'health' && <Health reports={s.reports} />}
+      {s && !stats.error && screen === 'events' && <Events data={s} app={app} dep={dep} />}
     </>
   );
 }
 
-function DeliveryStats({ data: s, app, dep }: Props & { data: Analytics }) {
-  const { t, fmt, event, variant } = useI18n();
+function DeliveryStats({ data: s }: { data: Analytics }) {
+  const { t, fmt } = useI18n();
 
   const rows = s.events;
   const saved = rows.reduce((n, r) => n + r.saved, 0);
   const used = rows.reduce((n, r) => n + r.bytes, 0);
-  const reports = s.reports;
   const max = Math.max(1, ...s.daily.map((d) => Math.max(d.downloads, d.installs, d.failures)));
 
   return (
@@ -150,6 +185,14 @@ function DeliveryStats({ data: s, app, dep }: Props & { data: Analytics }) {
           </div>
         </details>
       )}
+    </>
+  );
+}
+
+function Health({ reports }: { reports: Analytics['reports'] }) {
+  const { t, fmt } = useI18n();
+  return (
+    <>
       <h3>{t.health}</h3>
       {!reports.length ? (
         <p className="muted">{t.noReports}</p>
@@ -190,6 +233,15 @@ function DeliveryStats({ data: s, app, dep }: Props & { data: Analytics }) {
           </div>
         </>
       )}
+    </>
+  );
+}
+
+function Events({ data: s, app, dep }: Props & { data: Analytics }) {
+  const { t, fmt, event, variant } = useI18n();
+  const rows = s.events;
+  return (
+    <>
       <h3>{t.eventsHeading}</h3>
       {!rows.some((r) => r.devices) ? (
         <p className="muted">{t.noEvents}</p>

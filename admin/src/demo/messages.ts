@@ -1,7 +1,7 @@
 export const demoText = {
   en: {
     demo: 'Demo',
-    local: 'Simulated data stays in this tab. Reload to reset.',
+    local: 'Sample data resets on reload.',
     reset: 'Reset demo',
     exit: 'Exit',
     switch: 'Switch user',
@@ -25,7 +25,7 @@ export const demoText = {
   },
   ru: {
     demo: 'Демо',
-    local: 'Тестовые данные живут в этой вкладке до перезагрузки.',
+    local: 'Тестовые данные до перезагрузки.',
     reset: 'Сбросить демо',
     exit: 'Выйти',
     switch: 'Сменить участника',
@@ -50,7 +50,7 @@ export const demoText = {
   },
   de: {
     demo: 'Demo',
-    local: 'Testdaten bleiben bis zum Neuladen in diesem Tab.',
+    local: 'Testdaten bis zum Neuladen.',
     reset: 'Demo zurücksetzen',
     exit: 'Verlassen',
     switch: 'Benutzer wechseln',

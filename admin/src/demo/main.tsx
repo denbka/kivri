@@ -56,12 +56,12 @@ function Demo() {
           <option value="Sam">Sam · {t.approver}</option>
           {me.scope && <option value={me.id}>{me.name}</option>}
         </select>
-        <button onClick={restart}>
+        <button onClick={restart} aria-label={text.reset} title={text.reset}>
           <Icon name="refresh" size={15} />
-          {text.reset}
+          <span>{text.reset}</span>
         </button>
-        <a href={home}>
-          {text.exit}
+        <a href={home} aria-label={text.exit} title={text.exit}>
+          <span>{text.exit}</span>
           <Icon name="logout" size={15} />
         </a>
       </header>

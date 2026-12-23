@@ -14,8 +14,10 @@ const field = (at, name) => at.getByLabel(name, { exact: true });
 const target = ['Wallet', 'Prod'];
 
 async function setup(t) {
-  const { preview } = await import('vite');
-  const { isolated } = await import('../../tests/fixtures/isolated.mjs');
+  const { preview } = await import(
+    require.resolve('vite', { paths: [resolve(__dirname, '../../admin')] })
+  );
+  const { isolated } = await import('../fixtures/isolated.mjs');
   const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
   let web;
   t.after(async () => {
@@ -24,7 +26,7 @@ async function setup(t) {
   });
   const fixture = await isolated(t);
   web = await preview({
-    root: resolve(__dirname, '..'),
+    root: resolve(__dirname, '../../admin'),
     configFile: false,
     envDir: false,
     preview: {
@@ -156,6 +158,7 @@ test('module console, signed inventory, owner and independent review, analytics 
   await form.getByRole('checkbox').check();
   await click(form, 'Save');
   await button(page, 'progress').waitFor();
+  await page.getByRole('link', { name: 'Runtime settings' }).press('Enter');
   const exported = await download(page, page, 'Download policy', join(root, 'local.json'));
   assert.equal(exported.modules.training.team, 'practice');
   await button(page, 'Manage owners').press('Enter');
@@ -186,9 +189,14 @@ test('module console, signed inventory, owner and independent review, analytics 
   const team = await login(practice);
   await click(team, 'Modules');
   await button(team, 'training').waitFor();
+  await team.getByRole('link', { name: 'Runtime settings' }).press('Enter');
+  await button(team, 'Download policy').waitFor();
   assert.equal(await button(team, 'Manage owners').count(), 0);
+  await team.getByRole('link', { name: 'Module versions' }).press('Enter');
+  await button(team, 'progress').click();
   assert.equal(await button(team, 'Upload signed version').count(), 0);
   assert.equal(await team.getByRole('link', { name: 'Audit log' }).count(), 0);
+  await click(team, 'All modules');
   await click(team, 'training');
   await click(team, 'Upload signed version');
   const input = dialog(team).locator('input[type=file]');
@@ -217,6 +225,8 @@ test('module console, signed inventory, owner and independent review, analytics 
   const select = async (id, version) => {
     await click(operator, id);
     await operator.locator('.pin-panel select').first().selectOption(version);
+    await button(operator, 'All modules').press('Enter');
+    assert(await button(operator, id).evaluate((el) => document.activeElement === el));
   };
   await select('progress', '1.0.0');
   await select('training', '2.0.0');
@@ -339,6 +349,7 @@ test('module console, signed inventory, owner and independent review, analytics 
     assert.equal(response.status, 200);
   }
   await click(operator, 'Analytics');
+  await operator.getByRole('link', { name: 'Modules', exact: true }).click();
   await operator
     .getByRole('region', { name: 'Module health' })
     .getByRole('row')
@@ -451,6 +462,7 @@ test('scoped key creation, review history, emergency disable and paged audit exp
   await click(primary, 'Flags & config');
   await click(primary, '+ Flag');
   await field(form, 'Key').fill('pay');
+  await click(form, 'Details');
   await form.getByLabel('Owner').fill('payments');
   await click(form, 'Submit for review');
   const entries = (at) => at.locator('.change-entry');
@@ -477,9 +489,12 @@ test('scoped key creation, review history, emergency disable and paged audit exp
   await dialog(reviewer).waitFor({ state: 'hidden' });
   const setting = async () => (await manage('settings', ...target))[0];
   assert.equal((await setting()).revision, 1);
-  assert.equal(new URL(reviewer.url()).hash, '#/Wallet/Prod');
+  assert.equal(new URL(reviewer.url()).hash, '#/Wallet/Prod/setting-history');
   await click(primary, 'Current values');
+  await primary.waitForURL((url) => url.hash === '#/Wallet/Prod/flags');
+  await button(primary, 'pay').waitFor();
   await click(primary, 'Refresh');
+  await click(primary, 'pay');
   await click(primary, 'Use fallback now');
   await form.getByText('false', { exact: true }).waitFor();
   await click(form, 'Use fallback now');
@@ -516,6 +531,7 @@ test('scoped key creation, review history, emergency disable and paged audit exp
   assert.equal((await setting()).revision, 3);
   assert.equal((await setting()).enabled, true);
   await click(reviewer, 'Analytics');
+  await reviewer.getByRole('link', { name: 'Events', exact: true }).click();
   const emergency = reviewer.locator('.activity').filter({ hasText: 'Fallback activated' });
   await emergency.getByRole('link', { name: 'Compare values' }).click();
   await dialog(reviewer)

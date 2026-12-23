@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { stockApp } from './stock.mjs';
-import { deviceStore } from '../../../scripts/sandbox.mjs';
+import { deviceStore } from '../../../src/sandbox.mjs';
 
 const exec = promisify(execFile);
 const requireSite = createRequire(new URL('../../../site/package.json', import.meta.url));
@@ -24,7 +24,61 @@ const { chromium } = requireSite('playwright');
 const read = (file) => readFileSync(file, 'utf8');
 const version = JSON.parse(read('package.json')).version;
 
-async function dashboard({ adminUrl, adminKeyFile }) {
+// E2E LOCAL-11
+async function checkCommands(page, adminUrl, { targets, run }) {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value) => {
+          window.copiedCommand = value;
+        },
+      },
+    });
+  });
+  const first = page.locator('.first-release');
+  const copy = first.getByRole('button', { name: 'Copy' });
+  for (const { platform, app, channel } of targets) {
+    await page.goto(
+      adminUrl + '/#/' + encodeURIComponent(app) + '/' + encodeURIComponent(channel),
+    );
+    await page.getByRole('heading', { name: app, exact: true }).waitFor();
+    await first.waitFor();
+    assert.equal(await first.getByRole('combobox').count(), 0);
+    assert.equal(await first.locator('code:visible').count(), 1);
+    assert.ok((await first.innerText()).trim().split(/\s+/).length <= 55);
+    await page.setViewportSize({ width: 320, height: 840 });
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(await copy.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight));
+    for (const [action, flag] of [
+      ['Plan', '--plan'],
+      ['Preview', '--preview'],
+      ['Submit', '-i'],
+    ]) {
+      await first.getByRole('button', { name: action, exact: true }).press('Enter');
+      await copy.press('Enter');
+      const text = await page.evaluate(() => window.copiedCommand);
+      assert.equal(text, await first.locator('code').innerText());
+      const target = ['-p', platform, '--app', app, '-c', channel];
+      assert.equal(
+        text,
+        `npx --no-install kivri deploy ${flag} -p ${platform} --app '${app}' -c '${channel}'`,
+      );
+      // Use the verified argument vector. Never pass page content to a shell.
+      if (flag === '-i') continue;
+      const result = await run('deploy', flag, ...target);
+      assert(result.ok && !result.uploaded);
+      if (flag === '--plan') {
+        assert.equal(result.targets.length, 1);
+        assert.equal(result.targets[0].app, app);
+      } else {
+        assert.equal(result.preview.signature, 'verified');
+      }
+    }
+    assert.deepEqual((await run('bundle', 'list', '-p', platform)).bundles, []);
+  }
+}
+
+async function dashboard({ adminUrl, adminKeyFile }, { release, commands }) {
   const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
   try {
     const page = await browser.newPage({
@@ -34,15 +88,26 @@ async function dashboard({ adminUrl, adminKeyFile }) {
     const errors = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.setDefaultTimeout(7500);
-    await page.goto(adminUrl + '/#projects');
+    await page.goto(release?.reviewUrl ?? adminUrl + '/#projects');
     const login = page.locator('[type=password]');
     await login.fill(read(adminKeyFile).trim());
     await login.press('Enter');
-    await page.getByRole('heading', { name: 'Projects', exact: true }).waitFor();
-    await page.getByText('CodePushExample', { exact: true }).first().waitFor();
-    for (const width of [1360, 820, 390]) {
-      await page.setViewportSize({ width, height: 860 });
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (release) {
+      const dialog = page.getByRole('dialog');
+      const hash = dialog.locator('.review-hash code');
+      await hash.waitFor();
+      assert.equal(await hash.innerText(), release.packageHash);
+      await page.goto(release.staleUrl);
+      await page.getByRole('alert').filter({ hasText: 'revision has changed' }).waitFor();
+      assert.equal(await dialog.count(), 0);
+    } else {
+      await page.getByRole('heading', { name: 'Projects', exact: true }).waitFor();
+      await page.getByText('CodePushExample', { exact: true }).first().waitFor();
+      for (const width of [1360, 820, 390]) {
+        await page.setViewportSize({ width, height: 860 });
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+      await checkCommands(page, adminUrl, commands);
     }
     assert.deepEqual(errors, []);
   } finally {
@@ -50,7 +115,7 @@ async function dashboard({ adminUrl, adminKeyFile }) {
   }
 }
 
-// E2E LOCAL-04 LOCAL-05
+// E2E LOCAL-04 LOCAL-05 LOCAL-09 LOCAL-10
 test('the release CLI connects a stock RN app through npx and serves signed Metro bundles on both platforms', async (t) => {
   const home = mkdtempSync(join(realpathSync(tmpdir()), 'now-npx-'));
   const root = join(home, 'app');
@@ -106,7 +171,10 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
   const deployed = await run('init');
   assert(deployed.ok && deployed.adminDir.startsWith(home + '/'));
   assert.equal((await run('init', '--check')).ok, true);
-  await dashboard(deployed);
+  const plan = await run('deploy', '--plan');
+  assert.equal(plan.targets.length, 2);
+  assert.equal((await run('console')).adminUrl, deployed.adminUrl);
+  await dashboard(deployed, { commands: { targets: plan.targets, run } });
 
   const appFile = join(root, 'App.tsx');
   writeFileSync(appFile, read(appFile).replace('Local bundle', 'Signed update'));
@@ -128,13 +196,69 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
       store,
     });
     assert.equal((await client.sync()).status, 'current');
-    const release = await run('push', deployed.name, '1.0.0', '-p', platform);
+    const legacy = await run('push', deployed.name, '1.0.0', '-p', platform, '--offline');
+    assert(legacy.ok && legacy.signed && !legacy.uploaded);
+    const release = await run('deploy', '-p', platform, '-c', 'Staging', '-m', 'Signed update');
+    assert.equal(release.packageHash, legacy.packageHash);
+    const { bundle, reviewUrl } = await run('bundle', 'show', release.label, '-p', platform);
+    assert.equal(reviewUrl, release.reviewUrl);
+    const reviewPath =
+      deployed.adminUrl + '/#/' + profiles[platform].app + '/Staging/release/v1/';
+    assert.equal(reviewUrl, reviewPath + bundle.revision);
+    assert.equal(bundle.packageHash, release.packageHash);
+    assert.equal(
+      (await run('bundle', 'list', '-p', platform)).bundles[0].description,
+      'Signed update',
+    );
     assert.equal(release.label, 'v1');
+    const disable = [
+      'bundle',
+      'disable',
+      release.label,
+      '-p',
+      platform,
+      '--expected-revision',
+      String(bundle.revision),
+    ];
+    const preview = await run(...disable, '--dry-run');
+    assert(!preview.applied && preview.changes.isDisabled);
+    assert.equal(preview.reviewUrl, release.reviewUrl);
+    const paused = await run(...disable, '--yes');
+    assert(paused.applied && paused.bundle.isDisabled);
+    assert.equal((await client.sync()).status, 'current');
+    const resumed = await run('bundle', 'enable', release.label, '-p', platform, '-y');
+    assert(resumed.applied && !resumed.bundle.isDisabled);
+    assert.equal(resumed.reviewUrl, reviewPath + resumed.bundle.revision);
+    await dashboard(deployed, {
+      release: {
+        reviewUrl: resumed.reviewUrl,
+        staleUrl: release.reviewUrl,
+        packageHash: release.packageHash,
+      },
+    });
     assert.equal((await client.sync()).status, 'staged');
     await store.launch(client);
     assert.equal(store.journal().good.label, 'v1');
     assert.equal((await client.sync()).status, 'current');
     await client.flush();
+
+    // E2E LOCAL-12
+    const source = read(appFile);
+    writeFileSync(appFile, source.replace('Signed update', 'Signed update v2'));
+    const next = await run('deploy', '-p', platform, '-m', 'Follow-up');
+    writeFileSync(appFile, source);
+    assert.equal(next.label, 'v2');
+    assert.equal((await client.sync()).status, 'staged');
+    await store.launch(client);
+    assert.equal(store.journal().good.label, 'v2');
+    const { comparison } = await run('bundle', 'compare', '-p', platform);
+    assert.equal(comparison.candidate.label, 'v2');
+    assert.equal(comparison.baseline.label, 'v1');
+    assert.equal(comparison.candidate.devices, 1);
+    assert.equal(comparison.baseline.devices, 1);
+    assert.equal(comparison.status, 'insufficient');
+    assert.equal(comparison.reason, 'low_sample');
+    assert.equal(comparison.delta.failurePp, null);
   }
 
   await run('init', '--stop');

@@ -221,6 +221,17 @@ export function linkedProject(name, platform) {
   return item;
 }
 
+// A checkout may have several named links with different keys or rollouts.
+// Never silently inherit one of them just because it was saved first.
+export function checkoutLink(root, platform) {
+  const matches = readLinks().filter((item) => item.root === root && item.platform === platform);
+  check(
+    matches.length <= 1,
+    'Multiple links for this platform. Check kivri link and use kivri push <project>.',
+  );
+  return matches[0];
+}
+
 export function checkLink(item, profile, flags) {
   check(
     item.app === profile?.app &&

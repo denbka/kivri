@@ -138,6 +138,9 @@ export function createCatalog(snapshot) {
       version &&
       guides.length &&
       help.overview &&
+      help.deploy &&
+      help.bundle &&
+      help.console &&
       help.module &&
       help.push &&
       help.all,

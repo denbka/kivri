@@ -29,25 +29,75 @@ For offline signing, fetch artifacts first and supply --artifacts with --out.
 
 export const HELP = `Kivri — signed React Native updates
 
-  kivri push Wallet 1.0.0          Build, sign and submit an update
-  kivri push Wallet --dry-run      Check locally using the binary version
-  kivri push Wallet -p ios         Choose a platform when both match
+  kivri init --dry-run        Preview local setup
+  kivri init                  Connect this app to Staging
+  kivri deploy --plan         Inspect targets without building
+  kivri deploy -p ios         Sign and submit an update
+  kivri bundle list -p ios    Check releases
+  kivri console               Start the local Console
 
-First use
-  login --server URL --key-stdin          Save management credentials
-  keygen Wallet-iOS                       Create a new app key outside the repo
-  init --help                             Connect the native app and rebuild
-  link Wallet -k /path/to/private.pem     Remember an existing key and project
-  doctor                                  Check the current checkout
+  kivri push Wallet 1.0.0     Publish by name
+  kivri <command> --help      Options
+  kivri help all              All commands
+`;
 
-More commands
-  ls, promote, rollback, patch, review, rollout, analytics
-  project, app, deployment, settings, keys, audit, module release
+export const DEPLOY_HELP = `kivri deploy [options]
 
-  kivri push --help                Signing, previews and overrides
-  kivri module --help              Independently versioned modules
-  kivri help all                   Full command reference
-  kivri --version [--json]
+  kivri deploy --plan
+  kivri deploy -p ios -c Staging -r 5 -m "Fix checkout" --preview
+  kivri deploy -p ios -c Staging -r 5 -m "Fix checkout"
+
+Use a trusted app checkout after init. One release per command. With two
+profiles, select -p, use -i to choose, or inspect both with --plan.
+
+  -p, --platform ios|android    Choose a profile
+  -c, --channel NAME            Require this exact deployment in the profile
+      --app NAME                Require this exact app in the selected profile
+  -t, --target-app-version VER  Version or range including the installed binary
+  -m, --message TEXT            Describe the change
+  -r, --rollout 1..100          Eligible installs (linked default or 100%)
+  -d, --disabled               Create a disabled release
+  -f, --force-update           Mark the release mandatory
+  -i, --interactive            Confirm before building and submitting
+      --plan                   Inspect targets only, without Metro, keys or network
+      --dry-run                Build and check without uploading
+      --offline                Local dry run
+      --preview                Check signed metadata on the server, no upload
+      --json                   Machine-readable output for CI
+
+Keep private keys outside the app. Link once with kivri link Wallet -p ios -k FILE.
+For prepared bundles, pins, signing and ZIP export see kivri push --help.
+Use long options there. The short flags -m and -d differ on push.
+`;
+
+export const BUNDLE_HELP = `kivri bundle <action> [-p ios|android] [-c CHANNEL] [--json]
+
+  list [--search TEXT] [--limit N]   Find signed releases (default 10, max 100)
+  show v1                           Check the revision, runtime and hash
+  compare [v2 [v1]] [--days 7]      Compare launches with an earlier bundle
+  disable v1                        Stop new delivery, keep installed copies
+  enable v1                         Resume under the server's review policy
+  update v1                         Set -r 1..100, -m TEXT or --force-update true|false
+
+  kivri bundle list -p ios --search checkout
+  kivri bundle show v1 -p ios --json
+  kivri bundle compare -p ios
+  kivri bundle update v1 -p ios -r 25 --expected-revision 1 --dry-run
+
+Each label belongs to this profile's app and channel. Check the runtime.
+Use --app NAME to verify the app before reading or editing a release.
+Use --project-dir DIR for another checkout or kivri ls for full history.
+--dry-run reads the current revision and prints changes. To submit, confirm
+in a terminal or use --yes (-y). Pin --expected-revision N in CI.
+Manage automatic plans with kivri rollout.
+Compare uses the latest signed bundle and its previous approved match
+(same runtime and binary range). Pending releases require review first.
+`;
+
+export const CONSOLE_HELP = `kivri console [--check | --stop] [--project-dir DIR] [--json]
+
+Start or reuse this app's local Console and print its URL. Run init first.
+Use --check to verify it without starting it or --stop to keep the data offline.
 `;
 
 const linkUsage = `  kivri link <project> [-p ios|android] [--project-dir .]
@@ -111,6 +161,9 @@ ${publishOptions}`;
 
 export const ALL_HELP = `kivri — full command reference
 
+${DEPLOY_HELP}
+${BUNDLE_HELP}
+${CONSOLE_HELP}
 ${PUSH_HELP}
 
   kivri --version [--json]
@@ -199,6 +252,9 @@ Config is read from ~/.kivri.json or the CODEPUSH_SERVER_URL and CODEPUSH_ACCESS
 `;
 
 export function helpFor(topic) {
+  if (topic === 'deploy') return DEPLOY_HELP;
+  if (topic === 'console') return CONSOLE_HELP;
+  if (topic === 'bundle') return BUNDLE_HELP;
   if (topic === 'module') return MODULE_HELP;
   if (['push', 'link', 'unlink'].includes(topic)) return PUSH_HELP;
   if (['release', 'release-react'].includes(topic)) return releaseHelp;

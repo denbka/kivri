@@ -1,16 +1,11 @@
 import { audit } from './audit.mjs';
 import { api } from './config.mjs';
+import { getComparison } from './comparison.mjs';
 import { enc, parseJson, depPath, output } from './arguments.mjs';
 
 export async function controls([app, dep, key], flags, cmd) {
   const path = depPath(app, dep);
-  if (cmd === 'compare') {
-    const query = new URLSearchParams();
-    for (const field of ['label', 'baseline', 'days']) {
-      if (flags[field] !== undefined) query.set(field, flags[field]);
-    }
-    return output(await api(path + '/comparison' + (query.size ? '?' + query : '')));
-  }
+  if (cmd === 'compare') return output(await getComparison(path, flags));
   if (cmd === 'analytics')
     return output(await api(path + '/analytics?days=' + enc(flags.days ?? 30)));
   if (cmd === 'policy')

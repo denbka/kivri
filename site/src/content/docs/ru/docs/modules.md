@@ -7,7 +7,7 @@ description: Решите, когда командам нужны отдельн
 
 ## Выборочный откат [#try-a-selective-rollback]
 
-После [локальной установки](/ru/docs/signed-ota/#run-the-local-demo) запустите `npm run demo:console`. Откройте адрес из терминала и войдите по ключу `operator` из временного файла. Сравните v3 и v4 в списке модулей. Training вернулся к 1.0.0, а Progress остался на 1.1.0. Для завершения нажмите Ctrl+C. Вариант без браузера — `npm run demo:modules`.
+После [локальной установки](/ru/docs/signed-ota/#run-the-local-demo) запустите `npm run demo:console`. Откройте адрес из терминала и войдите по ключу `operator` из временного файла. Сравните v3 и v4 в разделе **Аналитика → Модули**. Training вернулся к 1.0.0, а Progress остался на 1.1.0. Для завершения нажмите Ctrl+C. Вариант без браузера — `npm run demo:modules`.
 
 ## Существующий runtime [#adopt-an-existing-runtime]
 

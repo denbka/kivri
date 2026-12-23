@@ -11,6 +11,8 @@ import { lastResult } from '../src/config.mjs';
 import { controls, management } from '../src/management.mjs';
 import { upload, releaseReact } from '../src/release.mjs';
 import { push } from '../src/push.mjs';
+import { deploy } from '../src/deploy.mjs';
+import { bundle } from '../src/bundle.mjs';
 import { link } from '../src/links.mjs';
 import {
   login,
@@ -26,6 +28,10 @@ import {
 } from '../src/commands.mjs';
 
 const COMMANDS = {
+  deploy,
+  bundle,
+  console: async (pos, flags, _cmd, json) =>
+    (await import('../src/local/init.mjs')).initLocal(pos, flags, json, true),
   module: moduleCommand,
   init,
   doctor,
@@ -75,7 +81,7 @@ async function main() {
     help.includes(cmd) ||
     rest.includes('--help') ||
     rest.includes('-h') ||
-    (cmd === 'module' && rest[0] === 'help')
+    (['module', 'bundle'].includes(cmd) && rest[0] === 'help')
   ) {
     const topic = help.includes(cmd) ? rest[0] : cmd;
     console.log(helpFor(topic));
@@ -89,14 +95,18 @@ async function main() {
     process.exit(1);
   }
   const json = rest.includes('--json');
-  const args = parseArgs(rest.filter((arg) => arg !== '--json'));
+  const args = parseArgs(
+    rest.filter((arg) => arg !== '--json'),
+    cmd,
+  );
   const { positionals, flags } = args;
   const local = localInit(cmd, positionals, flags);
   const composing = handler === moduleCommand && positionals[0] === 'release';
-  const release = handler === releaseReact || handler === push || composing;
+  const release = handler === releaseReact || handler === push || handler === deploy || composing;
   const checking =
     handler === doctor ||
     handler === fingerprint ||
+    (handler === deploy && Object.hasOwn(flags, 'plan')) ||
     (release &&
       ['dry-run', 'preview', 'devices', 'offline', 'allow-kms-sign', 'strict'].some((name) =>
         Object.hasOwn(flags, name),
@@ -105,14 +115,22 @@ async function main() {
   try {
     if (json) console.log = () => {};
     validateArgs(cmd, args);
-    if (handler === push && (flags.preview || flags.offline)) flags['dry-run'] ??= true;
+    if (handler === deploy && json && flags.interactive)
+      throw new CheckError('Use --interactive without --json.');
+    if ((handler === push || handler === deploy) && (flags.preview || flags.offline))
+      flags['dry-run'] ??= true;
     if (Object.hasOwn(flags, 'id') && cmd !== 'setting-history')
       throw new CheckError('Use --id with setting-history');
     if (Object.hasOwn(flags, 'key-stdin') && handler !== login)
       throw new CheckError('Use --key-stdin with login only.');
-    if (Object.hasOwn(flags, 'dry-run') && handler !== init && (!release || !flags['dry-run']))
+    if (
+      Object.hasOwn(flags, 'dry-run') &&
+      handler !== init &&
+      handler !== bundle &&
+      (!release || !flags['dry-run'])
+    )
       throw new CheckError(
-        'Use --dry-run with push, release, release-react or init. Omit it to publish.',
+        'Use --dry-run with deploy, push, release, release-react, bundle changes or init.',
       );
     if (
       ['preview', 'devices', 'offline', 'allow-kms-sign'].some((name) =>
@@ -165,7 +183,7 @@ async function main() {
       throw new CheckError('Use --stale or --due-soon when listing settings.');
     const result = local
       ? await (await import('../src/local/init.mjs')).initLocal(positionals, flags, json)
-      : await handler(positionals, flags, cmd);
+      : await handler(positionals, flags, cmd, json);
     if (json) log(JSON.stringify(result ?? lastResult ?? { ok: true }));
     if (checking && !result?.ok) process.exitCode = 1;
   } catch (e) {
@@ -193,7 +211,14 @@ async function main() {
       else console.error('error: ' + message);
     } else {
       const message = e instanceof SyntaxError ? 'Invalid JSON or module syntax' : e.message;
-      if (json && (local || handler === push || handler === link || handler === keygen))
+      if (
+        json &&
+        (local ||
+          ['deploy', 'bundle', 'console'].includes(cmd) ||
+          handler === push ||
+          handler === link ||
+          handler === keygen)
+      )
         log(JSON.stringify({ ok: false, errors: [message] }));
       else console.error('error: ' + message);
     }

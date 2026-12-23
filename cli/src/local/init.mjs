@@ -10,7 +10,7 @@ import { checkPorts, running, startService, stopService } from './service.mjs';
 import { paths, readState, stateDirectory, url } from './state.mjs';
 import { verifyApp } from './verify.mjs';
 
-function summary({ root, dir, adminDir }, project, changes, verified) {
+function summary({ root, dir, adminDir, consoleOnly }, project, changes, verified) {
   const { name, adminPort, devicePort } = project;
   const platforms = project.platforms.map(({ app, platform, version, runtime }) => ({
     app,
@@ -20,6 +20,12 @@ function summary({ root, dir, adminDir }, project, changes, verified) {
   }));
   const adminUrl = url(adminPort);
   const adminKeyFile = join(dir, 'admin.key');
+  if (consoleOnly) {
+    console.log(`Console · ${name}   ${adminUrl}`);
+    console.log('Sign in with the key in ' + adminKeyFile);
+    console.log('Stop with kivri console --stop');
+    return { ok: true, name, adminUrl, deviceUrl: url(devicePort), ...verified };
+  }
   const steps = [];
   if (platforms.some((t) => t.platform === 'ios'))
     steps.push('iOS simulator: run pod install in ios/, then rebuild in Release.');
@@ -44,8 +50,12 @@ function summary({ root, dir, adminDir }, project, changes, verified) {
   console.log('Checked: ' + verified.checks.join(', ') + '.');
   if (changes.length) console.log('Updated: ' + changes.join(', '));
   console.log(steps.join('\n'));
-  console.log('After the native build: ' + push);
-  console.log('In the app: npx --no-install kivri init --check | --stop | --undo');
+  const deploy = 'npx --no-install kivri deploy -p ' + target.platform;
+  console.log('After the native build: ' + deploy);
+  console.log('Check targets: npx --no-install kivri deploy --plan');
+  console.log('Restart Console: npx --no-install kivri console');
+  console.log('Stop Console: npx --no-install kivri console --stop');
+  console.log('Disconnect the app: npx --no-install kivri init --undo');
   return {
     ok: true,
     root,
@@ -59,6 +69,7 @@ function summary({ root, dir, adminDir }, project, changes, verified) {
     ...verified,
     steps,
     push,
+    deploy,
   };
 }
 
@@ -145,10 +156,17 @@ async function setup(locations, flags, progress, plan) {
   }
 }
 
-export async function initLocal(pos, flags, json) {
+export async function initLocal(pos, flags, json, consoleOnly = false) {
   const modes = ['check', 'stop', 'undo', 'dry-run'].filter((name) => flags[name]);
   check(modes.length <= 1, 'Choose one of --check, --stop, --undo or --dry-run.');
   const locations = paths(pos, flags);
+  if (consoleOnly) {
+    check(
+      locations.saved?.connected && !locations.saved.provisioning,
+      'No connected local Console. Run kivri init --dry-run in the app first.',
+    );
+    locations.consoleOnly = true;
+  }
   const progress = (message) => {
     if (!json) console.error(message);
   };

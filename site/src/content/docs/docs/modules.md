@@ -7,7 +7,7 @@ Stay with [signed OTA](/docs/signed-ota/) while one team owns the app. With modu
 
 ## Try a selective rollback
 
-After the [local setup](/docs/signed-ota/#run-the-local-demo), run `npm run demo:console`. Open the printed address and use `operator` from the temporary file. Compare v3 and v4 in the module list. Training returns to 1.0.0 while Progress stays at 1.1.0. Press Ctrl+C to clean up. For a terminal-only run use `npm run demo:modules`.
+After the [local setup](/docs/signed-ota/#run-the-local-demo), run `npm run demo:console`. Open the printed address and use `operator` from the temporary file. Compare v3 and v4 in **Analytics → Modules**. Training returns to 1.0.0 while Progress stays at 1.1.0. Press Ctrl+C to clean up. For a terminal-only run use `npm run demo:modules`.
 
 ## Adopt an existing runtime
 

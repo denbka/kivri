@@ -1,6 +1,6 @@
 import { useSamples } from './Samples';
 import { useI18n } from './i18n';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, Policy, Audience, Release } from './api';
 import { useAccess } from './access';
 import { Preflight } from './Preflight';
@@ -20,6 +20,7 @@ export function Target({ text, set }: { text: string; set: (s: string) => void }
     <label className="field">
       <span className="caps">{t.audienceJson}</span>
       <textarea
+        data-json
         rows={2}
         className="textarea mono"
         value={text}
@@ -86,6 +87,19 @@ export function Guard({ app, dep }: Props) {
   );
 }
 
+function packageMetadata(info: string) {
+  const metadata = JSON.parse(info);
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))
+    throw Error('Use a JSON object for package metadata.');
+  if (/-----BEGIN [^-]*PRIVATE KEY-----/.test(JSON.stringify(metadata)))
+    throw Error('Remove the private key from package metadata.');
+  metadata.appVersion ??= metadata.targetBinaryVersion;
+  for (const key of ['proof', 'platform', 'sequence', 'packageHash']) {
+    if (metadata[key] === null) delete metadata[key];
+  }
+  return metadata;
+}
+
 export function Upload({
   app,
   dep,
@@ -100,17 +114,18 @@ export function Upload({
   );
   const [info, setInfo] = useState(() => samples?.release(app, dep) ?? '');
   const { run, busy } = useAction();
+  const editor = useRef<HTMLDetailsElement>(null);
   const readInfo = () => {
-    const metadata = JSON.parse(info);
-    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))
-      throw Error('Use a JSON object for package metadata.');
-    if (/-----BEGIN [^-]*PRIVATE KEY-----/.test(JSON.stringify(metadata)))
-      throw Error('Remove the private key from package metadata.');
-    metadata.appVersion ??= metadata.targetBinaryVersion;
-    for (const key of ['proof', 'platform', 'sequence', 'packageHash']) {
-      if (metadata[key] === null) delete metadata[key];
+    try {
+      return packageMetadata(info);
+    } catch (error) {
+      // Keep invalid metadata visible and editable without discarding the ZIP.
+      if (editor.current) {
+        editor.current.open = true;
+        editor.current.querySelector('textarea')?.focus();
+      }
+      throw error;
     }
-    return metadata;
   };
   return (
     <Modal title={t.uploadTo(dep)} onClose={close} locked={busy}>
@@ -158,32 +173,33 @@ export function Upload({
                 disabled={busy}
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
-                  if (f) {
-                    setInfo('');
-                    await run(async () => setInfo(await f.text()));
-                  }
+                  setInfo('');
+                  if (f) await run(async () => setInfo(await f.text()));
                 }}
               />
             </label>
           </>
         )}
-        <label className="field">
-          {t.packageInfo}
-          <textarea
-            rows={7}
-            className="textarea mono"
-            placeholder={pretty({
-              appVersion: '1.0.0',
-              runtime: 'ios-1',
-              rollout: 10,
-              isDisabled: true,
-            })}
-            spellCheck={false}
-            disabled={busy}
-            value={info}
-            onChange={(e) => setInfo(e.target.value)}
-          />
-        </label>
+        <details ref={editor} className="upload-editor">
+          <summary>{t.editMetadata}</summary>
+          <label className="field">
+            {t.packageInfo}
+            <textarea
+              rows={7}
+              className="textarea mono"
+              placeholder={pretty({
+                appVersion: '1.0.0',
+                runtime: 'ios-1',
+                rollout: 10,
+                isDisabled: true,
+              })}
+              spellCheck={false}
+              disabled={busy}
+              value={info}
+              onChange={(e) => setInfo(e.target.value)}
+            />
+          </label>
+        </details>
       </Preflight>
     </Modal>
   );

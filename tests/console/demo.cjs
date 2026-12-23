@@ -14,7 +14,7 @@ test(
   async (t) => {
     const child = spawn(
       process.execPath,
-      [join(__dirname, '../../scripts/demo-modules.mjs'), '--console'],
+      [join(__dirname, '../../src/demo-modules.mjs'), '--console'],
       {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: { PATH: process.env.PATH },
@@ -75,6 +75,30 @@ test(
       await click(page, tab);
       return page;
     }
+    // E2E UI-28
+    const stale = await login(keys.operator, 'Releases');
+    await stale.locator('.latest').waitFor();
+    const initialBytes = await stale.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .filter((entry) => new URL(entry.name).pathname.endsWith('.js'))
+        .reduce((sum, entry) => sum + entry.decodedBodySize, 0),
+    );
+    assert(initialBytes > 0 && initialBytes <= 493300, 'Initial script bytes: ' + initialBytes);
+    // Simulate a section asset failing to execute after the shell has loaded.
+    await stale.route('**/assets/*.js', (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: 'throw new Error("unavailable")' }),
+    );
+    await click(stale, 'Analytics');
+    await stale.getByRole('alert').filter({ hasText: 'Could not load this section' }).waitFor();
+    await click(stale, 'Releases');
+    await stale.locator('.latest').waitFor();
+    await stale.unroute('**/assets/*.js');
+    await click(stale, 'Analytics');
+    await click(stale, 'Reload Console');
+    await stale.locator('.stat-value').first().waitFor();
+    await stale.close();
+
     const op = await login(keys.operator, 'Modules');
     await op.getByRole('button', { name: 'training', exact: true }).waitFor();
     // E2E UI-18
@@ -118,6 +142,7 @@ test(
     };
     await shot('modules');
     await click(op, 'Analytics');
+    await op.getByRole('link', { name: 'Modules', exact: true }).press('Enter');
     const metrics = op.getByRole('region', { name: 'Module health' });
     for (const [name, version] of [
       ['training', '1.0.0'],
@@ -132,6 +157,29 @@ test(
     assert.equal(await metrics.getByRole('row').count(), 9);
     await metrics.scrollIntoViewIfNeeded();
     await shot('health');
+
+    // E2E UI-26
+    const reads = [];
+    op.on('request', (request) => {
+      if (request.method() !== 'GET') return;
+      const { pathname } = new URL(request.url());
+      if (pathname.includes('/deployments/Prod/')) reads.push(pathname.split('/').pop());
+    });
+    await op.goto(url + '/safety');
+    await op.reload();
+    await op.locator('section').filter({ hasText: 'Settings review' }).locator('p').waitFor();
+    await click(op, 'Flags & config');
+    await op.getByRole('article', { name: 'lessons' }).waitFor();
+    assert(reads.includes('setting-review'));
+    assert(!reads.some((name) => ['history', 'metrics', 'analytics'].includes(name)), reads);
+    await click(op, 'lessons');
+    await op.locator('.setting-details').waitFor();
+    await click(op, 'Releases');
+    await op.locator('.latest').waitFor();
+    assert(
+      ['history', 'metrics', 'analytics'].every((name) => reads.includes(name)),
+      reads,
+    );
 
     const reviewer = await login(keys.reviewer, 'Flags & config');
     await reviewer.locator('.review-bar button').last().click();

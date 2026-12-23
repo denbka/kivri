@@ -1,5 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
+
+export function terminalLine(value) {
+  return stripVTControlCharacters(String(value ?? ''))
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+    .trim();
+}
 
 export const bool = (v) => v === true || v === 'true' || v === '1';
 export const enc = (s) => encodeURIComponent(s);

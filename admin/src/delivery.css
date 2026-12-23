@@ -98,10 +98,7 @@
   gap: 4px;
 }
 .version-board {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  align-items: start;
-  gap: clamp(20px, 4cqw, 42px);
+  margin: 30px 0;
 }
 .pin-grid {
   display: grid;
@@ -130,19 +127,9 @@
   font-size: 13px;
   border-bottom: 1px solid var(--line);
 }
-.pin-line b {
+.pin-line .row-trigger {
   font-size: 16px;
   letter-spacing: -0.02em;
-}
-.pin-line[aria-pressed='true'] {
-  color: var(--paper);
-  background: var(--ink);
-  border-color: var(--ink);
-  border-radius: 7px;
-}
-.pin-line[aria-pressed='true'] small {
-  color: inherit;
-  opacity: 0.8;
 }
 .pin-line .mono:last-child {
   font-weight: 600;
@@ -152,14 +139,20 @@
   gap: 5px;
 }
 .lock-actions {
-  padding: 18px 0 8px;
+  padding: 24px 0 8px;
 }
 .lock-actions > .row {
   margin-top: 11px;
 }
 .pin-panel {
-  padding-left: clamp(16px, 3cqw, 32px);
-  border-left: 1px solid var(--line);
+  max-width: 680px;
+}
+.pin-panel > .btn {
+  margin-bottom: 18px;
+}
+.pin-line .mono:last-child svg:last-child {
+  margin-left: auto;
+  color: var(--caption);
 }
 .pin-panel > .row {
   margin-bottom: 11px;
@@ -241,10 +234,6 @@
 .review-bar {
   margin: 10px 0 20px;
 }
-.review-bar > [aria-pressed='true'] {
-  background: var(--tray);
-  border-color: var(--ink);
-}
 .change-log > form {
   margin: 15px 0;
 }
@@ -289,14 +278,6 @@
 }
 
 @container (max-width:740px) {
-  .version-board {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pin-panel {
-    padding: 20px 0 0;
-    border: 0;
-    border-top: 1px solid var(--line);
-  }
   .module-base {
     gap: 14px 22px;
     padding: 16px;
@@ -312,7 +293,7 @@
   .pin-labels {
     font-size: 12px;
   }
-  .pin-line b {
+  .pin-line .row-trigger {
     font-size: 14px;
   }
   .module-queue {
@@ -353,22 +334,6 @@
 }
 
 @media (max-width: 520px) {
-  .tabs {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0 6px;
-  }
-  .tab {
-    padding: 10px 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .tab-long {
-    display: none;
-  }
-  .tab-short {
-    display: inline;
-  }
   .track-list {
     display: flex;
   }
@@ -437,4 +402,118 @@
   margin-top: 12px;
   max-width: 100%;
   white-space: normal;
+}
+
+/* The draft remains in the same form when a section is hidden. */
+.modal:has(.setting-editor) {
+  width: min(600px, 100%);
+}
+.editor-panels {
+  display: flex;
+  gap: clamp(10px, 4vw, 26px);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+}
+.editor-panels button {
+  color: var(--caption);
+  border-bottom: 2px solid transparent;
+  padding: 8px 0 12px;
+  font-weight: 550;
+}
+.editor-panels button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+  font-weight: 650;
+}
+.editor-panels button:hover {
+  color: var(--ink);
+}
+.setting-scope {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 8px;
+  color: var(--caption);
+  background: var(--tray);
+  font-size: 13px;
+}
+.setting-scope strong {
+  color: var(--ink);
+}
+.setting-scope .row {
+  gap: 6px 16px;
+}
+.setting-editor > .muted {
+  font-size: 13px;
+  margin-bottom: 0;
+}
+.setting-editor .check {
+  width: fit-content;
+}
+@media (max-width: 380px) {
+  .editor-panels {
+    font-size: 13px;
+    justify-content: space-between;
+    gap: 6px;
+  }
+}
+
+/* Reviewers need the complete scope and package hash before approving. */
+.modal:has(.review-facts) {
+  width: min(860px, 100%);
+}
+.review-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  gap: 32px;
+}
+.review-columns .kv {
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+  gap: 12px 16px;
+  align-content: start;
+}
+.review-hash {
+  display: grid;
+  align-items: center;
+  grid-template-columns: fit-content(36%) minmax(0, 1fr);
+  gap: 12px;
+  margin: 16px 0 8px;
+}
+.review-hash dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+}
+.review-hash code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.review-archive summary {
+  width: fit-content;
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 550;
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .review-columns {
+    display: block;
+  }
+  .review-columns .kv {
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: 8px 12px;
+    margin: 12px 0;
+  }
+  .review-hash {
+    margin-top: 12px;
+    font-size: 13px;
+  }
+  .review-hash dd {
+    gap: 8px;
+  }
 }

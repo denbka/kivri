@@ -54,6 +54,13 @@ const roots = [
   'LICENSES',
   'README.md',
   'AGENTS.md',
+  'PRODUCT.md',
+  'ARCHITECTURE.md',
+  'ROADMAP.md',
+  'STATE.md',
+  'BACKLOG.md',
+  'METRICS.md',
+  'LEARNINGS.md',
   'HANDOFF.md',
   'DEVELOPMENT.md',
   'DECISIONS.md',
@@ -64,6 +71,7 @@ const roots = [
   'server',
   'site',
   'infra',
+  'src',
   'scripts',
   'tests',
   'example',
@@ -72,6 +80,18 @@ const roots = [
   'artifacts/sbom',
   ...tarballs,
 ];
+// Include the reviewed Markdown alongside its links. Keep the local journal
+// and private research attachments out of the source handoff.
+for (const folder of ['research', 'hypotheses', 'decisions', 'experiments', 'reports']) {
+  assert(lstatSync(folder).isDirectory(), 'Review directory ' + folder);
+  for (const entry of readdirSync(folder).sort()) {
+    if (!/^product-loop-g\d+-i\d+\.md$/.test(entry)) continue;
+    const path = posix.join(folder, entry);
+    assert(lstatSync(path).isFile(), 'Review document ' + path);
+    roots.push(path);
+  }
+}
+
 for (const folder of ['console', 'native']) {
   const path = 'artifacts/' + folder + '-' + version;
   if (existsSync(path)) roots.push(path);

@@ -56,6 +56,7 @@ export function Shell({
   const { run } = useAction();
   const docs = docsLink(import.meta.env.VITE_DOCS_URL, language, siteRoot);
   const current = apps.data?.find((a) => a.name === route.app);
+  const standalone = apps.data?.filter((a) => !a.membership) ?? [];
   useEffect(() => {
     setMenu(false);
     if (route.section === 'projects') apps.reload();
@@ -130,34 +131,41 @@ export function Shell({
               ))}
           </div>
         ))}
-        <div className="row nav-title">
-          <span>{apps.data?.some((a) => a.membership) ? t.standalone : t.apps}</span>
-          <span className="spacer" />
-          {admin && (
-            <button
-              className="btn ghost sm"
-              aria-label={t.newApp}
-              title={t.newApp}
-              onClick={() => setCreating(true)}
-            >
+        {standalone.length || !apps.data?.some((a) => a.membership) ? (
+          <div className="row nav-title">
+            <span>{apps.data?.some((a) => a.membership) ? t.standalone : t.apps}</span>
+            <span className="spacer" />
+            {admin && (
+              <button
+                className="btn ghost sm"
+                aria-label={t.newApp}
+                title={t.newApp}
+                onClick={() => setCreating(true)}
+              >
+                <Icon name="plus" />
+              </button>
+            )}
+          </div>
+        ) : (
+          admin && (
+            <button className="nav-item new-app" onClick={() => setCreating(true)}>
               <Icon name="plus" />
+              {t.newApp}
             </button>
-          )}
-        </div>
-        {apps.data
-          ?.filter((a) => !a.membership)
-          .map((a) => (
-            <a
-              key={a.id}
-              href={'#/' + encodeURIComponent(a.name)}
-              onClick={() => setMenu(false)}
-              className="nav-item"
-              aria-current={!route.section && a.name === route.app}
-            >
-              <Icon name="app" />
-              <span>{a.name}</span>
-            </a>
-          ))}
+          )
+        )}
+        {standalone.map((a) => (
+          <a
+            key={a.id}
+            href={'#/' + encodeURIComponent(a.name)}
+            onClick={() => setMenu(false)}
+            className="nav-item"
+            aria-current={!route.section && a.name === route.app}
+          >
+            <Icon name="app" />
+            <span>{a.name}</span>
+          </a>
+        ))}
         {!me.scope && (
           <>
             <div className="nav-title">{t.workspace}</div>
@@ -235,8 +243,9 @@ export function Shell({
             </div>
           ) : current ? (
             <AppView
-              key={route.navigation}
+              key={JSON.stringify([current.id, route.review && route.hash])}
               link={route.review}
+              screen={route.screen}
               app={current}
               deployment={route.deployment}
               onChanged={apps.reload}

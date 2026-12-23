@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createSandbox, deviceStore } from '../../../scripts/sandbox.mjs';
+import { createSandbox, deviceStore } from '../../../src/sandbox.mjs';
 import { createClient } from '../../../sdk/dist/index.js';
 import { prepare } from './prepare.mjs';
 import { provisionExample } from './example.mjs';

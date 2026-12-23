@@ -1,13 +1,29 @@
 ---
 title: Console
-description: Find a deployment, check its active version and review changes.
+description: Review an update, follow its rollout and find a previous release.
 ---
 
-In the browser demo, review v4 in Wallet-iOS, approve a 10% rollout and simulate the next stage. Compare launches, pause delivery and roll back to v3. Switch from Alex to Sam to review your own requests independently. Files, signatures, notifications and metrics are simulated. Reload to reset the tab.
+In the demo, open Wallet-iOS and review v4. Approve 10%, simulate the next stage and open **Analytics → Comparison**. Pause the release and roll back to v3. Switch to Sam for independent approval. Files, signatures, notifications and metrics are simulated. Reloading resets the data and keeps the selected screen.
 
-Open `http://127.0.0.1:8080` after [starting Compose](/docs/server/), or use `npm run demo:console`. Sign in with a [personal key](/docs/access/) or [corporate account](/docs/identity/). Keep Console private.
+For a local API, run `npm run demo:console` or open `http://127.0.0.1:8080` after [starting Compose](/docs/server/). Sign in with a [personal key](/docs/access/) or [corporate account](/docs/identity/). Keep Console private.
 
-1. In [Projects](/docs/projects/), select a platform and deployment. Check the app name and runtime.
-2. Upload the signed ZIP and `.zip.json` from [CI](/docs/cli/). Check the hash, audience and rollout in the preview. Keep private keys in CI.
-3. Share the review link with a different approver. Opening a link never grants [approval](/docs/rollout/). [Settings review](/docs/settings-review/) is separate.
-4. Check launches, failures and downloaded bytes in [analytics](/docs/comparison/). Pause a failing release and inspect [notifications](/docs/notifications/).
+1. Choose a platform in [Projects](/docs/projects/). Check the app, deployment and runtime.
+2. Under **Releases**, upload the signed ZIP and `.zip.json` from [CI](/docs/cli/). Check the hash, audience and rollout in the preview. Keep private keys in CI.
+3. If approval is required, share the review link with another approver. They confirm the specific revision before [delivery](/docs/rollout/). The package hash and scope are visible. Expand **Archive details** to compare the ZIP digest with CI.
+
+In an empty deployment, pick **Plan**, **Preview**, **Submit** or **ZIP**. Copy one command for the [CLI built from source](/docs/cli/#deploy-from-the-app). A project supplies the platform. For a standalone app, choose it manually. Submit asks for confirmation in the terminal. Use **Edit JSON** only to enter or correct metadata.
+
+## Find a task
+
+| Task | Where to go |
+| --- | --- |
+| Find a release by version, notes, runtime, hash or status | Releases → Release history |
+| Inspect [owners](/docs/modules/) or download a policy | Modules → Runtime settings |
+| Inspect a value, fallback or experiment | Flags & config → select a key |
+| Change the rollout or start an experiment | Flags & config → select a flag → Edit → Delivery |
+| Review [setting changes](/docs/settings-review/) | Flags & config → Change history |
+| Compare [launches](/docs/comparison/) or inspect reports | Analytics → Comparison, Health, Events or Modules |
+| Retry a [notification](/docs/notifications/) or edit filters | Integrations → Delivery attempts or Destinations |
+| Manage signing keys | Safety → Keys & signing → Code signing |
+
+Use the browser’s Back button to return. A section URL opens the same screen. Search text, flag values and draft versions stay out of the URL.

@@ -48,8 +48,8 @@ npm --prefix example test -- --runInBand --watchman=false
 npm run verify
 npm run test:example
 npm run test:init
-node scripts/demo.mjs
-node scripts/demo-modules.mjs
+node src/demo.mjs
+node src/demo-modules.mjs
 npm run site:build
 npm run docs:build
 npm run docs:check
@@ -78,7 +78,16 @@ test "$(node_modules/.bin/kivri --version)" = "$version"
 node_modules/.bin/kivri module --help >"$tmpdir/module"
 grep -Fq 'module approve|reject' "$tmpdir/module"
 node_modules/.bin/kivri --help >"$tmpdir/cli"
-grep -q 'module release' "$tmpdir/cli"
+grep -Fq 'module release' "$tmpdir/module"
+grep -Fq 'kivri deploy --plan' "$tmpdir/cli"
+grep -Fq 'kivri bundle list' "$tmpdir/cli"
+grep -Fq 'kivri console' "$tmpdir/cli"
+test "$(wc -w <"$tmpdir/cli")" -le 70
+node_modules/.bin/kivri help all >"$tmpdir/all"
+grep -Fq 'module release' "$tmpdir/all"
+node_modules/.bin/kivri bundle --help >"$tmpdir/bundle"
+grep -Fq 'kivri bundle compare -p ios' "$tmpdir/bundle"
+grep -Fq -- '--expected-revision' "$tmpdir/bundle"
 grep -Fq 'kivri push Wallet 1.0.0' "$tmpdir/cli"
 node_modules/.bin/kivri push --help >"$tmpdir/push"
 grep -Fq 'kivri link Wallet' "$tmpdir/push"

@@ -5,12 +5,15 @@ import { type Inventory } from '../delivery';
 import { downloadJSON } from '../download';
 import { useI18n } from '../i18n';
 import { Icon } from '../Icon';
-import { Details, trusted } from '../Releases';
+import { screenLink } from '../routes';
+import { Details } from '../Releases';
+import { trusted } from '../releaseStatus';
 import { useLoad } from '../ui';
 import { PolicyForm } from './Policy';
 import { VersionPicker } from './VersionPicker';
 
 type Props = {
+  policyScreen: boolean;
   app: string;
   deployment: Deployment;
   signing: Signing | null;
@@ -20,8 +23,8 @@ type Props = {
   onUpload: () => void;
 };
 
-export function Modules(props: Props) {
-  const { app, deployment, signing, releases, onRefresh, historyError } = props;
+export default function Modules(props: Props) {
+  const { app, deployment, signing, releases, onRefresh, historyError, policyScreen } = props;
   const dep = deployment.name;
   const { admin, me, operate } = useAccess();
   const { t, issue } = useI18n();
@@ -44,20 +47,29 @@ export function Modules(props: Props) {
   return (
     <>
       <div className="row module-heading">
-        <h2>{t.moduleTitle}</h2>
+        <h2>{policyScreen ? t.runtimeSettings : t.moduleTitle}</h2>
         <span className="spacer" />
         <button className="btn ghost sm" onClick={refresh}>
           <Icon name="refresh" />
           {t.refresh}
         </button>
-        {admin && (
-          <button className="btn" disabled={!ready} onClick={() => setPolicy('new')}>
+        {(runtime || policyScreen) && (
+          <a
+            className="btn ghost"
+            href={screenLink(app, dep, policyScreen ? 'modules' : 'module-policy')}
+          >
+            <Icon name={policyScreen ? 'back' : 'tune'} />
+            {policyScreen ? t.moduleTitle : t.runtimeSettings}
+          </a>
+        )}
+        {admin && (policyScreen || !runtime) && (
+          <button className="btn primary" disabled={!ready} onClick={() => setPolicy('new')}>
             <Icon name="plus" />
             {t.newTrack}
           </button>
         )}
-        {runtime && operate && (
-          <button className="btn primary" onClick={props.onUpload}>
+        {runtime && operate && !policyScreen && (
+          <button className="btn" onClick={props.onUpload}>
             <Icon name="upload" />
             {t.uploadRelease}
           </button>
@@ -127,6 +139,7 @@ export function Modules(props: Props) {
 }
 
 function ModuleTrack({
+  policyScreen,
   app,
   deployment,
   runtime,
@@ -161,76 +174,98 @@ function ModuleTrack({
   const priority = candidate ?? approved;
   return (
     <>
-      <div className="row module-tools">
-        <span>{config.mode === 'bundle' ? t.bundleMode : t.splitMode}</span>
-        <span>
-          {t.hostContract} <b className="mono">{config.contract}</b>
-        </span>
-        <span>
-          {config.hostTeam} · r{track.revision}
-        </span>
-        <span className="spacer" />
-        <button className="btn sm" onClick={() => downloadJSON('policy.json', config)}>
-          {t.downloadPolicy}
-        </button>
-        {admin && (
-          <button className="btn sm" disabled={!!track.pending} onClick={() => edit(track)}>
-            {t.editOwners}
-          </button>
-        )}
-      </div>
-      <div className="module-base">
-        <div>
-          <div className="muted">{t.approvedBase}</div>
-          {approved ? (
-            <button className="module-label" onClick={() => view(approved)}>
-              {approved.label}
-              <span>
-                {approved.isDisabled || approved.stoppedAt
-                  ? t.disabled
-                  : approved.approval === 'pending'
-                    ? t.pending
-                    : approved.approval === 'rejected'
-                      ? t.rejected
-                      : fmt.percent(approved.rollout ?? 100)}
-              </span>
+      {policyScreen ? (
+        <>
+          <div className="row module-tools">
+            <span>{config.mode === 'bundle' ? t.bundleMode : t.splitMode}</span>
+            <span>
+              {t.hostContract} <b className="mono">{config.contract}</b>
+            </span>
+            <span>
+              {config.hostTeam} · r{track.revision}
+            </span>
+            <span className="spacer" />
+            <button className="btn sm" onClick={() => downloadJSON('policy.json', config)}>
+              {t.downloadPolicy}
             </button>
-          ) : (
-            <b>{track.label ?? t.noBase}</b>
+            {admin && (
+              <button className="btn sm" disabled={!!track.pending} onClick={() => edit(track)}>
+                {t.editOwners}
+              </button>
+            )}
+          </div>
+          <table className="table" aria-label={t.runtimeSettings}>
+            <thead>
+              <tr>
+                <th>{t.moduleId}</th>
+                <th>{t.owner}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(config.modules).map(([id, owner]) => (
+                <tr key={id}>
+                  <td className="mono">{id}</td>
+                  <td>{owner.team}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : (
+        <div className="module-base">
+          <div>
+            <div className="muted">{t.approvedBase}</div>
+            {approved ? (
+              <button className="module-label" onClick={() => view(approved)}>
+                {approved.label}
+                <span>
+                  {approved.isDisabled || approved.stoppedAt
+                    ? t.disabled
+                    : approved.approval === 'pending'
+                      ? t.pending
+                      : approved.approval === 'rejected'
+                        ? t.rejected
+                        : fmt.percent(approved.rollout ?? 100)}
+                </span>
+              </button>
+            ) : (
+              <b>{track.label ?? t.noBase}</b>
+            )}
+          </div>
+          {priority?.composition && (
+            <div className="module-queue">
+              <div className="muted">
+                {candidate ? t.pendingReview : t.ownerChecks} · {priority.label}
+              </div>
+              <div className="row">
+                {priority.composition.requiredTeams.map((team) => {
+                  const voted = priority.composition!.approvals.some(
+                    (entry) => entry.team === team,
+                  );
+                  return (
+                    <span key={team} className="row">
+                      <Icon name={voted ? 'check' : 'time'} size={15} />
+                      {team}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {priority && (
+            <button
+              className={'btn' + (candidate ? ' primary' : '')}
+              onClick={() => view(priority)}
+            >
+              {candidate ? t.reviewRelease : t.viewDetails}
+              <Icon name="caret" size={15} />
+            </button>
           )}
         </div>
-        {priority?.composition && (
-          <div className="module-queue">
-            <div className="muted">
-              {candidate ? t.pendingReview : t.ownerChecks} · {priority.label}
-            </div>
-            <div className="row">
-              {priority.composition.requiredTeams.map((team) => {
-                const voted = priority.composition!.approvals.some(
-                  (entry) => entry.team === team,
-                );
-                return (
-                  <span key={team} className="row">
-                    <Icon name={voted ? 'check' : 'time'} size={15} />
-                    {team}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        )}
-        {priority && (
-          <button
-            className={'btn' + (candidate ? ' primary' : '')}
-            onClick={() => view(priority)}
-          >
-            {candidate ? t.reviewRelease : t.viewDetails}
-            <Icon name="caret" size={15} />
-          </button>
-        )}
-      </div>
+      )}
       {track.pending && <p className="muted">{t.pendingBase}</p>}
       <VersionPicker
+        visible={!policyScreen}
         key={track.revision + '-' + track.head}
         app={app}
         dep={dep}

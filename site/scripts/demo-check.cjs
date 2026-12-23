@@ -1,7 +1,12 @@
 const assert = require('node:assert/strict');
+const { checkDialogs } = require('../../tests/console/qa/dialogs.cjs');
+const { checkDensity } = require('../../tests/console/qa/density.cjs');
+const { checkLayouts } = require('../../tests/console/qa/layouts.cjs');
+const { checkScreens } = require('../../tests/console/qa/screens.cjs');
 
 async function checkDemo(browser, origin, prefix = '') {
   const page = await browser.newPage({ locale: 'de', reducedMotion: 'reduce' });
+  if (process.env.ADMIN_TEST_AXE) await page.addInitScript({ path: process.env.ADMIN_TEST_AXE });
   page.setDefaultTimeout(4500);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -19,6 +24,7 @@ async function checkDemo(browser, origin, prefix = '') {
   });
   const button = (name, root = page) => root.getByRole('button', { name, exact: true });
   const press = async (name, root) => button(name, root).press('Enter');
+  const follow = (name) => page.getByRole('link', { name, exact: true }).press('Enter');
   const dialog = page.getByRole('dialog');
   const meter = page.getByRole('meter');
   const tab = (name) => press(name, page.locator('.tabs'));
@@ -41,6 +47,7 @@ async function checkDemo(browser, origin, prefix = '') {
     for (const [lang, width] of [
       ['de', 390],
       ['ru', 320],
+      ['ru', 768],
       ['en', 1360],
     ]) {
       const path = prefix + (lang === 'en' ? '/' : '/' + lang + '/');
@@ -67,6 +74,12 @@ async function checkDemo(browser, origin, prefix = '') {
           path + 'docs/',
         );
       await fit();
+      // E2E UI-27
+      if (!prefix && width !== 768) {
+        await checkLayouts(page, lang);
+        // E2E UI-30
+        await checkDialogs(page, lang);
+      }
       if (width < 800) {
         const labelFits = await page.locator('.environment select').evaluate(async (select) => {
           await document.fonts.ready;
@@ -91,11 +104,16 @@ async function checkDemo(browser, origin, prefix = '') {
         }
       }
     }
+    // E2E UI-23
+    await checkDensity(page);
+    // E2E UI-24 UI-25
+    await checkScreens(page);
     // E2E UI-20
     await approve('v4');
     await page.locator('.demo-guide button').last().press('Enter');
     await page.locator('[role=meter][aria-valuenow="25"]').waitFor();
     await tab('Analytics');
+    await follow('Comparison');
     await page.locator('.comparison-results').waitFor();
     assert.match(await page.locator('.comparison-results').innerText(), /v4[\s\S]*v3/);
     await tab('Releases');
@@ -134,6 +152,7 @@ async function checkDemo(browser, origin, prefix = '') {
     await actor.selectOption('Alex');
     await tab('Flags & config');
     const flag = page.locator('article[aria-label=instantTransfer]');
+    await press('instantTransfer', flag);
     await press('Disable', flag);
     await page.locator('.change-entry').first().getByText('Pending').waitFor();
     await actor.selectOption('Sam');
@@ -145,10 +164,13 @@ async function checkDemo(browser, origin, prefix = '') {
     await tab('Integrations');
     await press('Retry');
     await button('Retry').waitFor({ state: 'hidden' });
+    await follow('Destinations');
     await button('Send test · Webhook').press('Enter');
+    await follow('Delivery attempts');
     await page.locator('td').getByText('Send test').first().waitFor();
     // E2E UI-22
     await tab('Modules');
+    await press('cards');
     await page.locator('.pin-panel select').first().selectOption('1.2.0');
     await press('Check versions');
     await dialog.getByText('Versions for CI').waitFor();
@@ -167,6 +189,9 @@ async function checkDemo(browser, origin, prefix = '') {
     await tab('Modules');
     await page.locator('.pin-line').first().getByText('1.2.0').first().waitFor();
     await page.reload();
+    await page.locator('.pin-line').first().waitFor();
+    assert.equal(new URL(page.url()).hash, '#/Wallet-iOS/Production/modules');
+    await tab('Releases');
     await button('Review release').waitFor();
     assert.equal(await page.locator('.latest h2').innerText(), 'v4');
     assert.deepEqual(

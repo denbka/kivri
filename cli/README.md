@@ -15,6 +15,46 @@ If a requested port becomes busy during setup, free it and repeat `init`. The in
 
 You can also install the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.1.3) with `npm install -g --ignore-scripts ./kivri-cli-0.1.3.tgz` after checking `SHA256SUMS`. Use `kivri --help` for a quick start, `kivri push --help` for release options and `kivri help all` for every command.
 
+## Deploy from the app
+
+This checkout adds `deploy`, `bundle` and `console`. The published 0.1.3 CLI uses [push](#push-a-signed-update). Install this checkout’s full archive built with `npm run pack:release` for the new commands. After local setup and a native rebuild, run them in the trusted app root.
+
+```sh
+kivri console
+kivri deploy --plan
+kivri deploy -p ios -c Staging -r 5 -m "Fix checkout" --preview
+kivri deploy -p ios -c Staging -r 5 -m "Fix checkout"
+kivri bundle list -p ios
+kivri bundle show v1 -p ios
+```
+
+The plan reads targets and linked defaults without running Metro, signing or contacting the server. Preview checks signed metadata. Only the fourth command submits an update. Use the returned label in place of v1. A protected release still needs independent review.
+
+One release targets one platform. Choose `-p` or use `-i` to confirm interactively. When specified, `-c` must match the deployment and `--app` must match the app in the selected profile. Both checks work on `bundle` too. On deploy, `-m` sets the message, `-f` marks the release mandatory and `-d` disables it. Push keeps its old flags. Use `--json` for CI and `kivri console --stop` to stop local Staging without losing data.
+
+### Manage a bundle
+
+Replace `v1` and `1` with the label and revision from `bundle show`. Local Staging includes a Console link to that revision. Sign in to view it.
+
+```sh
+kivri bundle list -p ios --search checkout
+kivri bundle update v1 -p ios -r 25 --expected-revision 1 --dry-run
+kivri bundle disable v1 -p ios --expected-revision 1 --dry-run
+```
+
+`--dry-run` reads history and shows the difference. To submit, remove it and confirm in the terminal. Use `--yes` with `--expected-revision` in CI. The server checks permissions and review rules on submission.
+
+`disable` stops new delivery and leaves installed copies in place. Use `enable` to resume. `update` accepts `-r`, `-m` or `--force-update true|false`. For automatic stages use `kivri rollout`.
+
+### Compare launches
+
+```sh
+kivri bundle compare -p ios
+kivri bundle compare v42 v41 -p ios --days 14 --json
+```
+
+The first command compares the latest signed bundle with its previous approved match on this platform, runtime and binary range. Pending or rejected candidates require an explicit choice of another bundle. For two labels, put the candidate first. For one label, the baseline is automatic. Check the sample before expanding delivery. A complete report is available under `comparison` in JSON. Without a matching pair the CLI reports the reason.
+
 ## Push a signed update
 
 After `init` and a native build, [log in](#profiles-settings-and-audit) and run this once in your trusted app checkout. Use the existing release PEM outside the app. On Unix it must be readable only by its owner.

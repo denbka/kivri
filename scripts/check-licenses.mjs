@@ -29,7 +29,7 @@ export function checkPackageLicense(project, archive) {
       read('package-lock.json'),
       'Repack the local workspace',
     );
-    assert.equal(member('local/scripts/local-service.mjs'), read('scripts/local-service.mjs'));
+    assert.equal(member('local/scripts/local-service.mjs'), read('src/local-service.mjs'));
   }
 }
 

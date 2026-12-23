@@ -90,7 +90,11 @@ function requireExpectedHash(expected, actual) {
     throw new CheckError('Package differs from --expected-hash. Review the build again.');
 }
 
-export async function releaseReact(pos, flags, { modulePolicy, saved, profiles, server } = {}) {
+export async function releaseReact(
+  pos,
+  flags,
+  { modulePolicy, saved, profiles, server, concise } = {},
+) {
   const [appName, depName] = pos;
   const dryRun = flags['dry-run'];
   const projectDir = resolve(flags['project-dir'] ?? '.');
@@ -150,6 +154,15 @@ export async function releaseReact(pos, flags, { modulePolicy, saved, profiles, 
   console.log(
     `Target ${appName} / ${depName} (${platform}, ${targetVersion}, ${runtime}, rollout ${rollout ?? 100}%)`,
   );
+  if (concise) {
+    const policy = [
+      flags.mandatory && 'Mandatory update',
+      flags.disabled && 'Starts disabled',
+      flags.audience && 'Audience filter',
+      flags.dev && 'Development build',
+    ].filter(Boolean);
+    if (policy.length) console.log(policy.join(' · '));
+  }
 
   // Archive layout: <root>/CodePush/<bundle + assets>. The client reads the
   // signature from exactly CodePush/.codepushrelease, and the package hash is
@@ -242,9 +255,13 @@ export async function releaseReact(pos, flags, { modulePolicy, saved, profiles, 
       flags,
       audience,
     });
-    console.log(`local package hash: ${localHash}`);
-    console.log(`signature:          ${proof ? 'RS256' : 'NONE — unsigned'}`);
-    console.log(`archive size:       ${(zipBuf.length / 1024).toFixed(1)} KiB`);
+    if (!concise) {
+      console.log(`local package hash: ${localHash}`);
+      console.log(`signature:          ${proof ? 'RS256' : 'NONE — unsigned'}`);
+      console.log(`archive size:       ${(zipBuf.length / 1024).toFixed(1)} KiB`);
+    } else if (dryRun || flags.out) {
+      console.log(`Signed ${(zipBuf.length / 1024).toFixed(1)} KiB · ${localHash}`);
+    }
     if (
       ((dryRun && flags.preview) || flags.out) &&
       existsSync(join(root, 'CodePush', 'now.modules.json'))
@@ -253,6 +270,7 @@ export async function releaseReact(pos, flags, { modulePolicy, saved, profiles, 
     if (dryRun) {
       const inspected = await inspectRelease({
         pos,
+        concise,
         server,
         flags,
         platform,
@@ -294,13 +312,18 @@ export async function releaseReact(pos, flags, { modulePolicy, saved, profiles, 
           `"kivri patch ${appName} ${depName} ${release.label} --disabled"`,
       );
     }
-    console.log(
-      `released ${release.label} → ${appName}/${depName} ` +
-        `(appVersion ${release.appVersion}, ${release.size} bytes` +
-        `${release.isMandatory ? ', mandatory' : ''}` +
-        `${release.rollout ? `, rollout ${release.rollout}%` : ''}` +
-        `${release.signed ? ', signed ✓' : ''})`,
-    );
+    if (concise)
+      console.log(
+        `Submitted ${release.label} · signed ${(zipBuf.length / 1024).toFixed(1)} KiB · ${localHash.slice(0, 12)}`,
+      );
+    else
+      console.log(
+        `released ${release.label} → ${appName}/${depName} ` +
+          `(appVersion ${release.appVersion}, ${release.size} bytes` +
+          `${release.isMandatory ? ', mandatory' : ''}` +
+          `${release.rollout ? `, rollout ${release.rollout}%` : ''}` +
+          `${release.signed ? ', signed ✓' : ''})`,
+      );
     showReview(release);
     return { ...release, nativeFingerprint };
   } finally {

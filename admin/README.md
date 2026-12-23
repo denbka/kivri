@@ -1,10 +1,14 @@
 # Kivri Console
 
-For the public demo, run `npm run site:dev` from the repository root and open **Try the Console demo**. The build in `vite.demo.config.ts` pairs the same screens with a simulated client from `src/demo/`. It has no login or API connection. Switch reviewers, approve a release, advance a rollout and roll back. Refresh or choose **Reset demo** to start over.
+For the public demo, run `npm run site:dev` from the repository root and open **Try the Console demo**. The build in `vite.demo.config.ts` pairs the same screens with a simulated client from `src/demo/`. It has no login or API connection. Switch reviewers, approve a release, advance a rollout and roll back. Reload to reset data on the same screen. **Reset demo** returns to the first release screen.
 
 ## Live Console
 
 Run `npm run demo:console` in the repository root to try an isolated API with four signed releases, a selective rollback and a pending flag change. Press Ctrl+C to remove the temporary data. For UI development use `npm run console:dev` with a local server. The default `/api` proxy targets `http://localhost:3000`. Set `CODEPUSH_SERVER_URL` to change the dev target. Set `VITE_DOCS_URL` at build time to add a Docs link. Serve production behind authenticated HTTPS. Personal keys stay in tab-scoped session storage. When the server advertises OIDC, **Continue with SSO** uses an HTTP-only cookie on the same origin. Sign out after use. Disable callback query logging at any upstream proxy.
+
+Deploy the complete `dist` directory together. Modules, flags, analytics and safety load their scripts the first time you open them. If a browser with an older build cannot load a section after an upgrade, use **Reload Console** to reopen the same location.
+
+To create a flag, enter the key under **Values**. Check **Delivery** for rollout, version, audience and experiment. Set the owner or expiry in **Details**. Each panel edits the same draft. When reviewing an upload, compare the visible package hash and scope before approval. **Archive details** contains the ZIP digest.
 
 ## Projects
 
@@ -32,11 +36,15 @@ Select an app and deployments for each scoped user. A team restriction limits ch
 
 ## Release flow
 
-1. Choose an app and deployment. In **Code signing**, register the offline signer's public key. For a planned rotation, ship updated app trust first, retain the previous key during migration and retire it when old packages can leave service. **Safety** shows the separate configuration signing public key for the SDK.
+In an empty deployment, pick **Plan**, **Preview**, **Submit** or **ZIP**. Copy one command for the [CLI built from source](../site/src/content/docs/docs/cli.md#deploy-from-the-app). A project supplies the platform. For a standalone app, choose it manually. Submit asks for confirmation in the terminal. Use **Edit JSON** only to enter or correct metadata.
+
+1. Choose an app and deployment. In **Safety → Keys & signing → Code signing**, register the offline signer's public key. For a planned rotation, ship updated app trust first, retain the previous key during migration and retire it when old packages can leave service. **Keys & signing** also shows the separate configuration signing public key for the SDK.
 2. Choose the CLI-generated ZIP and matching JSON. **Preview release** checks metadata before upload or promotion. Fix blockers and preview again. The reach estimate uses seven days of observed devices. Targeted releases can have no estimate. For immediate delivery, confirm the destination and rollout. In **Manage release → Edit release**, choose an audience and a manual share or 2–20 increasing automatic stages ending at 100%. Changing the plan restarts at the first stage. Turning automation off preserves the current share.
-3. **Safety** controls independent review. Production and Prod start protected. With a separate key, open the pending release, check the hash, signed scope, target, audience and rollout, then confirm the review before approving. You can also reject that revision.
-4. The ruler shows the configured share of eligible devices. Deployment totals include earlier releases. **Analytics** compares compatible releases over the selected period. Check reporting devices and percentage-point changes against the baseline. Health deltas require the minimum sample on both sides. Release data and analytics refresh every 30 seconds.
-5. **Pause** blocks future installs. For a signed rollback, generate the fresh authorization with the CLI and attach the JWT. Keep private keys offline. **Integrations** opts into server-configured destinations and shows attempts.
+3. **Safety → Approvals** controls independent review. Production and Prod start protected. With a separate key, open the pending release, check the hash, signed scope, target, audience and rollout, then confirm the review before approving. You can also reject that revision.
+4. The ruler shows the configured share of eligible devices. Deployment totals include earlier releases. **Analytics → Comparison** compares compatible releases over the selected period. Check reporting devices and percentage-point changes against the baseline. Health deltas require the minimum sample on both sides. Release data and analytics refresh every 30 seconds.
+5. **Pause** blocks future installs. For a signed rollback, generate the fresh authorization with the CLI and attach the JWT. Keep private keys offline. **Integrations** lists delivery attempts and retries. Open **Destinations** to select channels and events.
+
+**Release history** searches labels, binary versions, descriptions, runtimes and package hashes. Combine a search with a status filter. The current release stays fixed when you filter. Use **Latest release** to return. The URL remembers the section, leaving out searches, flag values and module drafts.
 
 ### Stop on sustained regression
 
@@ -44,17 +52,17 @@ Select this option under **Automatic rollout**. The rollout waits for an eligibl
 
 ## Modules
 
-Register a runtime in **Modules** after configuring release and configuration keys. Start with **One bundle** to keep an existing signed runtime. Use a fresh binary and runtime for separate delivery. Choose a module to inspect ownership, dependencies and versions or upload a signed team artifact. Validate the selected set and export its lock for the trusted signing job.
+Register a runtime in **Modules** after configuring release and configuration keys. Start with **One bundle** to keep an existing signed runtime. Use a fresh binary and runtime for separate delivery. Open **Runtime settings** to download the policy, manage owners or add another runtime. Choose a module to inspect dependencies and versions or upload a signed team artifact. **All modules** returns to the list with your choices. Validate the selected set and export its lock for the trusted signing job.
 
-Use the regular upload preview for the signed ZIP and JSON sidecar. Inspect each changed module and required owner in the release details. Compare versions and ownership against the recorded base. An affected owner can reject the candidate. Otherwise collect owner approvals, then finalize with an independent reviewer. To roll back one module, select its earlier version, preserve the other pins, and sign a fresh set. **Analytics** groups module loads and errors by release and version.
+Use the regular upload preview for the signed ZIP and JSON sidecar. Inspect each changed module and required owner in the release details. Compare versions and ownership against the recorded base. An affected owner can reject the candidate. Otherwise collect owner approvals, then finalize with an independent reviewer. To roll back one module, select its earlier version, preserve the other pins, and sign a fresh set. **Analytics → Modules** groups module loads and errors by release and version.
 
 ## Flags & config
 
-Use **Copy review link** to share a release revision or a setting change. The recipient signs in with their own role. Stale release links require reopening the history. **Analytics** links review activity back to the corresponding settings diff.
+Use **Copy review link** to share a release revision or a setting change. The recipient signs in with their own role. Stale release links require reopening the history. **Analytics → Events** links review activity back to the corresponding settings diff.
 
-Enable **Settings review** in **Safety**. Under **Change history** compare before and after, approve or reject as another identity, or restore a previous value as a new change. **Use fallback now** immediately disables the live rule and cancels pending edits. Devices receive the change on their next refresh.
+Enable **Settings review** in **Safety → Approvals**. Under **Change history** compare before and after, approve or reject as another identity, or restore a previous value as a new change. **Use fallback now** immediately disables the live rule and cancels pending edits. Devices receive the change on their next refresh.
 
-Set the owner and local expiry. Search by key, owner or goal. Filter for expiry within seven days or 30 days without edits or exposures. **Archive** keeps the fallback available. **Restore** respects expiry, targeting and enabled state. If another editor changes the revision, reopen the setting before retrying.
+Select a key to inspect its value, fallback and exposures. Set the owner and local expiry. Search by key, owner or goal. Filter for expiry within seven days or 30 days without edits or exposures. **Archive** keeps the fallback available. **Restore** respects expiry, targeting and enabled state. If another editor changes the revision, reopen the setting before retrying.
 
 For **Track experiment**, choose distinct flag values and 1–99% rollout. Set a goal and a minimum of 5–1,000,000 devices per variant (default 20). In the app, report exposure before conversion. Open **Experiment** for the last 30 days. Both variants must reach the minimum before rates appear. Changing the split, targeting, values, goal or minimum resets the comparison. The owner can change without losing the sample.
 
@@ -65,9 +73,9 @@ Run from the repository root with Node 24, installed workspaces, Chrome and Open
 ```sh
 npm run build && npm run sdk:build && npm run console:build
 npm ci --ignore-scripts --prefix site
-NODE_PATH=./site/node_modules PLAYWRIGHT_CHANNEL=chrome node --test admin/tests/*.cjs
+NODE_PATH=./site/node_modules PLAYWRIGHT_CHANNEL=chrome node --test tests/console/*.cjs
 ```
 
-For an accessibility pass, set `ADMIN_TEST_AXE` to an absolute path to a trusted local `axe.min.js` before running the browser tests. Set `ADMIN_TEST_SCREENSHOTS` and `NOW_ADMIN_SHOTS` to empty temporary directories for the release and module screenshots respectively. To verify the production image in both Docker recovery profiles, run `node infra/qa/production.mjs --console`. The shipped Nginx configuration uses [header inheritance](https://nginx.org/en/docs/http/ngx_http_headers_module.html#add_header_inherit) to preserve headers on static assets.
+After both documentation builds, `npm run test:browser` checks the six entry screens for crowding, 17 screens at ten widths in both themes and the three languages, plus key workflows in the API and static demos. See [measurements](../METRICS.md). For an accessibility pass, set `ADMIN_TEST_AXE` to an absolute path to a trusted local `axe.min.js` before running the browser tests. Set `ADMIN_TEST_SCREENSHOTS` and `NOW_ADMIN_SHOTS` to empty temporary directories for the release and module screenshots respectively. To verify the production image in both Docker recovery profiles, run `node infra/qa/production.mjs --console`. The shipped Nginx configuration uses [header inheritance](https://nginx.org/en/docs/http/ngx_http_headers_module.html#add_header_inherit) to preserve headers on static assets.
 
 [Design notes](DESIGN.md) · [Space Grotesk license](public/fonts/SpaceGrotesk-OFL.txt)

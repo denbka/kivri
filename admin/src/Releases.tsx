@@ -1,46 +1,35 @@
-import { releaseLink, type ReviewLink } from './routes';
+import { approved, expired, trusted, liveLabels, releaseState } from './releaseStatus';
+import { releaseLink, screenLink, type ReviewLink } from './routes';
 import { Contents, endorsed, OwnerReview } from './modules/Contents';
 import { useI18n } from './i18n';
 import { automatic, Regression, RolloutPlan, validStages } from './RolloutPlan';
 import { FirstRelease } from './FirstRelease';
-import { useState } from 'react';
+import { ReviewFacts } from './ReviewFacts';
+import { useEffect, useRef, useState } from 'react';
 import { Target, parseAudience } from './Controls';
 import { useAccess } from './access';
 import { Icon } from './Icon';
-import { api, ApiError, Deployment, Metrics, Release, Signing, ReleasePatch } from './api';
+import {
+  api,
+  ApiError,
+  Deployment,
+  Metrics,
+  Platform,
+  Release,
+  Signing,
+  ReleasePatch,
+} from './api';
 import { Confirm, Copy, Modal, useAction } from './ui';
-
-const approved = (r: Release) => r.approval === 'none' || r.approval === 'approved';
-const expired = (r: Release) => !!r.scope && r.scope.expires * 1000 <= Date.now();
-
-export function trusted(r: Release, signing: Signing | null) {
-  if (!signing) return false;
-  if (!signing.enabled) return !r.runtime;
-  return (
-    !!r.signed &&
-    !!r.signingKeyId &&
-    (r.signingKeyId === signing.keyId ||
-      (!!r.runtime && r.signingKeyId === signing.previousKeyId))
-  );
-}
-
-function state(r: Release, live: boolean, signing: Signing | null) {
-  if (r.approval === 'rejected') return 'rejected';
-  if (expired(r)) return 'expired';
-  if (r.stoppedAt) return 'stopped';
-  if (!signing) return 'checkingKey';
-  if (!trusted(r, signing)) return 'keyMismatch';
-  if (r.approval === 'pending') return 'pendingReview';
-  if (r.isDisabled) return 'disabled';
-  return live ? 'live' : 'previous';
-}
 
 function Status({ r, live, signing }: { r: Release; live: boolean; signing: Signing | null }) {
   const { t } = useI18n();
 
-  const label = state(r, live, signing);
+  const label = releaseState(r, live, signing);
   return (
-    <span className={'tag' + (label === 'live' ? ' solid' : label === 'previous' ? ' dim' : '')}>
+    <span
+      data-state={label}
+      className={'tag' + (label === 'live' ? ' solid' : label === 'previous' ? ' dim' : '')}
+    >
       {label === 'live' && <i />}
       {label === 'pendingReview' && <Icon name="time" size={14} />}
       {label === 'stopped' && <Icon name="pause" size={14} />}
@@ -93,8 +82,11 @@ function Reach({ r, live }: { r: Release; live: boolean }) {
 }
 
 export function Releases({
+  guide,
+  history,
   link,
   app,
+  platform,
   deployment,
   releases,
   metrics,
@@ -104,6 +96,9 @@ export function Releases({
   onPromote,
   onUpload,
 }: {
+  guide?: React.ReactNode;
+  platform?: Platform;
+  history: boolean;
   link?: Extract<ReviewLink, { kind: 'release' }>;
   signing: Signing | null;
   app: string;
@@ -115,12 +110,13 @@ export function Releases({
   onPromote?: () => void;
   onUpload: () => void;
 }) {
-  const { t, fmt, event } = useI18n();
+  const { t, fmt } = useI18n();
 
   const { operate, review, me } = useAccess();
   const linked =
     link && releases.find((r) => r.label === link.label && r.revision === link.revision);
-  const [detail, setDetail] = useState<Release | undefined>(linked);
+  const [opened, setDetail] = useState<Release>();
+  const detail = linked ?? opened;
   const closeDetails = () => {
     setDetail(undefined);
     link?.dismiss();
@@ -131,25 +127,14 @@ export function Releases({
     </div>
   );
   const [pause, setPause] = useState<Release>();
+  useEffect(() => {
+    setDetail(undefined);
+    setPause(undefined);
+  }, [history]);
   const { run } = useAction();
   const dep = deployment.name;
   const latest = releases[0];
-  const live = new Set<string>();
-  const covered = new Set<string>();
-  for (const r of releases) {
-    const target = [r.runtime, r.appVersion, r.scope?.platform].join('|');
-    if (
-      !trusted(r, signing) ||
-      !approved(r) ||
-      r.stoppedAt ||
-      r.isDisabled ||
-      expired(r) ||
-      covered.has(target)
-    )
-      continue;
-    if ((r.rollout ?? 100) === 100 && !r.audience) covered.add(target);
-    live.add(r.label);
-  }
+  const live = liveLabels(releases, signing);
   const eligible = latest && live.has(latest.label);
   const reviewable = (r: Release) =>
     review && r.approval === 'pending' && r.requestedBy !== me.id && r.submittedBy !== me.id;
@@ -167,8 +152,8 @@ export function Releases({
           r.packageHash !== latest.packageHash,
       );
   const toolbar = (
-    <div className="row section">
-      <h2>{t.releaseHistory}</h2>
+    <div className="row section release-tools">
+      <h2>{!latest ? t.noReleases(dep) : history ? t.releaseHistory : t.latestReleaseTitle}</h2>
       <button
         className="btn ghost sm"
         aria-label={t.refreshReleases}
@@ -178,8 +163,14 @@ export function Releases({
         <Icon name="refresh" />
       </button>
       <span className="spacer" />
+      {(history || latest) && (
+        <a className="btn ghost" href={screenLink(app, dep, history ? 'releases' : 'history')}>
+          <Icon name={history ? 'back' : 'history'} />
+          {history ? t.latestReleaseTitle : t.releaseHistory}
+        </a>
+      )}
       {operate && (
-        <button className="btn primary" onClick={onUpload}>
+        <button className={'btn' + (!latest || history ? ' primary' : '')} onClick={onUpload}>
           <Icon name="upload" />
           {t.uploadRelease}
         </button>
@@ -191,137 +182,108 @@ export function Releases({
       <>
         {unavailable}
         {toolbar}
-        <FirstRelease app={app} deployment={deployment} signing={signing} />
+        <FirstRelease app={app} platform={platform} deployment={deployment} signing={signing} />
       </>
     );
   return (
     <>
       {unavailable}
-      <div className="latest">
-        <div className="release-heading">
-          <div>
-            <div className="row">
-              <h2>{latest.label}</h2>
-              <Status signing={signing} r={latest} live={eligible} />
-              <span className="muted">{latest.signed ? t.signed : t.unsigned}</span>
-              {latest.isMandatory && <span className="muted">{t.mandatory}</span>}
-              {latest.audience && <span className="muted">{t.targeted}</span>}
-            </div>
-            <div className="row subline">
-              <span>{latest.runtime || t.legacy}</span>
-              <span>
-                {t.binary} {latest.appVersion}
-              </span>
-              <time dateTime={latest.releasedAt} title={fmt.date(latest.releasedAt)}>
-                {fmt.when(latest.releasedAt)}
-              </time>
-            </div>
-          </div>
-          <div className="row">
-            {operate && eligible && (
-              <button className="btn" onClick={() => setPause(latest)}>
-                <Icon name="pause" size={14} />
-                {t.pause}
-              </button>
-            )}
-            <button
-              className={'btn' + (reviewable(latest) ? ' primary' : '')}
-              onClick={() => setDetail(latest)}
-            >
-              {reviewable(latest) ? t.reviewRelease : operate ? t.manageRelease : t.viewDetails}
-            </button>
-          </div>
-        </div>
-        {latest.description && <p className="release-description">{latest.description}</p>}
-        <Reach r={latest} live={eligible} />
-        <Regression r={latest} />
-        <div className="release-footer">
-          <span className="muted">
-            {latest.approval === 'pending'
-              ? latest.requestedBy === me.id || latest.submittedBy === me.id
-                ? t.reviewOwn
-                : t.waitingReviewer
-              : latest.isDisabled || latest.stoppedAt
-                ? t.newInstallsBlocked
-                : latest.automation?.enabled
-                  ? t.automaticRollout
-                  : latest.approval === 'approved'
-                    ? t.approvedRelease
-                    : deployment.protected
-                      ? t.changesNeedReview
-                      : t.manual}
-          </span>
-          {operate && (
-            <div className="row">
-              {rollback && (
-                <button className="btn ghost sm" onClick={() => onRollbackTo(rollback)}>
-                  <Icon name="rollback" size={15} />
-                  {t.rollbackTo(rollback.label)}
-                </button>
-              )}
-              {onPromote &&
-                !latest.composition &&
-                approved(latest) &&
-                trusted(latest, signing) &&
-                !latest.stoppedAt &&
-                !expired(latest) && (
-                  <button className="btn sm" onClick={onPromote}>
-                    {t.promote}
-                    <Icon name="forward" size={14} />
+      {toolbar}
+      {history ? (
+        <ReleaseHistory releases={releases} live={live} signing={signing} open={setDetail} />
+      ) : (
+        <>
+          <div className="latest">
+            <div className="release-heading">
+              <div>
+                <div className="row">
+                  <h2>{latest.label}</h2>
+                  <Status signing={signing} r={latest} live={eligible} />
+                  <span className="muted">{latest.signed ? t.signed : t.unsigned}</span>
+                  {latest.isMandatory && <span className="muted">{t.mandatory}</span>}
+                  {latest.audience && <span className="muted">{t.targeted}</span>}
+                </div>
+                <div className="row subline">
+                  <span>{latest.runtime || t.legacy}</span>
+                  <span>
+                    {t.binary} {latest.appVersion}
+                  </span>
+                  <time dateTime={latest.releasedAt} title={fmt.date(latest.releasedAt)}>
+                    {fmt.when(latest.releasedAt)}
+                  </time>
+                </div>
+              </div>
+              <div className="row">
+                {operate && eligible && (
+                  <button className="btn" onClick={() => setPause(latest)}>
+                    <Icon name="pause" size={14} />
+                    {t.pause}
                   </button>
                 )}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="totals">
-        <span>{t.totals}</span>
-        {(['downloaded', 'installed', 'failed'] as const).map((key) => (
-          <span key={key}>
-            <b>{metrics?.[key] == null ? '—' : fmt.number(metrics[key])}</b>{' '}
-            {fmt.total(key, metrics?.[key] ?? null)}
-          </span>
-        ))}
-      </div>
-      {toolbar}
-      <table className="table history">
-        <thead>
-          <tr>
-            <th>{t.release}</th>
-            <th>{t.target}</th>
-            <th>{t.status}</th>
-            <th>{t.rolloutColumn}</th>
-            <th className="hide-sm">{t.released}</th>
-            <th aria-label={t.details} />
-          </tr>
-        </thead>
-        <tbody>
-          {releases.map((r) => (
-            <tr key={r.label} className="release" onClick={() => setDetail(r)}>
-              <td>
-                <button className="label-cell" aria-label={t.releaseLabel(r.label)}>
-                  {r.label}
+                <button className="btn primary" onClick={() => setDetail(latest)}>
+                  {reviewable(latest)
+                    ? t.reviewRelease
+                    : operate
+                      ? t.manageRelease
+                      : t.viewDetails}
                 </button>
-                <div className="desc muted">{r.description || event(r.releaseMethod)}</div>
-              </td>
-              <td>
-                {r.appVersion}
-                <div className="muted">{r.runtime || t.legacy}</div>
-              </td>
-              <td>
-                <Status signing={signing} r={r} live={live.has(r.label)} />
-              </td>
-              <td>{fmt.percent(r.rollout ?? 100)}</td>
-              <td className="hide-sm muted" title={fmt.date(r.releasedAt)}>
-                {fmt.when(r.releasedAt)}
-              </td>
-              <td>
-                <Icon name="caret" size={14} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            </div>
+            {latest.description && <p className="release-description">{latest.description}</p>}
+            <Reach r={latest} live={eligible} />
+            <Regression r={latest} />
+            <div className="release-footer">
+              {guide ?? (
+                <span className="muted">
+                  {latest.approval === 'pending'
+                    ? latest.requestedBy === me.id || latest.submittedBy === me.id
+                      ? t.reviewOwn
+                      : t.waitingReviewer
+                    : latest.isDisabled || latest.stoppedAt
+                      ? t.newInstallsBlocked
+                      : latest.automation?.enabled
+                        ? t.automaticRollout
+                        : latest.approval === 'approved'
+                          ? t.approvedRelease
+                          : deployment.protected
+                            ? t.changesNeedReview
+                            : t.manual}
+                </span>
+              )}
+              {operate && (
+                <div className="row">
+                  {rollback && (
+                    <button className="btn ghost sm" onClick={() => onRollbackTo(rollback)}>
+                      <Icon name="rollback" size={15} />
+                      {t.rollbackTo(rollback.label)}
+                    </button>
+                  )}
+                  {onPromote &&
+                    !latest.composition &&
+                    approved(latest) &&
+                    trusted(latest, signing) &&
+                    !latest.stoppedAt &&
+                    !expired(latest) && (
+                      <button className="btn sm" onClick={onPromote}>
+                        {t.promote}
+                        <Icon name="forward" size={14} />
+                      </button>
+                    )}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="totals">
+            <span>{t.totals}</span>
+            {(['downloaded', 'installed', 'failed'] as const).map((key) => (
+              <span key={key}>
+                <b>{metrics?.[key] == null ? '—' : fmt.number(metrics[key])}</b>{' '}
+                {fmt.total(key, metrics?.[key] ?? null)}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
       {pause && (
         <Confirm
           title={t.pauseQuestion(pause.label, dep)}
@@ -363,6 +325,126 @@ export function Releases({
   );
 }
 
+function ReleaseHistory({
+  releases,
+  live,
+  signing,
+  open,
+}: {
+  releases: Release[];
+  live: Set<string>;
+  signing: Signing | null;
+  open: (r: Release) => void;
+}) {
+  const { t, fmt, event } = useI18n();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<ReturnType<typeof releaseState> | ''>('');
+  const input = useRef<HTMLInputElement>(null);
+
+  // Determine live coverage across the full feed before filtering it.
+  const text = query.trim().toLowerCase();
+  const rows = releases.map(
+    (r) => ({ r, status: releaseState(r, live.has(r.label), signing) }) as const,
+  );
+  const options = new Set(rows.map(({ status }) => status));
+  if (filter) options.add(filter);
+  const matches = rows.filter(
+    ({ r, status }) =>
+      (!filter || filter === status) &&
+      (!text ||
+        [r.label, r.description, r.runtime, r.appVersion, r.packageHash].some((part) =>
+          part?.toLowerCase().includes(text),
+        )),
+  );
+
+  function clear() {
+    setQuery('');
+    setFilter('');
+    input.current?.focus();
+  }
+
+  return (
+    <>
+      <div className="row history-filters">
+        <label className="history-search">
+          <Icon name="search" />
+          <input
+            ref={input}
+            className="input"
+            type="search"
+            aria-label={t.searchRelease}
+            placeholder={t.searchRelease}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <select
+          className="select compact"
+          aria-label={t.releaseStatus}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value as typeof filter)}
+        >
+          <option value="">{t.anyStatus}</option>
+          {[...options].map((s) => (
+            <option key={s} value={s}>
+              {t[s]}
+            </option>
+          ))}
+        </select>
+        {(filter || query) && (
+          <button className="btn ghost sm" onClick={clear}>
+            {t.clearFilters}
+          </button>
+        )}
+      </div>
+      {!matches.length ? (
+        <p className="empty" role="status">
+          {t.releasesNotFound}
+        </p>
+      ) : (
+        <table className="table history" aria-label={t.releaseHistory}>
+          <thead>
+            <tr>
+              <th>{t.release}</th>
+              <th>{t.target}</th>
+              <th>{t.status}</th>
+              <th>{t.rolloutColumn}</th>
+              <th className="hide-sm">{t.released}</th>
+              <th aria-label={t.details} />
+            </tr>
+          </thead>
+          <tbody>
+            {matches.map(({ r }) => (
+              <tr key={r.label} className="release" onClick={() => open(r)}>
+                <td>
+                  <button className="label-cell" aria-label={t.releaseLabel(r.label)}>
+                    {r.label}
+                  </button>
+                  <div className="desc muted">{r.description || event(r.releaseMethod)}</div>
+                </td>
+                <td>
+                  {r.appVersion}
+                  <div className="muted">{r.runtime || t.legacy}</div>
+                </td>
+                <td>
+                  <Status signing={signing} r={r} live={live.has(r.label)} />
+                </td>
+                <td>{fmt.percent(r.rollout ?? 100)}</td>
+                <td className="hide-sm muted" title={fmt.date(r.releasedAt)}>
+                  {fmt.when(r.releasedAt)}
+                </td>
+                <td>
+                  <Icon name="caret" size={14} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
 export function Details({
   app,
   deployment,
@@ -384,7 +466,7 @@ export function Details({
   onSaved: () => void;
   rollback?: () => void;
 }) {
-  const { t, fmt, event } = useI18n();
+  const { t, fmt } = useI18n();
 
   const { operate, review, me } = useAccess();
   const next = r.automation?.steps.find((n) => n > (r.rollout ?? 100));
@@ -419,124 +501,34 @@ export function Details({
       </div>
       {r.description && <p>{r.description}</p>}
       <Regression r={r} />
-      <dl className="kv">
-        <dt>{t.review}</dt>
-        <dd>
-          {r.approval === 'none'
-            ? t.notRequired
-            : r.approval === 'approved'
-              ? t.reviewApproved
-              : r.approval === 'pending'
-                ? t.reviewPending
-                : t.reviewRejected}{' '}
-          ({t.revision} {r.revision})
-        </dd>
-        {r.submittedBy && r.submittedBy !== r.requestedBy && (
-          <>
-            <dt>{t.submittedBy}</dt>
-            <dd className="mono">{r.submittedBy}</dd>
-          </>
-        )}
-        {r.requestedBy && (
-          <>
-            <dt>{t.requestedBy}</dt>
-            <dd className="mono">{r.requestedBy}</dd>
-          </>
-        )}
-        {r.reviewedBy && (
-          <>
-            <dt>{t.reviewedBy}</dt>
-            <dd className="mono">{r.reviewedBy}</dd>
-          </>
-        )}
-        <dt>{t.target}</dt>
-        <dd>
-          {r.appVersion} / {r.runtime || t.legacy}
-        </dd>
-        <dt>{t.rollout}</dt>
-        <dd>
-          {fmt.percent(r.rollout ?? 100)} {r.isMandatory ? t.mandatoryShort : t.optional}{' '}
-          {r.isDisabled && t.disabledShort}
-        </dd>
-        <dt>{t.audience}</dt>
-        <dd>{r.audience ? <code>{JSON.stringify(r.audience)}</code> : t.everyone}</dd>
-        {r.automation?.enabled && (
-          <>
-            <dt>{t.stages}</dt>
-            <dd>{r.automation.steps.map(fmt.percent).join(' / ')}</dd>
-            <dt>{t.autoLimit}</dt>
-            <dd>
-              {fmt.percent(r.automation.autoLimit ?? 100)}
-              {next && next > (r.automation.autoLimit ?? 100) && approved(r) && !r.isDisabled && (
-                <div>
-                  <small>{t.autoLimitHelp}</small>
-                  {review && ![r.submittedBy, r.requestedBy].includes(me.id) && (
-                    <button
-                      className="btn"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          await api.confirmStage(app, dep, r);
-                          onSaved();
-                        }, t.confirmedStage)
-                      }
-                    >
-                      {t.confirmNext} {fmt.percent(next)}
-                    </button>
-                  )}
-                </div>
+      <ReviewFacts
+        r={r}
+        stageAction={
+          r.automation?.enabled &&
+          next &&
+          next > (r.automation.autoLimit ?? 100) &&
+          approved(r) &&
+          !r.isDisabled && (
+            <div>
+              <small>{t.autoLimitHelp}</small>
+              {review && ![r.submittedBy, r.requestedBy].includes(me.id) && (
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await api.confirmStage(app, dep, r);
+                      onSaved();
+                    }, t.confirmedStage)
+                  }
+                >
+                  {t.confirmNext} {fmt.percent(next)}
+                </button>
               )}
-            </dd>
-            <dt>{t.advanceAfter}</dt>
-            <dd>
-              {t.advanceCriteria(
-                fmt.number(r.automation.intervalMinutes),
-                fmt.devices(r.automation.minDevices),
-                fmt.percent(r.automation.failurePercent),
-              )}
-            </dd>
-            {r.stageStartedAt && approved(r) && (
-              <>
-                <dt>{t.stageStarted}</dt>
-                <dd>{fmt.date(r.stageStartedAt)}</dd>
-              </>
-            )}
-          </>
-        )}
-        {r.scope && (
-          <>
-            <dt>{t.sequence}</dt>
-            <dd>{r.scope.sequence}</dd>
-            <dt>{t.authorized}</dt>
-            <dd>
-              {r.scope.platform} / {r.scope.deployments.join(', ')}
-            </dd>
-            <dt>{t.expires}</dt>
-            <dd>{fmt.date(r.scope.expires * 1000)}</dd>
-          </>
-        )}
-        <dt>{t.packageHash}</dt>
-        <dd>
-          <code>{r.packageHash}</code>
-          <Copy text={r.packageHash} label={t.copyHash} />
-        </dd>
-        <dt>{t.signature}</dt>
-        <dd>{r.signed ? <code>RS256 {r.signingKeyId}</code> : t.unsigned}</dd>
-        <dt>{t.archiveHash}</dt>
-        <dd className="mono">{r.blobSha256 ?? '—'}</dd>
-        <dt>{t.size}</dt>
-        <dd>{fmt.bytes(r.size)}</dd>
-        <dt>{t.method}</dt>
-        <dd>
-          {event(r.releaseMethod)}
-          {r.originalLabel &&
-            t.fromSource(
-              (r.originalDeployment ? r.originalDeployment + '/' : '') + r.originalLabel,
-            )}
-        </dd>
-        <dt>{t.released}</dt>
-        <dd>{fmt.date(r.releasedAt)}</dd>
-      </dl>
+            </div>
+          )
+        }
+      />
       {r.composition && (
         <>
           <Contents graph={r.composition} />

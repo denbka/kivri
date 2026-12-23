@@ -1,9 +1,30 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { checkDiscovery } from './check-discovery.mjs';
 import { checkSearch } from './check-search.mjs';
 import { checkSiteLicenses } from '../../scripts/check-licenses.mjs';
 import assert from 'node:assert/strict';
+
+// E2E DOC-22
+// Exercise Astro's actual SVG optimizer while the site pins a newer selector
+// engine. Keep the two paths distinct so a selector matching both fails.
+function checkSvgSelectors() {
+  const local = createRequire(import.meta.url);
+  const { optimize } = createRequire(local.resolve('astro'))('svgo');
+  const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 17">
+    <style>g.mark > path:first-child {fill:#087268} path.stroke {stroke:#f88030}</style>
+    <g class="mark"><path d="M1 0h8v9z"/><path class="stroke" d="M12 0l3 5z"/></g>
+  </svg>`;
+  const paths = optimize(icon).data.match(/<path\b[^>]+>/g);
+  assert.equal(paths?.length, 2);
+  assert.match(paths[0], /#087268/);
+  assert.doesNotMatch(paths[0], /#f88030/);
+  assert.match(paths[1], /#f88030/);
+  assert.doesNotMatch(paths[1], /#087268/);
+}
+
+checkSvgSelectors();
 
 for (const root of ['site/dist', 'site/dist-docs']) {
   const standalone = root.endsWith('-docs');
@@ -116,6 +137,7 @@ const all = [...automated, ...catalog('field-checks.md')];
 assert.equal(new Set(all).size, all.length, 'Duplicate E2E case ID in documentation');
 const referenced = [];
 const files = [
+  'site/scripts/check-docs.mjs',
   'site/scripts/browser-check.cjs',
   'site/scripts/demo-check.cjs',
   'site/scripts/check-pages.mjs',
@@ -125,7 +147,7 @@ const files = [
   'infra/qa/mobile/example.test.mjs',
   'infra/qa/mobile/init.test.mjs',
 ];
-for (const dir of ['tests', 'admin/tests', 'site/mcp/tests']) {
+for (const dir of ['tests', 'tests/console', 'site/mcp/tests']) {
   for (const name of readdirSync(dir).filter((name) => /\.[mc]js$/.test(name)))
     files.push(join(dir, name));
 }

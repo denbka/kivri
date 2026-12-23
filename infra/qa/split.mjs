@@ -3,7 +3,7 @@ import { generateKeyPairSync, createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createClient } from '../../sdk/dist/index.js';
-import { deviceStore } from '../../scripts/sandbox.mjs';
+import { deviceStore } from '../../src/sandbox.mjs';
 
 const target = ['Fixture', 'Stage'];
 const runtime = 'android-split';

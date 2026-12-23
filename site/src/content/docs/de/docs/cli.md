@@ -45,6 +45,46 @@ npx --no-install kivri init --undo
 npm install --ignore-scripts
 ```
 
+## Aus der App bereitstellen [#deploy-from-the-app]
+
+**Build aus dem Quellcode.** Verwenden Sie für die npm-Version 0.1.3 [push](#push-a-signed-update). Für die neuen Befehle installieren Sie die Abhängigkeiten von Kivri und führen im Repository `npm run pack:release` aus. Installieren Sie das CLI-Archiv aus `artifacts/` anstelle der npm-Version in einer Testkopie Ihrer App. Richten Sie [lokales Staging](#local-staging) ein und erstellen Sie die native App neu. Verwenden Sie lokal `npx --no-install kivri` oder global die CLI aus demselben Archiv.
+
+Prüfen Sie zuerst das Ziel. Der Plan liest Profile und Verknüpfungen ohne Metro, Signatur oder Netzwerk. Die Vorschau baut das Paket und sendet signierte Metadaten zur Prüfung. Beide Befehle lassen den Release-Verlauf unverändert.
+
+```sh
+kivri deploy --plan
+kivri deploy -p ios -c Staging -r 5 --preview
+```
+
+Senden Sie das Release nach der Prüfung. Ersetzen Sie `v1` durch das ausgegebene Label.
+
+```sh
+kivri deploy -p ios -c Staging -r 5 -m "Fix checkout"
+kivri bundle list -p ios
+kivri bundle show v1 -p ios
+```
+
+- `deploy` übernimmt Binärversion und Umgebung aus dem Profil. Wählen Sie bei zwei Plattformen `-p` oder bestätigen Sie interaktiv mit `-i`. Jeder Aufruf erstellt ein Release. `-c` prüft die Umgebung. Für `deploy` und `bundle` prüft `--app` zusätzlich den App-Namen. Beide Optionen lassen das Profil unverändert.
+- Bei `deploy` setzt `-m` die Nachricht, `-d` deaktiviert das neue Release und `-f` erzwingt das Update. Bei `push` steht `-m` weiter für Pflichtupdates und `-d` für die Beschreibung. `-r` akzeptiert 1–100 %, standardmäßig gilt die Verknüpfung oder 100 %. Freigaben bleiben erforderlich, wenn konfiguriert.
+- `bundle list` zeigt bis zu zehn signierte Releases der Plattform und Umgebung über alle Runtimes. Mit `--limit` sehen Sie bis zu 100, mit `ls` den gesamten Verlauf. Für CI verwenden Sie `--json`.
+- `kivri console` startet die installierte lokale Console oder zeigt ihre Adresse. `--check` prüft sie, `--stop` stoppt sie und behält die Daten. Liefern Sie lokale Profile nie aus.
+
+### Release verwalten [#manage-a-bundle]
+
+Ersetzen Sie `v1` und `1` durch Label und Revision aus `bundle show`. Im lokalen Staging führt ein Link zu dieser Revision in der Console. Melden Sie sich dafür an.
+
+```sh
+kivri bundle list -p ios --search checkout
+kivri bundle update v1 -p ios -r 25 --expected-revision 1 --dry-run
+kivri bundle disable v1 -p ios --expected-revision 1 --dry-run
+```
+
+`--dry-run` liest den Verlauf und zeigt die Änderungen. Entfernen Sie die Option zum Speichern und bestätigen Sie im Terminal. In CI verwenden Sie `--yes` mit `--expected-revision`. Der Server prüft Berechtigungen und Freigaberegeln beim Speichern.
+
+`disable` stoppt neue Auslieferungen. Installierte Kopien bleiben auf den Geräten. Mit `enable` setzen Sie die Auslieferung fort. `update` akzeptiert `-r`, `-m` oder `--force-update true|false`. Automatische Stufen verwalten Sie mit `kivri rollout`.
+
+Prüfen Sie nach zwei kompatiblen Releases Startfehler und Stichprobengröße mit [`kivri bundle compare -p ios`](/de/docs/comparison/), bevor Sie den Rollout erweitern.
+
 ## Signiertes Update senden [#push-a-signed-update]
 
 Öffnen Sie nach der [SDK-Einrichtung](/de/docs/sdk/#connect-a-native-project) die vertrauenswürdige Arbeitskopie Ihrer App. Verknüpfen Sie einen vorhandenen Release-Schlüssel einmalig. Bewahren Sie die PEM-Datei außerhalb des Repositorys auf und erlauben Sie nur dem Eigentümer den Zugriff (Modus 600 unter Unix). Bei einer einzelnen Plattform können Sie `-p` weglassen.

@@ -35,7 +35,7 @@ const readInput = z.strictObject({
 });
 
 const helpInput = z.strictObject({
-  topic: z.enum(['overview', 'push', 'module', 'all']).optional(),
+  topic: z.enum(['overview', 'deploy', 'bundle', 'console', 'push', 'module', 'all']).optional(),
 });
 
 function createServer(catalog) {
@@ -106,7 +106,7 @@ function createServer(catalog) {
     {
       title: 'Read Kivri CLI help',
       description:
-        'Read the packaged CLI help. Use "push" for signing an update, "module" for modules or "all" for the full reference. This tool cannot run commands or inspect projects.',
+        'Read the packaged CLI help. Use "deploy" for app updates, "bundle" for history, "console" for local Staging or "all" for every command. This tool cannot run commands or inspect projects.',
       annotations,
       inputSchema: helpInput,
     },

@@ -289,6 +289,13 @@ test('installed CLI version and module help are local and do not require a login
   // E2E CLI-20
   const overview = cli('--help');
   assert(overview.split('\n').length <= 25);
+  assert(overview.trim().split(/\s+/).length <= 70);
+  for (const topic of ['deploy', 'bundle', 'console']) {
+    assert(overview.includes('kivri ' + topic));
+    assert.equal(cli(topic, '--help'), cli('help', topic));
+    assert(cli('help', 'all').includes(cli(topic, '--help').trim()));
+  }
+  assert.match(cli('deploy', '--help'), /--channel/);
   assert.match(overview, /kivri push Wallet 1\.0\.0/);
   assert.match(overview, /help all/);
   const push = cli('push', '--help');

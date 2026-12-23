@@ -7,7 +7,7 @@ Solange ein Team die App betreut, genügen [signierte OTA-Updates](/de/docs/sign
 
 ## Gezieltes Rollback [#try-a-selective-rollback]
 
-Starten Sie nach der [lokalen Einrichtung](/de/docs/signed-ota/#run-the-local-demo) `npm run demo:console`. Öffnen Sie die angezeigte Adresse und verwenden Sie `operator` aus der temporären Datei. Vergleichen Sie v3 und v4 in der Modulliste. Training kehrt zu 1.0.0 zurück, Progress bleibt bei 1.1.0. Beenden Sie mit Strg+C. Im Terminal genügt `npm run demo:modules`.
+Starten Sie nach der [lokalen Einrichtung](/de/docs/signed-ota/#run-the-local-demo) `npm run demo:console`. Öffnen Sie die angezeigte Adresse und verwenden Sie `operator` aus der temporären Datei. Vergleichen Sie v3 und v4 unter **Analysen → Module**. Training kehrt zu 1.0.0 zurück, Progress bleibt bei 1.1.0. Beenden Sie mit Strg+C. Im Terminal genügt `npm run demo:modules`.
 
 ## Bestehende Laufzeit übernehmen [#adopt-an-existing-runtime]
 

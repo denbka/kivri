@@ -161,7 +161,7 @@ test('find a rollback, follow its citation and check the exact CLI reference', a
       assert(translation.result.structuredContent.markdown.includes(title));
       assert.equal(translation.result.structuredContent.url, hit.url);
     }
-    for (const topic of ['overview', 'push', 'module', 'all']) {
+    for (const topic of ['overview', 'deploy', 'bundle', 'console', 'push', 'module', 'all']) {
       const help = await call('get_cli_help', { topic }, revision);
       assert.equal(help.result.structuredContent.help, snapshot.help[topic]);
     }
@@ -201,7 +201,7 @@ test('unknown tools, arbitrary resources and unexpected arguments fail closed', 
     ['read_doc', { slug: 'sdk', section: 'missing' }],
     ['read_doc', { slug: 'sdk', offset: -1 }],
     ['read_doc', { slug: 'not-published' }],
-    ['get_cli_help', { topic: 'deploy' }],
+    ['get_cli_help', { topic: 'deploy --publish' }],
     ['get_cli_help', { command: 'release' }],
   ]) {
     const { result } = await call(name, args);

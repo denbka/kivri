@@ -1,15 +1,21 @@
-import type { ReviewLink } from './routes';
+import { screenLink, type ReviewLink } from './routes';
+import { useItemView } from './useItemView';
 import { SettingHistory } from './SettingHistory';
 import { useI18n } from './i18n';
 import { ExperimentResults } from './ExperimentResults';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, Setting, SettingInput } from './api';
 import { useAccess } from './access';
 import { SettingForm } from './SettingForm';
 import { Icon } from './Icon';
 import { Confirm, useAction, useLoad, useRefresh } from './ui';
 
-type Props = { app: string; dep: string; link?: Extract<ReviewLink, { kind: 'change' }> };
+type Props = {
+  app: string;
+  dep: string;
+  history: boolean;
+  link?: Extract<ReviewLink, { kind: 'change' }>;
+};
 const empty: SettingInput = {
   key: '',
   kind: 'flag',
@@ -42,16 +48,23 @@ function matches(s: Setting, search: string, filter: string) {
   return !filter || s.lifecycle.status === filter;
 }
 
-export function Settings({ app, dep, link }: Props) {
-  const { t, issue } = useI18n();
+export default function Settings({ app, dep, link, history }: Props) {
+  const { t, fmt, issue } = useI18n();
 
   const { operate } = useAccess();
-  const settings = useLoad(() => api.settings(app, dep), [app, dep]);
-  const counts = useLoad(() => api.analytics(app, dep, 30), [app, dep]);
+  const item = useItemView();
+  const settings = useLoad(() => api.settings(app, dep), [app, dep, history]);
+  const selected = settings.data?.find((s) => s.key === item.selected);
+  const counts = useLoad(() => api.analytics(app, dep, 30), [app, dep], !!selected && !history);
   const policy = useLoad(() => api.settingReview(app, dep), [app, dep]);
   const governed = !!policy.data?.enabled;
   const changes = useLoad(() => api.settingChanges(app, dep, 'pending', ''), [app, dep]);
-  const [history, showHistory] = useState(!!link);
+  const showHistory = (open: boolean) => {
+    window.location.hash = screenLink(app, dep, open ? 'setting-history' : 'flags');
+  };
+  useEffect(() => {
+    if (history || !selected) item.close();
+  }, [history, selected]);
   const [emergency, setEmergency] = useState<Setting>();
   const [edit, setEdit] = useState<SettingInput>();
   const [action, setAction] = useState<Action>();
@@ -99,15 +112,90 @@ export function Settings({ app, dep, link }: Props) {
       .filter((e) => e.type === 'exposure')
       .map((e) => [e.subject + ':' + e.variant, e.count]),
   );
+  function settingDetails(s: Setting) {
+    return (
+      <article className="setting" aria-label={s.key} key={s.key}>
+        <div className="row setting-title">
+          <b className="mono">{s.key}</b>
+          <span className={'tag' + (s.lifecycle.status === 'active' ? ' solid' : '')}>
+            {t[s.lifecycle.status]}
+          </span>
+          <span className="muted">
+            {s.kind === 'flag' ? t.flag : t.config} · r{s.revision}
+          </span>
+        </div>
+        {operate && policy.data && !policy.error && (
+          <div className="row setting-actions">
+            <button className="btn primary" onClick={() => setEdit(s)}>
+              {t.edit}
+            </button>
+            {governed && s.enabled && !s.archived && (
+              <button className="btn sm" disabled={busy} onClick={() => setEmergency(s)}>
+                {t.immediateDisable}
+              </button>
+            )}
+            {!s.archived && (
+              <button
+                className="btn sm"
+                disabled={busy}
+                onClick={() =>
+                  void run(
+                    () =>
+                      change(() => api.save(app, dep, { ...s, enabled: !s.enabled }, governed)),
+                    governed ? t.submittedChange : t.updated(s.key),
+                  )
+                }
+              >
+                {s.enabled ? t.disable : t.enable} {governed && <Icon name="lock" size={12} />}
+              </button>
+            )}
+            <button
+              className="btn sm"
+              disabled={busy}
+              onClick={() => setAction({ name: s.archived ? 'restore' : 'archive', setting: s })}
+            >
+              {s.archived ? t.restore : t.archive}
+            </button>
+            <button
+              className="btn sm ghost"
+              disabled={busy}
+              onClick={() => setAction({ name: 'delete', setting: s })}
+            >
+              {t.delete}
+            </button>
+          </div>
+        )}
+        {s.description && <div className="setting-description">{s.description}</div>}
+        <small>{t.recentExposures}</small>
+        <SettingDetails s={s} exposures={counts.data && !counts.error ? exposures : null} />
+        {s.experiment && (
+          <button className="setting-goal" onClick={() => setExperiment(s)}>
+            {t.experiment} <code>{s.experiment.goal}</code>
+            <Icon name="caret" size={14} />
+          </button>
+        )}
+      </article>
+    );
+  }
+
   return (
     <>
       <div className="row section settings-heading">
-        <h3>{t.flagsHeading}</h3>
+        {selected && !history ? (
+          <button className="btn ghost" {...item.backProps}>
+            <Icon name="back" />
+            {t.flagList}
+          </button>
+        ) : (
+          <h2>{history ? t.historyChanges : t.flagsHeading}</h2>
+        )}
         <span className="spacer" />
-        <button className="btn ghost" onClick={reload}>
-          {t.refresh}
-        </button>
-        {operate && policy.data && !policy.error && (
+        {(!history || settings.error || policy.error || changes.error) && (
+          <button className="btn ghost" onClick={reload}>
+            {t.refresh}
+          </button>
+        )}
+        {!selected && !history && operate && policy.data && !policy.error && (
           <>
             <button
               className="btn"
@@ -122,25 +210,23 @@ export function Settings({ app, dep, link }: Props) {
         )}
       </div>
       <div className="row review-bar">
-        <button
-          className="btn sm"
-          aria-pressed={!history}
-          onClick={() => {
-            link?.dismiss();
-            showHistory(false);
-          }}
-        >
-          {t.currentSettings}
-        </button>
-        <button className="btn sm" aria-pressed={history} onClick={() => showHistory(true)}>
-          {t.historyChanges}
-          {!!changes.data?.items.length && (
-            <span className="tag solid">
-              {changes.data.items.length}
-              {changes.data.next ? '+' : ''}
-            </span>
-          )}
-        </button>
+        {history ? (
+          <button className="btn sm" onClick={() => showHistory(false)}>
+            <Icon name="back" size={15} />
+            {t.currentSettings}
+          </button>
+        ) : (
+          <button className="btn sm" onClick={() => showHistory(true)}>
+            <Icon name="history" size={15} />
+            {t.historyChanges}
+            {!!changes.data?.items.length && (
+              <span className="tag solid">
+                {changes.data.items.length}
+                {changes.data.next ? '+' : ''}
+              </span>
+            )}
+          </button>
+        )}
         {governed && (
           <span className="row muted">
             <Icon name="lock" size={14} />
@@ -178,118 +264,89 @@ export function Settings({ app, dep, link }: Props) {
         ) : (
           settings.data && (
             <>
-              <div className="row setting-filters">
-                <input
-                  type="search"
-                  className="input search"
-                  aria-label={t.filterSettings}
-                  placeholder={t.searchSettings}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <select
-                  className="select compact"
-                  aria-label={t.lifecycle}
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                >
-                  <option value="">{t.allSettings}</option>
-                  {states.map((id) => (
-                    <option key={id} value={id}>
-                      {t[id]}
-                    </option>
-                  ))}
-                  <option value="dueSoon">{t.dueSoon}</option>
-                  <option value="experiment">{t.experiments}</option>
-                </select>
-                <span className="spacer" />
-                <small>{t.recentExposures}</small>
-              </div>
-              {visible?.length === 0 && (
-                <div className="empty">
-                  {t.noMatches}
-                  <button className="btn" onClick={clear}>
-                    {t.clearFilters}
-                  </button>
-                </div>
-              )}
-              {visible?.map((s) => {
-                const { status } = s.lifecycle;
-                return (
-                  <article className="setting" aria-label={s.key} key={s.key}>
-                    <div className="row setting-title">
-                      <b className="mono">{s.key}</b>
-                      <span className={'tag' + (status === 'active' ? ' solid' : '')}>
-                        {t[status]}
-                      </span>
-                      <span className="muted">
-                        {s.kind === 'flag' ? t.flag : t.config} · r{s.revision}
-                      </span>
-                    </div>
-                    {operate && policy.data && !policy.error && (
-                      <div className="row setting-actions">
-                        <button className="btn sm" onClick={() => setEdit(s)}>
-                          {t.edit}
-                        </button>
-                        {governed && s.enabled && !s.archived && (
-                          <button
-                            className="btn sm"
-                            disabled={busy}
-                            onClick={() => setEmergency(s)}
-                          >
-                            {t.immediateDisable}
-                          </button>
-                        )}
-                        {!s.archived && (
-                          <button
-                            className="btn sm"
-                            disabled={busy}
-                            onClick={() =>
-                              void run(
-                                () =>
-                                  change(() =>
-                                    api.save(app, dep, { ...s, enabled: !s.enabled }, governed),
-                                  ),
-                                governed ? t.submittedChange : t.updated(s.key),
-                              )
-                            }
-                          >
-                            {s.enabled ? t.disable : t.enable}{' '}
-                            {governed && <Icon name="lock" size={12} />}
-                          </button>
-                        )}
-                        <button
-                          className="btn sm"
-                          disabled={busy}
-                          onClick={() =>
-                            setAction({ name: s.archived ? 'restore' : 'archive', setting: s })
-                          }
-                        >
-                          {s.archived ? t.restore : t.archive}
-                        </button>
-                        <button
-                          className="btn sm ghost"
-                          disabled={busy}
-                          onClick={() => setAction({ name: 'delete', setting: s })}
-                        >
-                          {t.delete}
-                        </button>
-                      </div>
-                    )}
-                    {s.description && <div className="setting-description">{s.description}</div>}
-                    <SettingDetails
-                      s={s}
-                      exposures={counts.data && !counts.error ? exposures : null}
+              {!selected && (
+                <>
+                  <div className="row setting-filters">
+                    <input
+                      type="search"
+                      className="input search"
+                      aria-label={t.filterSettings}
+                      placeholder={t.searchSettings}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
                     />
-                    {s.experiment && (
-                      <button className="setting-goal" onClick={() => setExperiment(s)}>
-                        {t.experiment} <code>{s.experiment.goal}</code>
-                        <Icon name="caret" size={14} />
+                    <select
+                      className="select compact"
+                      aria-label={t.lifecycle}
+                      value={filter}
+                      onChange={(e) => setFilter(e.target.value)}
+                    >
+                      <option value="">{t.allSettings}</option>
+                      {states.map((id) => (
+                        <option key={id} value={id}>
+                          {t[id]}
+                        </option>
+                      ))}
+                      <option value="dueSoon">{t.dueSoon}</option>
+                      <option value="experiment">{t.experiments}</option>
+                    </select>
+                  </div>
+                  {visible?.length === 0 && (
+                    <div className="empty">
+                      {t.noMatches}
+                      <button className="btn" onClick={clear}>
+                        {t.clearFilters}
                       </button>
-                    )}
-                  </article>
-                );
-              })}
+                    </div>
+                  )}
+                  {visible?.map((s, index) => {
+                    const { status } = s.lifecycle;
+                    const id = 'flag-' + index;
+                    return (
+                      <article className="setting-item" aria-label={s.key} key={s.key}>
+                        <div className="setting-row">
+                          <span>
+                            <button
+                              className="row-trigger mono"
+                              aria-describedby={
+                                id + '-owner ' + id + '-signals ' + id + '-state ' + id + '-share'
+                              }
+                              {...item.itemProps(s.key)}
+                            >
+                              {s.key}
+                            </button>
+                            <small id={id + '-owner'}>
+                              {s.kind === 'flag' ? t.flag : t.config} · {s.owner || t.noOwner}
+                            </small>
+                          </span>
+                          <span className="setting-signals" id={id + '-signals'}>
+                            {s.lifecycle.dueSoon && (
+                              <small className="due-soon">
+                                <Icon name="time" size={14} />
+                                {t.sevenDays}
+                              </small>
+                            )}
+                            {s.lifecycle.stale && <small>{t.stale}</small>}
+                            {s.experiment && <small>{t.experiment}</small>}
+                            {s.audience && <small>{t.targeted}</small>}
+                          </span>
+                          <span
+                            id={id + '-state'}
+                            className={'tag' + (status === 'active' ? ' solid' : '')}
+                          >
+                            {t[status]}
+                          </span>
+                          <span id={id + '-share'}>
+                            {servesFallback(s) ? t.fallbackOnly : fmt.percent(s.rollout)}
+                          </span>
+                          <Icon name="caret" />
+                        </div>
+                      </article>
+                    );
+                  })}
+                </>
+              )}
+              {selected && settingDetails(selected)}
             </>
           )
         ))}
@@ -367,11 +424,15 @@ export function Settings({ app, dep, link }: Props) {
   );
 }
 
+function servesFallback(s: Setting) {
+  return s.archived || s.lifecycle.status === 'expired' || !s.enabled || !s.rollout;
+}
+
 function SettingDetails({ s, exposures }: { s: Setting; exposures: Map<string, number> | null }) {
   const { t, fmt } = useI18n();
 
-  const { status, dueSoon, stale, lastExposureAt } = s.lifecycle;
-  const servingFallback = s.archived || status === 'expired' || !s.enabled || !s.rollout;
+  const { dueSoon, stale, lastExposureAt } = s.lifecycle;
+  const servingFallback = servesFallback(s);
   return (
     <div className="setting-details">
       <div>

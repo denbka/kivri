@@ -1,13 +1,9 @@
 import { useSamples } from './Samples';
 import { useI18n } from './i18n';
-import { Modules } from './modules/Modules';
-import { SettingReviewPolicy } from './SettingHistory';
-import { Settings } from './Settings';
-import { Monitor } from './Monitor';
-import { Guard, Upload, Rollback, Target, parseAudience } from './Controls';
-import { useEffect, useState } from 'react';
-import { api, AppSummary, Deployment, Release, Signing } from './api';
-import { go, type ReviewLink } from './routes';
+import { Upload, Rollback, Target, parseAudience } from './Controls';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { api, AppSummary, Deployment, Platform, Release, Signing } from './api';
+import { go, screenLink, tabFor, tabs, type ReviewLink, type Screen } from './routes';
 import { Releases } from './Releases';
 import { Preflight } from './Preflight';
 import { useAccess } from './access';
@@ -15,12 +11,33 @@ import { Icon } from './Icon';
 import { Notifications } from './Workspace';
 import { Confirm, Copy, Modal, Prompt, useAction, useLoad } from './ui';
 
+function UnavailableSection() {
+  const { t } = useI18n();
+  return (
+    <p className="notice" role="alert">
+      {t.sectionError}{' '}
+      <button className="btn sm" onClick={() => window.location.reload()}>
+        {t.reloadConsole}
+      </button>
+    </p>
+  );
+}
+
+// A stale asset after an upgrade should only interrupt this section.
+const unavailable = () => ({ default: UnavailableSection });
+const Modules = lazy(() => import('./modules/Modules').catch(unavailable));
+const Settings = lazy(() => import('./Settings').catch(unavailable));
+const Monitor = lazy(() => import('./Monitor').catch(unavailable));
+const Safety = lazy(() => import('./Safety').catch(unavailable));
+
 export function AppView({
+  screen,
   link,
   app,
   deployment,
   onChanged,
 }: {
+  screen: Screen;
   link?: ReviewLink;
   app: AppSummary;
   deployment?: string;
@@ -39,6 +56,14 @@ export function AppView({
   }, [deployment, deps.data, app.name]);
 
   const current = deps.data?.find((d) => d.name === deployment);
+  const signingButton = (
+    <button className="btn" onClick={() => setModal('signing')}>
+      <Icon name="shield" />
+      {t.codeSigning}
+    </button>
+  );
+
+  useEffect(() => setModal(null), [screen, deployment]);
 
   return (
     <>
@@ -47,47 +72,41 @@ export function AppView({
           {app.membership.project.name} / {app.membership.platform === 'ios' ? 'iOS' : 'Android'}
         </a>
       )}
-      <div className="header">
-        <div className="row">
-          <h1>{app.name}</h1>
-          {deps.data?.length ? (
-            <>
-              <span className="slash">/</span>
-              <label className="environment">
-                {current?.protected && <Icon name="lock" />}
-                <select
-                  aria-label={t.deployment}
-                  value={current?.name ?? ''}
-                  onChange={(e) => go(app.name, e.target.value)}
-                >
-                  {!current && (
-                    <option value="" disabled>
-                      {t.chooseDeployment}
-                    </option>
-                  )}
-                  {deps.data.map((d) => (
-                    <option key={d.id}>{d.name}</option>
-                  ))}
-                </select>
-                <Icon name="down" size={14} />
-              </label>
-              {admin && (
-                <button
-                  className="btn ghost sm"
-                  aria-label={t.newDeployment}
-                  title={t.newDeployment}
-                  onClick={() => setModal('newDep')}
-                >
-                  <Icon name="plus" />
-                </button>
-              )}
-            </>
-          ) : null}
-        </div>
-        <button className="btn" onClick={() => setModal('signing')}>
-          <Icon name="shield" />
-          {t.codeSigning}
-        </button>
+      <div className="header app-header">
+        <h1>{app.name}</h1>
+        {deps.data?.length ? (
+          <div className="row scope-picker">
+            <label className="environment">
+              {current?.protected && <Icon name="lock" />}
+              <select
+                aria-label={t.deployment}
+                value={current?.name ?? ''}
+                onChange={(e) => go(app.name, e.target.value)}
+              >
+                {!current && (
+                  <option value="" disabled>
+                    {t.chooseDeployment}
+                  </option>
+                )}
+                {deps.data.map((d) => (
+                  <option key={d.id}>{d.name}</option>
+                ))}
+              </select>
+              <Icon name="down" size={14} />
+            </label>
+            {admin && (
+              <button
+                className="btn ghost sm"
+                aria-label={t.newDeployment}
+                title={t.newDeployment}
+                onClick={() => setModal('newDep')}
+              >
+                <Icon name="plus" />
+              </button>
+            )}
+          </div>
+        ) : null}
+        {!current && signingButton}
       </div>
       {signing.error && (
         <div className="notice" role="alert">
@@ -98,7 +117,9 @@ export function AppView({
         </div>
       )}
       {current && signing.data && !signing.data.enabled && (
-        <div className="notice">{t.signingOff}</div>
+        <div className="notice row">
+          {t.signingOff} {screen !== 'keys' && signingButton}
+        </div>
       )}
       {!deps.data && !deps.error && <p role="status">{t.loadingDeployments}</p>}
       {deps.error && (
@@ -138,8 +159,11 @@ export function AppView({
       {current && deps.data && (
         <DeploymentPanel
           key={current.id}
+          screen={screen}
+          signingButton={signingButton}
           link={link}
           app={app.name}
+          platform={app.membership?.platform}
           deployment={current}
           signing={signing.data}
           refreshSigning={signing.reload}
@@ -197,8 +221,11 @@ export function AppView({
 // ---- deployment ----------------------------------------------------------------
 
 function DeploymentPanel({
+  screen,
+  signingButton,
   link,
   app,
+  platform,
   deployment,
   others,
   onChanged,
@@ -206,10 +233,13 @@ function DeploymentPanel({
   signing,
   refreshSigning,
 }: {
+  screen: Screen;
+  signingButton: React.ReactNode;
   link?: ReviewLink;
   signing: Signing | null;
   refreshSigning: () => void;
   app: string;
+  platform?: Platform;
   deployment: Deployment;
   others: Deployment[];
   onChanged: () => void;
@@ -217,28 +247,16 @@ function DeploymentPanel({
 }) {
   const { t, issue } = useI18n();
 
-  const { admin, operate, me } = useAccess();
+  const { operate } = useAccess();
   const Guide = useSamples()?.Guide;
   const dep = deployment.name;
-  const history = useLoad(() => api.history(app, dep), [app, dep]);
-  const metrics = useLoad(() => api.metrics(app, dep), [app, dep]);
-  const tabs = [
-    'releases',
-    'modules',
-    'flagsConfig',
-    'analytics',
-    'integrations',
-    'safety',
-  ] as const;
-  const [view, setView] = useState<(typeof tabs)[number]>(
-    link?.kind === 'change' ? 'flagsConfig' : 'releases',
-  );
-  const [reveal, setReveal] = useState(false);
-  const [modal, setModal] = useState<
-    'upload' | 'promote' | 'rotate' | 'delete' | 'protection' | Release | null
-  >(null);
-  const { run } = useAction();
+  const view = tabFor(screen);
+  const showHistory = view === 'releases' || view === 'modules' || screen === 'comparison';
+  const history = useLoad(() => api.history(app, dep), [app, dep, view], showHistory);
+  const metrics = useLoad(() => api.metrics(app, dep), [app, dep], screen === 'releases');
+  const [modal, setModal] = useState<'upload' | 'promote' | Release | null>(null);
   const close = () => setModal(null);
+  useEffect(() => setModal(null), [screen]);
   const refresh = () => {
     history.reload();
     metrics.reload();
@@ -263,16 +281,15 @@ function DeploymentPanel({
           <button
             key={tab}
             className="tab"
-            aria-label={t[tab]}
+            aria-label={tab === 'flags' ? t.flagsConfig : t[tab]}
             aria-current={view === tab}
             onClick={() => {
-              link?.dismiss();
-              setView(tab);
-              if (tab === 'releases') refresh();
-              if (tab === 'analytics' || tab === 'modules') history.reload();
+              if (screen !== tab || link) window.location.hash = screenLink(app, dep, tab);
+              else if (tab === 'releases') refresh();
+              else if (tab === 'modules') history.reload();
             }}
           >
-            {tab === 'flagsConfig' ? (
+            {tab === 'flags' ? (
               <>
                 <span className="tab-long">{t.flagsConfig}</span>
                 <span className="tab-short">{t.flagsShort}</span>
@@ -283,100 +300,57 @@ function DeploymentPanel({
           </button>
         ))}
       </nav>
-      {Guide && view === 'releases' && latest && (
-        <Guide
-          app={app}
-          release={latest}
-          refresh={refresh}
-          analytics={() => setView('analytics')}
-        />
-      )}
       {link?.kind === 'invalid' && (
         <div role="alert" className="notice">
           {t.reviewUnavailable}
         </div>
       )}
-      {view === 'modules' && (
-        <Modules
-          app={app}
-          deployment={deployment}
-          signing={signing}
-          releases={releases}
-          historyError={history.error}
-          onUpload={() => setModal('upload')}
-          onRefresh={refresh}
-        />
-      )}
-      {view === 'flagsConfig' && (
-        <Settings app={app} dep={dep} link={link?.kind === 'change' ? link : undefined} />
-      )}
-      {view === 'integrations' && (
-        <Notifications key={JSON.stringify([app, dep])} app={app} dep={dep} />
-      )}
-      {view === 'analytics' && (
-        <Monitor app={app} dep={dep} releases={releases} refreshHistory={history.reload} />
-      )}
-      {view === 'safety' && (
-        <>
-          <section>
-            <h3>{t.independentReview}</h3>
-            <p>{deployment.protected ? t.reviewProtected : t.reviewOptional}</p>
-            {admin && (
-              <button className="btn" onClick={() => setModal('protection')}>
-                {deployment.protected ? t.removeProtection : t.requireApproval}
-              </button>
-            )}
-          </section>
-          <SettingReviewPolicy app={app} dep={dep} />
-          <section>
-            <h3>{t.deploymentKey}</h3>
-            <div className="row">
-              <code>{reveal ? deployment.key : deployment.key.slice(0, 6) + '•'.repeat(12)}</code>
-              <button className="btn sm" onClick={() => setReveal(!reveal)}>
-                {reveal ? t.hide : t.reveal}
-              </button>
-              <Copy text={deployment.key} />
-              {admin && (
-                <button className="btn sm" onClick={() => setModal('rotate')}>
-                  {t.rotate}
-                </button>
-              )}
-            </div>
-          </section>
-          <section>
-            <h3>{t.configSigning}</h3>
-            {me.configKeyId && me.configPublicKey ? (
-              <>
-                <p>{t.pinConfig}</p>
-                <div className="row">
-                  <code>{me.configKeyId}</code>
-                  <Copy text={me.configPublicKey} label={t.copyPublicKey} />
-                </div>
-              </>
-            ) : (
-              <p>{t.setupSigning}</p>
-            )}
-          </section>
-          <section>
-            <Guard app={app} dep={dep} />
-          </section>
-          {admin && (
-            <section>
-              <h3>{t.deleteData}</h3>
-              <div className="row">
-                <button className="btn" onClick={() => setModal('delete')}>
-                  {t.deleteDeployment}
-                </button>
-                {deleteApp && (
-                  <button className="btn" onClick={deleteApp}>
-                    {t.deleteApp}
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
-        </>
-      )}
+      <Suspense fallback={<p role="status">{t.loading}</p>}>
+        {view === 'modules' && (
+          <Modules
+            policyScreen={screen === 'module-policy'}
+            app={app}
+            deployment={deployment}
+            signing={signing}
+            releases={releases}
+            historyError={history.error}
+            onUpload={() => setModal('upload')}
+            onRefresh={refresh}
+          />
+        )}
+        {view === 'flags' && (
+          <Settings
+            history={screen === 'setting-history'}
+            app={app}
+            dep={dep}
+            link={link?.kind === 'change' ? link : undefined}
+          />
+        )}
+        {view === 'integrations' && (
+          <Notifications destinations={screen === 'destinations'} app={app} dep={dep} />
+        )}
+        {view === 'analytics' && (
+          <Monitor
+            screen={screen}
+            historyError={history.error}
+            app={app}
+            dep={dep}
+            releases={releases}
+            refreshHistory={history.reload}
+          />
+        )}
+        {view === 'safety' && (
+          <Safety
+            screen={screen}
+            app={app}
+            deployment={deployment}
+            others={others}
+            signingButton={signingButton}
+            onChanged={onChanged}
+            deleteApp={deleteApp}
+          />
+        )}
+      </Suspense>
       {view === 'releases' && (
         <>
           {(metrics.error || history.error) && (
@@ -390,6 +364,21 @@ function DeploymentPanel({
           )}
           {history.data && !history.error ? (
             <Releases
+              platform={platform}
+              history={screen === 'history'}
+              guide={
+                Guide &&
+                latest && (
+                  <Guide
+                    app={app}
+                    release={latest}
+                    refresh={refresh}
+                    analytics={() => {
+                      window.location.hash = screenLink(app, dep, 'comparison');
+                    }}
+                  />
+                )
+              }
               link={link?.kind === 'release' ? link : undefined}
               signing={signing}
               app={app}
@@ -417,59 +406,6 @@ function DeploymentPanel({
           targets={others}
           onClose={close}
           onDone={(to) => go(app, to)}
-        />
-      )}
-      {modal === 'protection' && admin && (
-        <Confirm
-          title={deployment.protected ? t.removeProtectionQuestion : t.requireReviewQuestion}
-          body={
-            deployment.protected ? t.removeProtectionWarning(dep) : t.requireReviewWarning(dep)
-          }
-          typed={deployment.protected ? dep : undefined}
-          confirm={deployment.protected ? t.removeProtection : t.requireApproval}
-          onClose={close}
-          onConfirm={() =>
-            run(async () => {
-              await api.protection(app, dep, !deployment.protected);
-              onChanged();
-              refresh();
-              return true;
-            }, t.protectionUpdated)
-          }
-        />
-      )}
-      {modal === 'rotate' && admin && (
-        <Confirm
-          title={t.rotateDeploymentQuestion}
-          body={t.rotateDeploymentWarning}
-          confirm={t.rotateKey}
-          typed={dep}
-          onClose={close}
-          onConfirm={() =>
-            run(async () => {
-              await api.rotateKey(app, dep);
-              setReveal(false);
-              onChanged();
-              return true;
-            }, t.keyRotated)
-          }
-        />
-      )}
-      {modal === 'delete' && admin && (
-        <Confirm
-          title={t.deleteName(dep)}
-          body={t.deleteDeploymentWarning}
-          confirm={t.deleteDeployment}
-          typed={dep}
-          onClose={close}
-          onConfirm={() =>
-            run(async () => {
-              await api.deleteDeployment(app, dep);
-              go(app, others[0]?.name);
-              onChanged();
-              return true;
-            }, t.deleted(dep))
-          }
         />
       )}
       {modal && typeof modal === 'object' && operate && (

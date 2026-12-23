@@ -18,6 +18,7 @@ export function validName(value) {
   );
 }
 
+export const releaseLabel = /^v[1-9]\d{0,12}$/;
 export const runtimeId = /^[\w-][\w.-]{0,99}$/;
 
 export function keyDigest(key) {

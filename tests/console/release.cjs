@@ -120,7 +120,9 @@ test('operator uploads a signed release, a second identity approves and a viewer
     if ((await fetch(api + '/health').catch(() => null))?.ok) break;
     await delay(100);
   }
-  const { preview } = await import('vite');
+  const { preview } = await import(
+    require.resolve('vite', { paths: [resolve(__dirname, '../../admin')] })
+  );
   const webPort = await port();
   web = await preview({
     root: join(root, 'admin'),
@@ -209,6 +211,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   });
   const button = (name) => page.getByRole('button', { name, exact: true });
   const click = (name) => button(name).click();
+  const follow = (name) => page.getByRole('link', { name, exact: true }).press('Enter');
   const text = (name) => page.getByText(name, { exact: true }).first().waitFor();
   const dialog = page.getByRole('dialog');
   const login = async (key) => {
@@ -288,19 +291,45 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await click('Sign out');
   await login(operator);
   await text('No releases in Production');
+  // E2E UI-32
+  const examples = page.getByRole('group', { name: 'CLI examples' });
+  const example = page.locator('.release-command code');
+  const firstView = page.locator('.first-release');
+  assert.equal(await firstView.locator('code:visible').count(), 1);
+  assert.equal(await firstView.getByRole('button', { name: 'Copy', exact: true }).count(), 1);
+  assert.ok((await firstView.innerText()).trim().split(/\s+/).length <= 55);
+  assert.match(
+    await example.innerText(),
+    /deploy --plan -p ios --app 'Sandbox' -c 'Production'$/,
+  );
   await screenshot('first-release');
   await page.setViewportSize({ width: 320, height: 710 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.getByLabel('Example for').selectOption('android');
-  await page
-    .locator('.example code')
-    .filter({ hasText: '-p android -t 1.0.0 --runtime android-1' })
-    .waitFor();
+  const target = "-p android --app 'Sandbox' -c 'Production'";
+  for (const [label, mode] of [
+    ['Plan', '--plan'],
+    ['Preview', '--preview'],
+    ['Submit', '-i'],
+  ]) {
+    const choice = examples.getByRole('button', { name: label, exact: true });
+    await choice.press('Enter');
+    assert.equal(await choice.getAttribute('aria-pressed'), 'true');
+    assert.equal(
+      await example.innerText(),
+      'npx --no-install kivri deploy ' + mode + ' ' + target,
+    );
+    await checkWidth();
+  }
+  await examples.getByRole('button', { name: 'ZIP' }).press('Enter');
+  assert.match(
+    await example.innerText(),
+    /release-react 'Sandbox' 'Production' -p android -t 1.0.0 --runtime android-1/,
+  );
   await checkWidth();
   await screenshot('mobile-first-release');
   // E2E UI-17
   const language = page.locator('.language-picker select:visible');
-  const example = page.locator('.example code');
   const originalCommand = await example.innerText();
   assert(originalCommand.includes('-k "$KEY_FILE"'));
   await language.selectOption('ru');
@@ -363,7 +392,20 @@ test('operator uploads a signed release, a second identity approves and a viewer
   };
   await selectFiles(first);
   const original = readFileSync(first + '.json', 'utf8');
+  // E2E UI-33
   const info = dialog.getByLabel('Package info');
+  const editJSON = dialog.locator('.upload-editor summary');
+  assert.equal(await dialog.locator('input:visible,select:visible,textarea:visible').count(), 2);
+  assert(await info.isHidden());
+  await editJSON.press('Enter');
+  assert.equal(await info.inputValue(), original);
+  await info.fill('{');
+  await editJSON.press('Enter');
+  await click('Preview release');
+  await dialog.getByRole('alert').filter({ hasText: 'Fix the JSON syntax' }).waitFor();
+  assert.ok(await focused(info));
+  assert.equal(previews, 0);
+  assert.equal(uploads, 0);
   await info.fill(JSON.stringify({ ...JSON.parse(original), runtime: 'ios-2' }));
   await click('Preview release');
   await text('Release blocked');
@@ -427,6 +469,18 @@ test('operator uploads a signed release, a second identity approves and a viewer
     await dialog.getByLabel(/I checked the hash and scope/).check();
     await action.click();
   };
+  // E2E UI-31
+  assert.equal(
+    await dialog.locator('.review-hash code').innerText(),
+    JSON.parse(original).packageHash,
+  );
+  const archive = dialog.locator('.review-archive');
+  assert(await archive.locator('dl').isHidden());
+  await archive.locator('summary').press('Enter');
+  await archive.getByText('Archive SHA256', { exact: true }).waitFor();
+  assert.match(await archive.locator('dd').first().innerText(), /^[0-9a-f]{64}$/);
+  await archive.locator('summary').press('Enter');
+  assert(await button('Approve v1').isDisabled());
   await screenshot('review');
   await approve('v1');
   await text('Live');
@@ -468,6 +522,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await page.getByLabel('Filter settings').fill('exercise');
   await language.selectOption('de');
   assert.equal(await page.getByLabel('Einstellungen filtern').inputValue(), 'exercise');
+  await button('exercise').press('Enter');
   await page
     .getByRole('article', { name: 'exercise' })
     .getByRole('button', { name: 'Bearbeiten' })
@@ -476,13 +531,24 @@ test('operator uploads a signed release, a second identity approves and a viewer
   assert.equal(await dialog.getByLabel('Schlüssel', { exact: true }).inputValue(), 'exercise');
   await page.keyboard.press('Escape');
   await language.selectOption('ru');
+  await button('Все флаги и настройки').press('Enter');
+  assert(await focused(button('exercise')));
   assert.equal(await page.getByLabel('Фильтр настроек').inputValue(), 'exercise');
   await page.getByLabel('Фильтр настроек').clear();
   await language.selectOption('en');
 
   // E2E UI-10
   const setting = (name) => page.getByRole('article', { name, exact: true });
-  const act = (key, name) => setting(key).getByRole('button', { name, exact: true }).click();
+  const openSetting = async (key) => {
+    if (await setting(key).locator('.setting-title').count()) return;
+    if (await button('All flags & config').isVisible()) await click('All flags & config');
+    await button(key).press('Enter');
+    await setting(key).locator('.setting-title').waitFor();
+  };
+  const act = async (key, name) => {
+    await openSetting(key);
+    await setting(key).getByRole('button', { name, exact: true }).click();
+  };
   const filter = page.getByLabel('Lifecycle filter');
   const search = page.getByLabel('Filter settings');
   const expiry = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16);
@@ -493,12 +559,51 @@ test('operator uploads a signed release, a second identity approves and a viewer
     if (req.method() === 'PUT') edits.push(req.postDataJSON().revision);
     if (req.method() === 'DELETE') edits.push('delete-' + url.searchParams.get('revision'));
   });
+  // E2E UI-29
+  const editorPanel = async (label) => {
+    const control = dialog
+      .locator('.editor-panels')
+      .getByRole('button', { name: label, exact: true });
+    await control.press('Enter');
+    assert.equal(await control.getAttribute('aria-pressed'), 'true');
+    assert.ok(await focused(control));
+  };
   await click('+ Config');
   assert.equal(await dialog.getByLabel('Track experiment').count(), 0);
-  await dialog.getByLabel('Key', { exact: true }).fill('tips');
+  const keyInput = dialog.getByLabel('Key', { exact: true });
+  const configInput = dialog.getByLabel('Value · JSON');
+  const audienceInput = dialog.getByLabel('Audience · JSON');
+  await editorPanel('Details');
   await dialog.getByLabel('Owner').fill('Learning');
   await dialog.getByLabel('Expiry in local time').fill(expiry);
-  await dialog.getByLabel('Value · JSON').fill('{"count":3}');
+  await click('Save');
+  assert.ok(await focused(keyInput));
+  await keyInput.fill('tips');
+  await configInput.fill('{');
+  await editorPanel('Delivery');
+  await audienceInput.fill('[');
+  await editorPanel('Details');
+  await click('Save');
+  assert.ok(await focused(configInput));
+  assert.match(await configInput.evaluate((el) => el.validationMessage), /JSON/);
+  await configInput.fill('{"count":3}');
+  await click('Save');
+  assert.ok(await focused(audienceInput));
+  assert.match(await audienceInput.evaluate((el) => el.validationMessage), /JSON/);
+  for (const empty of ['{ }', 'null', '']) {
+    await audienceInput.fill(empty);
+    await dialog.locator('.setting-scope').getByText('Everyone').waitFor();
+  }
+  await audienceInput.fill('{"tier":["pro"]}');
+  await editorPanel('Values');
+  await dialog.locator('.setting-scope').getByText('Targeted').waitFor();
+  assert.equal(await dialog.locator('.setting-scope code').innerText(), '{"tier":["pro"]}');
+  await editorPanel('Delivery');
+  await audienceInput.fill('');
+  assert.deepEqual(edits, []);
+  await editorPanel('Details');
+  assert.equal(await dialog.getByLabel('Owner').inputValue(), 'Learning');
+  assert.equal(await dialog.getByLabel('Expiry in local time').inputValue(), expiry);
   await click('Save');
   await text('Due in 7 days or less');
   await filter.selectOption('dueSoon');
@@ -513,9 +618,11 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await dialog.getByRole('button', { name: 'Archive' }).click();
   await setting('tips').getByText('Archived', { exact: true }).waitFor();
   assert.equal((await resolveTips()).value, null);
+  await click('All flags & config');
   await filter.selectOption('archived');
   await act('tips', 'Restore');
   await dialog.getByRole('button', { name: 'Restore' }).click();
+  await click('All flags & config');
   await button('Clear filters').waitFor();
   await click('Clear filters');
   await text('Due in 7 days or less');
@@ -525,10 +632,12 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await act('tips', 'Enable');
   await setting('tips').getByText('Active', { exact: true }).waitFor();
   await act('tips', 'Edit');
+  await editorPanel('Details');
   assert.equal(await dialog.getByLabel('Expiry in local time').inputValue(), expiry);
   await dialog.getByLabel('Expiry in local time').fill('2020-01-01T10:00');
   await click('Save');
   await setting('tips').getByText('Expired', { exact: true }).waitFor();
+  await click('All flags & config');
   await filter.selectOption('expired');
   assert.equal((await resolveTips()).value, null);
   await act('tips', 'Delete');
@@ -542,31 +651,41 @@ test('operator uploads a signed release, a second identity approves and a viewer
   });
   await click('Refresh');
   await filter.selectOption('stale');
+  await openSetting('exercise');
   await text('No edits or exposures in 30 days');
+  await click('All flags & config');
 
   // E2E UI-11
   await click('+ Flag');
   await dialog.getByLabel('Key', { exact: true }).fill('lesson_hint');
+  await editorPanel('Details');
   await dialog.getByLabel('Owner').fill('Learning');
   await dialog.getByLabel('Expiry in local time').fill(expiry);
+  await editorPanel('Delivery');
   await dialog.getByLabel('Track experiment').check();
   assert.ok(await button('Save').isDisabled());
   const split = dialog.getByRole('slider');
   for (let i = 0; i < 5; i++) await split.press('PageDown');
   assert.equal(await split.inputValue(), '50');
-  await dialog.getByLabel('Value · JSON').selectOption('false');
+  await editorPanel('Values');
+  await dialog.getByRole('combobox', { name: 'Value', exact: true }).selectOption('false');
   assert.ok(await button('Save').isDisabled());
-  await dialog.getByLabel('Value · JSON').selectOption('true');
+  await dialog.getByRole('combobox', { name: 'Value', exact: true }).selectOption('true');
+  await click('Save');
+  assert.ok(await focused(dialog.getByLabel('Goal key')));
+  assert.equal(await split.inputValue(), '50');
   await dialog.getByLabel('Goal key').fill('lesson_completed');
   assert.equal(await dialog.getByLabel('Devices per variant').inputValue(), '20');
   await dialog.getByLabel('Devices per variant').fill('5');
   await screenshot('experiment-form');
   await click('Save');
   await text('lesson_hint');
-  const experiment = () =>
-    setting('lesson_hint')
+  const experiment = async () => {
+    await openSetting('lesson_hint');
+    await setting('lesson_hint')
       .getByRole('button', { name: /Experiment/ })
       .click();
+  };
   const participants = { value: [], fallback: [] };
   for (let i = 0; i < 100; i++) {
     const id = 'lesson-' + i;
@@ -605,6 +724,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await text('+40 pp');
   await click('Done');
   await act('lesson_hint', 'Edit');
+  await editorPanel('Details');
   await dialog.getByLabel('Owner').fill('Learning team');
   await click('Save');
   await text('Learning team');
@@ -632,6 +752,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
     assert.equal(response.status, 200);
   };
   await act('exercise', 'Edit');
+  await editorPanel('Details');
   await dialog.getByLabel('Owner').fill('Old draft');
   await concurrentEdit(1, 'Mobile team');
   await click('Save');
@@ -655,8 +776,10 @@ test('operator uploads a signed release, a second identity approves and a viewer
   ]);
   await page.setViewportSize({ width: 1280, height: 840 });
   await click('Analytics');
+  await follow('Health');
   await text('Release health');
   await click('Integrations');
+  await follow('Destinations');
   // E2E ALERT-01
   await page.setViewportSize({ width: 390, height: 844 });
   const route = page.getByRole('checkbox', { name: 'oncall' });
@@ -670,6 +793,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await text('Integrations saved');
   await button('Send test · oncall').press('Enter');
   await text('Notification queued');
+  await follow('Delivery attempts');
   await page.setViewportSize({ width: 1280, height: 840 });
   await page.locator('table tr').filter({ hasText: 'oncall' }).first().waitFor();
 
@@ -695,6 +819,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await screenshot('guard-form');
   await click('Save changes');
   await text('Saved v2');
+  await follow('Release history');
   await click('Release v1');
   await click('Edit release');
   await dialog.getByLabel('Disabled').uncheck();
@@ -712,11 +837,14 @@ test('operator uploads a signed release, a second identity approves and a viewer
     await text(label);
   };
   await tick('Waiting for a baseline');
+  await follow('Release history');
   await click('Release v1');
   await approve('v1');
   await text('Release approved');
+  await follow('Latest release');
   await tick('Waiting for reports');
   await click('Analytics');
+  await follow('Comparison');
   await text('Insufficient data');
   const comparison = (name = 'Release comparison') => page.getByRole('table', { name });
   const changes = (name) => comparison(name).locator('tbody td:last-child').allTextContents();
@@ -739,6 +867,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await text('+5 pp vs v1');
   await screenshot('watching');
   await click('Analytics');
+  await follow('Comparison');
   await text('Higher failure rate');
   assert.deepEqual(await comparison().locator('tbody tr:first-child td').allTextContents(), [
     '20',
@@ -780,12 +909,16 @@ test('operator uploads a signed release, a second identity approves and a viewer
   assert.equal(await button('Edit').count(), 0);
   assert.equal(await button('Archive').count(), 0);
   await filter.selectOption('experiment');
+  await openSetting('lesson_hint');
+  assert.equal(await button('Edit').count(), 0);
+  assert.equal(await button('Archive').count(), 0);
   await experiment();
   await text('+40 pp');
   await checkWidth();
   await screenshot('mobile-results');
   await click('Done');
   await click('Analytics');
+  await follow('Comparison');
   await text('Higher failure rate');
   await screenshot('mobile-comparison');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -798,6 +931,8 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await checkWidth();
   await screenshot('mobile-stopped');
   await click('Safety');
+  await follow('Automatic rollout stop');
+  await page.locator('form.guard').waitFor();
   await text('Automatic rollout stop');
   assert.equal(await button('Save policy').count(), 0);
   await click('Menu');

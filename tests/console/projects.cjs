@@ -7,7 +7,7 @@ test(
   'project dashboard groups apps, filters incidents and limits credential issuance',
   { timeout: 90000 },
   async (t) => {
-    const { isolated } = await import('../../tests/fixtures/isolated.mjs');
+    const { isolated } = await import('../fixtures/isolated.mjs');
     const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
     const { server, admin, db, manage, scoped } = await isolated(t, { consoleUI: true });
     t.after(() => browser.close());

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createSandbox } from '../../scripts/sandbox.mjs';
+import { createSandbox } from '../../src/sandbox.mjs';
 import { releaseHistory } from './release-history.mjs';
 
 const sandbox = await createSandbox();

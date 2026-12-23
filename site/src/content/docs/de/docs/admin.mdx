@@ -1,13 +1,29 @@
 ---
 title: Console
-description: Finden Sie ein Deployment, prüfen Sie die aktive Version und geben Sie Änderungen frei.
+description: Prüfen Sie ein Update, verfolgen Sie den Rollout und finden Sie frühere Releases.
 ---
 
-Prüfen Sie in der Browser-Demo v4 für Wallet-iOS, geben Sie den Rollout für 10 % frei und simulieren Sie die nächste Stufe. Vergleichen Sie Starts, pausieren Sie die Auslieferung und kehren Sie zu v3 zurück. Wechseln Sie zur unabhängigen Prüfung von Alex zu Sam. Dateien, Signaturen, Benachrichtigungen und Messwerte sind simuliert. Beim Neuladen werden alle Änderungen zurückgesetzt.
+Öffnen Sie in der Demo Wallet-iOS und prüfen Sie v4. Geben Sie 10 % frei, simulieren Sie die nächste Stufe und öffnen Sie **Analysen → Vergleich**. Pausieren Sie die Auslieferung und kehren Sie zu v3 zurück. Wechseln Sie zur unabhängigen Freigabe zu Sam. Dateien, Signaturen, Benachrichtigungen und Messwerte sind simuliert. Beim Neuladen werden die Daten zurückgesetzt. Die Ansicht bleibt erhalten.
 
-Öffnen Sie nach dem [Compose-Start](/de/docs/server/) `http://127.0.0.1:8080` oder nutzen Sie `npm run demo:console`. Melden Sie sich mit [persönlichem Schlüssel](/de/docs/access/) oder [Firmenkonto](/de/docs/identity/) an. Halten Sie die Console intern.
+Starten Sie für einen lokalen Test `npm run demo:console` oder öffnen Sie nach dem [Compose-Start](/de/docs/server/) `http://127.0.0.1:8080`. Melden Sie sich mit einem [persönlichen Schlüssel](/de/docs/access/) oder [Firmenkonto](/de/docs/identity/) an. Halten Sie die Console intern.
 
-1. Wählen Sie unter [Projekte](/de/docs/projects/) Plattform und Deployment. Prüfen Sie App-Name und Laufzeit.
-2. Laden Sie das signierte ZIP und `.zip.json` aus [CI](/de/docs/cli/) hoch. Prüfen Sie Hash, Zielgruppe und Rollout in der Vorschau. Private Schlüssel bleiben in CI.
-3. Teilen Sie den Prüfungslink mit einer anderen Person. Das Öffnen erteilt keine [Freigabe](/de/docs/rollout/). [Einstellungen](/de/docs/settings-review/) werden separat geprüft.
-4. Prüfen Sie Starts, Fehler und Downloads in der [Analyse](/de/docs/comparison/). Pausieren Sie ein fehlerhaftes Release und prüfen Sie [Benachrichtigungen](/de/docs/notifications/).
+1. Wählen Sie unter [Projekte](/de/docs/projects/) die Plattform. Prüfen Sie App, Deployment und Runtime.
+2. Laden Sie unter **Releases** das signierte ZIP und die Datei `.zip.json` aus der [CI](/de/docs/cli/) hoch. Prüfen Sie Hash, Zielgruppe und Rollout in der Vorschau. Private Schlüssel bleiben in der CI.
+3. Ist eine Freigabe erforderlich, teilen Sie den Prüfungslink mit einer anderen Person. Sie muss die konkrete Revision vor der [Auslieferung](/de/docs/rollout/) bestätigen. Paket-Hash und Geltungsbereich sind direkt sichtbar. Unter **Archivdetails** vergleichen Sie den ZIP-Hash mit der CI.
+
+Wählen Sie in einem leeren Deployment **Plan**, **Vorschau**, **Senden** oder **ZIP**. Kopieren Sie den Befehl für die [lokal erstellte CLI](/de/docs/cli/#deploy-from-the-app). Die Plattform kommt aus dem Projekt. Für eine eigenständige App wählen Sie sie selbst. Das Senden bestätigen Sie im Terminal. Unter **JSON bearbeiten** können Sie Metadaten eingeben oder korrigieren.
+
+## Aufgaben finden [#find-a-task]
+
+| Aufgabe | Pfad |
+| --- | --- |
+| Release nach Version, Beschreibung, Runtime, Hash oder Status suchen | Releases → Release-Verlauf |
+| [Verantwortliche](/de/docs/modules/) prüfen oder Richtlinie herunterladen | Module → Runtime-Einstellungen |
+| Wert, Fallback oder Experiment ansehen | Flags und Konfiguration → Schlüssel auswählen |
+| Rollout ändern oder Experiment starten | Flags und Konfiguration → Flag auswählen → Bearbeiten → Verteilung |
+| [Änderung](/de/docs/settings-review/) prüfen | Flags und Konfiguration → Änderungsverlauf |
+| [App-Starts](/de/docs/comparison/) vergleichen oder Berichte öffnen | Analysen → Vergleich, Stabilität, Ereignisse oder Module |
+| [Benachrichtigung](/de/docs/notifications/) erneut senden oder Filter bearbeiten | Integrationen → Zustellversuche oder Empfänger |
+| Signaturschlüssel verwalten | Sicherheit → Schlüssel & Signaturen → Codesignatur |
+
+Nutzen Sie die Zurück-Taste im Browser. Ein Link öffnet dieselbe Ansicht. Suchtext, Flag-Werte und vorläufig ausgewählte Versionen erscheinen nicht in der URL.

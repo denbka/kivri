@@ -3,7 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALL_HELP, HELP, MODULE_HELP, PUSH_HELP } from '../../cli/src/help.mjs';
+import {
+  ALL_HELP,
+  HELP,
+  MODULE_HELP,
+  PUSH_HELP,
+  DEPLOY_HELP,
+  BUNDLE_HELP,
+  CONSOLE_HELP,
+} from '../../cli/src/help.mjs';
 
 const source = fileURLToPath(new URL('../src/content/docs/', import.meta.url));
 const read = (file) => readFileSync(file, 'utf8');
@@ -59,7 +67,15 @@ export function buildMcp(output, standalone = false) {
       .map((file) => guide(output, prefix, file, locale))
       .filter(Boolean);
   });
-  const help = { overview: HELP, module: MODULE_HELP, push: PUSH_HELP, all: ALL_HELP };
+  const help = {
+    overview: HELP,
+    deploy: DEPLOY_HELP,
+    bundle: BUNDLE_HELP,
+    console: CONSOLE_HELP,
+    module: MODULE_HELP,
+    push: PUSH_HELP,
+    all: ALL_HELP,
+  };
   const snapshot = { format: 1, version, guides, help };
   writeFileSync(join(output, 'mcp-docs.json'), JSON.stringify(snapshot) + '\n');
   console.log('Docs MCP', version, guides.length, 'published guides');

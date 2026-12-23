@@ -1,5 +1,23 @@
 # Как доработать Kivri
 
+## Карта проекта и CLI
+
+Начни с [назначения Kivri](PRODUCT.md), [карты пакетов и тестов](ARCHITECTURE.md) и [состояния Product Loop](STATE.md). Переходы хранятся локально. В Git остаются воспроизводимые измерения и выводы без пользовательских данных.
+
+`cli/src/checkout.mjs` выбирает профиль, `deploy.mjs` готовит план и подтверждение, `push.mjs` разделяет с ним настройки сборки и публикацию, `bundle.mjs` отбирает подписанные релизы, `bundle-edit.mjs` проверяет ревизию и подтверждение перед записью. Локальная ссылка открывает точную ревизию в Console. Обе формы сравнения используют `comparison.mjs`. Смотри `tests/push.mjs`, `tests/deploy.mjs`, `tests/bundle.mjs`, общую временную копию в `tests/fixtures/app-project.mjs`, `tests/local-init.mjs` и `infra/qa/mobile/init.test.mjs`. Обновляя темы помощи, синхронизируй `site/scripts/build-mcp.mjs` и схему в `site/mcp/`.
+
+## Маршруты и проверки Console
+
+В `admin/src/routes.ts` задан список экранов окружения. `AppView.tsx` отвечает за выбор приложения, окружения и данные для релизов. `Safety.tsx` отделяет правила от ключей и удаления. `useItemView.ts` возвращает фокус к выбранной строке модуля или флага. Названия и маршруты сверяй с [картой задач](site/src/content/docs/ru/docs/admin.mdx#find-a-task).
+
+Сборка Console загружает код флагов, модулей, аналитики и безопасности при первом открытии. Размещай целиком `admin/dist` и обновляй индекс вместе с ресурсами. При несовпадении версии файлов остаётся переход в другие разделы и перезагрузка с сохранением адреса. UI-28 измеряет исходный размер стартовых скриптов и проверяет восстановление при ошибке загрузки.
+
+В пустом окружении `FirstRelease.tsx` берёт платформу из связи с проектом. Скопированные примеры проверяются в LOCAL-11 на полном архиве с `npx --no-install`. Сверяй и запускай проверенные аргументы отдельно от текста страницы. У `deploy` и `bundle` необязательный `--app` останавливает команду при несовпадении профиля. В `Controls.tsx` редактор метаданных сохраняет введённый текст и открывается при локальной ошибке.
+
+В `SettingForm.tsx` действуют один черновик и общая проверка полей, включая скрытые. При изменении формы убедись, что ошибка возвращает фокус к нужному полю. `ReviewFacts.tsx` отображает условия и хеш, решение по конкретной ревизии остаётся в `Releases.tsx`. Общие правила статуса и перекрытия раскаток находятся в `releaseStatus.ts`. UI-29–31 проверяют согласование, ошибки и размер форм в Chrome.
+
+В `npm run test:browser` входят проверки с временным API и с изолированным демо. Для UI-23 и UI-27 в `tests/console/qa/` ожидай данные конкретной страницы и загрузку шрифтов. Список экранов и пороги сверяй с [метриками](METRICS.md). Для дополнительного прохода доступности укажи в `ADMIN_TEST_AXE` абсолютный путь к локальному проверенному `axe.min.js`. Рабочая сборка его не включает.
+
 ## GitHub и проверка сайта
 
 Основная ветка — `main`. Для новой функции объединяй реализацию, тесты и переводы в одном смысловом коммите. В сообщении укажи тип, область и результат, например `feat(console): add a rollout preview`. Для PR и изменений в main запускаются [Verify](.github/workflows/verify.yml) и [GitHub Pages](.github/workflows/pages.yml). У PR только сборка и проверки. В main публикация сайта зависит от проверок статической сборки, полный Verify идёт отдельно.
@@ -26,12 +44,12 @@
 
 - Общая навигация находится в `admin/src/Shell.tsx`. Рабочий вход через `App.tsx` использует HTTP. Вход `demo/index.html` подставляет типизированный клиент из `src/demo/client.ts`. Примеры файлов и подсказки подключает `Samples.ts`. В `seed.ts` меняй данные, в `messages.ts` — переводы демо.
 - `admin/vite.demo.config.ts` проверяет состав сборки и пишет результат в игнорируемый каталог `site/public/demo/`. Для обновления уже запущенного сайта после правок в Console выполни `npm --prefix site run console:demo`. В публикацию попадает `site/dist/demo/`. Поддомен документации ссылается на него через `SITE_URL`.
-- Сценарии UI-19–22 в `site/scripts/demo-check.cjs` входят в `npm run test:browser`. Тесты рабочей Console лежат отдельно в `admin/tests/`.
+- Сценарии UI-19–22 в `site/scripts/demo-check.cjs` входят в `npm run test:browser`. Тесты рабочей Console лежат отдельно в `tests/console/`.
 
 ## Локальный Staging
 
 - `cli/src/options.mjs` отделяет локальную установку от ручного подключения к серверу. `cli/src/local/plan.mjs` определяет версии, точку входа и список изменений. `service.mjs` проверяет явно выбранные порты до записи файлов. `init.mjs` управляет запуском, `mobile.mjs` сохраняет оригиналы и проверяет их перед отменой. `verify.mjs` проверяет профиль, область ключа и ответ с подписью.
-- `scripts/prepare-local.mjs` собирает файлы для полного пакета. `scripts/local-service.mjs` запускает отдельные обработчики на двух портах 127.0.0.1. При конфликте порта до создания проекта `provisioning: "awaiting-ports"` разрешает повторить запуск без повторной инициализации базы. Перед запуском процесс сохраняет `starting`. При неизвестном результате повторное создание ключей блокируется. Проверки в `tests/local-init.mjs` занимают порт до установки и во время неё. Команда `npm pack` в папке CLI не заменяет `npm run pack:release`. Последняя добавляет в пакет архив SDK, сервер, Console, lock-файл и отдельные лицензии.
+- `scripts/prepare-local.mjs` собирает файлы для полного пакета. `src/local-service.mjs` запускает отдельные обработчики на двух портах 127.0.0.1. При конфликте порта до создания проекта `provisioning: "awaiting-ports"` разрешает повторить запуск без повторной инициализации базы. Перед запуском процесс сохраняет `starting`. При неизвестном результате повторное создание ключей блокируется. Проверки в `tests/local-init.mjs` занимают порт до установки и во время неё. Команда `npm pack` в папке CLI не заменяет `npm run pack:release`. Последняя добавляет в пакет архив SDK, сервер, Console, lock-файл и отдельные лицензии.
 - После пяти установок выполни `npm run verify`, `npm run test:example`, `npm run pack:release` и `PLAYWRIGHT_CHANNEL=chrome npm run test:init`. Для автономного теста нужен прогретый кеш npm и бинарники Prisma. См. [E2E](infra/qa/e2e.md#local-staging).
 - При изменении истории синхронизируй `historyFields` и `releaseView` в `server/src/management/release-view.ts`. Не включай манифесты блоков в список. Для сравнения выборок запусти `node infra/qa/management-history.mjs` после сборки сервера. Скрипт проверяет совпадение ответов перед замером и работает на временной SQLite. В `projects.ts` проверяй переход через страницу просроченных версий в пределах доступного окружения.
 
@@ -51,7 +69,7 @@
 
 Адреса лендинга и документации задают `site/src/origins.mjs` и `site/src/docs.ts`. Обратные ссылки — в `DocsTitle.astro`, метаданные — в `DocsHead.astro` и `layouts/Base.astro`. Для карты сайта `site/astro.config.mjs` сверяет адреса готовых HTML-страниц с canonical. В `site/src/pages/` указатель по задачам формирует `llms.txt.ts`, текст для каждого языка — `[...locale]/llms-full.txt.ts`. Содержимое статей для Markdown и Docs MCP готовит `site/src/public-docs.ts`. При добавлении раздела проверь его группу в `llms.txt.ts` и преобразование новых компонентов. Обход по ссылкам запускается в `npm run docs:check` через `site/scripts/check-discovery.mjs`. Для обеих сборок используй одни и те же [публичные адреса](site/README.md#discovery-without-mcp).
 
-Внешний вид рабочей области и мобильного меню — в `admin/src/styles.css`, навигации по платформам — в `admin/src/projects.css`. Клавиатуру и возврат фокуса проверяет UI-18 в `admin/tests/demo.cjs`. Ширину правого оглавления статьи и отступы документации задаёт `site/src/styles/docs.css`.
+Внешний вид рабочей области и мобильного меню — в `admin/src/styles.css`, навигации по платформам — в `admin/src/projects.css`. Клавиатуру и возврат фокуса проверяет UI-18 в `tests/console/demo.cjs`. Ширину правого оглавления статьи и отступы документации задаёт `site/src/styles/docs.css`.
 
 Обновляй клиент, сервер и разрешённые маршруты `infra/edge/nginx.conf` вместе. Для профиля SDK сверяй `sdk/package.json`, `cli/src/doctor.mjs` и нативный запрос `capabilities` из `sdk/src/react.ts`. Внешние клиенты совместимого CodePush используют собственные адреса.
 
@@ -69,14 +87,14 @@
 
 `ProjectPlatform` связывает проект и приложение по ID, одна платформа на проект. Схема в `server/prisma/schema.prisma`. Создание, привязка, переименование и удаление в `management/projects.controller.ts`, сводка в `management/projects.ts`. Область ключа применяется до агрегации. Размер ZIP считается по уникальным объектам каждого приложения. Сведения о томе доступны только администратору с локальным хранилищем.
 
-Console использует `#projects` и `#projects/<id>`, компоненты в `admin/src/Projects.tsx` и общий редактор ключей в `Workspace.tsx`. CLI в `cli/src/management.mjs`. Сценарии в `tests/projects.mjs` и `admin/tests/projects.cjs`. Используй временную пустую БД. Миграции до выхода в продакшен не выполняем.
+Console использует `#projects` и `#projects/<id>`, компоненты в `admin/src/Projects.tsx` и общий редактор ключей в `Workspace.tsx`. CLI в `cli/src/management.mjs`. Сценарии в `tests/projects.mjs` и `tests/console/projects.cjs`. Используй временную пустую БД. Миграции до выхода в продакшен не выполняем.
 
 ## Выпуск из CLI
 
 - `cli/src/push.mjs` выбирает одну платформу по локальной привязке, имени приложения или проекту сервера. `profiles.mjs` сверяет общедоступный `nowpush.config.json`, версию, область подписи и открытые ключи. Команды `push` и `release` используют один `releaseReact`. Проверка, экспорт и отправка собирают пакет через `preflight.mjs`.
 - `links.mjs` хранит локальные цели в `~/.kivri/projects.json`. `local-files.mjs` проверяет права и находит именованные пары. `signing.mjs` выбирает PEM или KMS. Для `module publish` ключ команды передаётся отдельно. Логин в `~/.kivri.json` сохраняет только адрес управления и токен. Для тестов используй временный HOME.
 - `scripts/publish.sh` с `PROJECT` запускает `push`. В CI укажи имя приложения или заранее создай привязку. По умолчанию скрипт использует `ROLLOUT=10`. Прямой вызов CLI без настройки раскатки использует 100%. Старый вариант скрипта с `APP` требует полный набор параметров.
-- После сборки сервера и SDK запусти `node --test tests/push.mjs tests/doctor.mjs tests/init.mjs tests/preview.mjs tests/module-profile.mjs`. После изменения `help.mjs` пересобери оба индекса документации и проверь `get_cli_help` для `overview`, `push`, `module` и `all`.
+- После сборки сервера и SDK запусти `node --test tests/push.mjs tests/deploy.mjs tests/bundle.mjs tests/doctor.mjs tests/init.mjs tests/preview.mjs tests/module-profile.mjs`. После изменения `help.mjs` пересобери оба индекса документации и проверь `get_cli_help` для `overview`, `push`, `module` и `all`.
 
 ## Доставка до первого экрана
 
@@ -88,7 +106,7 @@ Console использует `#projects` и `#projects/<id>`, компонент
 
 - `server/src/infra/alerts.js` проверяет конфигурацию адресатов при запуске API и в `production:check`. Подписки, очередь, отправка и повтор живут в `server/src/control/notifications.ts`. Интерфейс в `admin/src/Workspace.tsx`, CLI в `cli/src/management.mjs`.
 - `server/src/control/rollout.ts` проверяет `autoLimit` и свежесть подтверждения. Запись решения и проверка ревизии в `management.service.ts`. Окно для политики остановки считает `control/comparison.ts`.
-- После сборки запусти `node --test tests/safeguards.mjs tests/storage.mjs`. Сценарий Console есть в `admin/tests/release.cjs`. На macOS отдельно запусти `sh infra/qa/mobile/journal.sh`. Для установки смотри [расчёт ресурсов](site/src/content/docs/docs/server.mdx#server-sizing).
+- После сборки запусти `node --test tests/safeguards.mjs tests/storage.mjs`. Сценарий Console есть в `tests/console/release.cjs`. На macOS отдельно запусти `sh infra/qa/mobile/journal.sh`. Для установки смотри [расчёт ресурсов](site/src/content/docs/docs/server.mdx#server-sizing).
 
 ## Первый запуск
 
@@ -116,7 +134,7 @@ npm run demo:console
 | Состав релиза | `server/src/modules/composition.ts` вычисляет изменения и согласования. `server/src/management/management.service.ts` сохраняет результат. Финальное решение и отказ владельца проходят через `server/src/control/release-review.ts`. | `tests/modules.mjs` |
 | Команды модулей | `cli/src/modules.mjs` вызывает API. Сборка, политика и входные файлы в `module-build.mjs`, `module-policy.mjs`, `module-inputs.mjs` | `tests/module-profile.mjs`, `tests/module-offline.mjs` |
 | Проверка и запуск | `sdk/src/trust.ts`, `assembly.ts`, `modules.ts`, `native-download.ts`, нативные `NowPushAssembly.m` и `Assembly.kt` | `npm run demo:modules`, [мобильный стенд](infra/qa/mobile/README.md) |
-| Проверка настроек | `server/src/control/setting-changes.ts`, `admin/src/SettingHistory.tsx`, `sdk/src/refresh.ts` | `tests/settings-review.mjs`, `admin/tests/modules.cjs` |
+| Проверка настроек | `server/src/control/setting-changes.ts`, `admin/src/SettingHistory.tsx`, `sdk/src/refresh.ts` | `tests/settings-review.mjs`, `tests/console/modules.cjs` |
 | Реплика и архив | `server/src/packages/storage.service.ts`, `server/src/infra/inventory.ts`, `storage.ts`, `infra/backup/snapshot.mjs` | `tests/storage.mjs`, `node infra/qa/production.mjs` |
 | Состав пакета и подпись | `cli/src/release.mjs`, `signing.mjs`, `preflight.mjs`, `server/src/packages/` | `tests/doctor.mjs`, `server/test/signing.spec.ts` |
 | Нативная совместимость | `cli/src/init.mjs`, `fingerprint.mjs`, `doctor.mjs` | `tests/init.mjs`, `tests/fingerprint.mjs` |
@@ -148,7 +166,7 @@ npm run format
 npm run format:check
 npm run verify
 npm run test:example
-node scripts/demo.mjs && node scripts/demo-modules.mjs
+node src/demo.mjs && node src/demo-modules.mjs
 npm --prefix example run tsc
 npm --prefix example run lint
 npm --prefix example test -- --runInBand
@@ -161,7 +179,7 @@ npm run pack:release
 
 Для короткого цикла собери `npm run build && npm run sdk:build`, затем запусти конкретный файл, например `node --test tests/lifecycle.mjs`. Корневой Prettier форматирует TS, JS, CSS, Astro и JSON. Новый смысловой этап отделяй пустой строкой. Нативный код, SQL, shell и таблицы Markdown проверяй отдельно.
 
-Перед каждым автоматическим сценарием в `tests/*.mjs` и `admin/tests/*.cjs` поставь комментарий вида `// E2E FLAG-08` со свободным ID. Опиши шаги и ожидаемый результат в [e2e.md](infra/qa/e2e.md). Внешние прогоны, платформы и ограничения запиши в [field-checks.md](infra/qa/field-checks.md). Проверка документации сверяет идентификаторы.
+Перед каждым автоматическим сценарием в `tests/*.mjs` и `tests/console/*.cjs` поставь комментарий вида `// E2E FLAG-08` со свободным ID. Опиши шаги и ожидаемый результат в [e2e.md](infra/qa/e2e.md). Внешние прогоны, платформы и ограничения запиши в [field-checks.md](infra/qa/field-checks.md). Проверка документации сверяет идентификаторы.
 
 ## Дополнительные стенды
 

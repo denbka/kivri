@@ -5,6 +5,8 @@ description: Test a new home screen and measure how often users complete a goal.
 
 Create `newHome` for half the eligible installations. Revision `0` creates a new key. Use the current revision for edits. If [review](/docs/settings-review/) is enabled, wait for approval.
 
+In [Console](/docs/admin/), choose **Flags & config → + Flag**. Start with **Values**, set 50% and the experiment under **Delivery**, then add the owner under **Details**. These panels share one draft. Check the audience before saving. An empty audience applies to all eligible devices.
+
 ```sh
 kivri settings Wallet-iOS Production newHome --revision 0 --set \
   '{"kind":"flag","owner":"Mobile","value":true,"fallback":false,"rollout":50,"experiment":{"goal":"finish","minDevices":20}}'

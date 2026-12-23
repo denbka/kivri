@@ -68,12 +68,17 @@ async function publish(name, version, flags, saved) {
     saved?.platform ??
     appPlatform(profiles, name, undefined, flags.platform) ??
     (await serverPlatform(name, profiles, flags.platform, server));
+  return publishProfile({ root, profiles, platform, saved, server }, flags, version);
+}
+
+export function profileOptions({ root, profiles, platform, saved }, flags, version) {
   const profile = profiles[platform];
   if (saved) checkLink(saved, profile, flags);
-  check(profile?.runtime, 'Run init to configure a signed runtime before using push.');
+  check(profile?.runtime, 'Run init to configure a signed runtime before publishing.');
   const options = {
     ...flags,
     platform,
+    runtime: flags.runtime ?? profile.runtime,
     'target-binary-version': version ?? flags['target-binary-version'] ?? profile.appVersion,
     'project-dir': root,
   };
@@ -82,9 +87,17 @@ async function publish(name, version, flags, saved) {
     if (!flags.dev) options.input = saved?.input;
     options['entry-file'] = saved?.entryFile;
   }
+  return options;
+}
+
+export function publishProfile(target, flags, version) {
+  const { profiles, platform, saved, server } = target;
+  const profile = profiles[platform];
+  const options = profileOptions(target, flags, version);
   return releaseReact([profile.app, flags.deployment ?? profile.deployment], options, {
     saved,
     profiles,
     server,
+    concise: target.concise,
   });
 }

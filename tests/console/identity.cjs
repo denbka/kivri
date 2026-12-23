@@ -63,8 +63,10 @@ async function action(page, path, trigger) {
 
 // E2E UI-09
 test('Chrome follows a local OIDC code flow through HTTPS, rejects the stale tab and logs out', async (t) => {
-  const { clientId, mockIssuer, subject } = await import('../../tests/fixtures/issuer.mjs');
-  const { preview } = await import('vite');
+  const { clientId, mockIssuer, subject } = await import('../fixtures/issuer.mjs');
+  const { preview } = await import(
+    require.resolve('vite', { paths: [resolve(__dirname, '../../admin')] })
+  );
   const dir = mkdtempSync(join(tmpdir(), 'nowcp-identity-'));
   let browser, server, web, idp;
   t.after(async () => {

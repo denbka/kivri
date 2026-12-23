@@ -5,10 +5,12 @@ import { api, type Release } from '../api';
 import { type Inventory, type Artifact, type ModuleLock } from '../delivery';
 import { Modal, useAction } from '../ui';
 import { Icon } from '../Icon';
+import { useItemView } from '../useItemView';
 import { downloadJSON } from '../download';
 import { ArtifactUpload } from './ArtifactUpload';
 
 type Props = {
+  visible: boolean;
   track: Inventory;
   app: string;
   dep: string;
@@ -17,11 +19,11 @@ type Props = {
 };
 type Pins = Record<string, string>;
 
-export function VersionPicker({ app, dep, track, releases, refresh }: Props) {
+export function VersionPicker({ app, dep, track, releases, refresh, visible }: Props) {
   const { t, fmt, issue } = useI18n();
   const { teams, publish } = useAccess();
   const { run, busy } = useAction();
-  const [picked, pick] = useState('');
+  const itemView = useItemView();
   const [upload, setUpload] = useState(false);
   const [lock, setLock] = useState<ModuleLock>();
   const [versions, setVersions] = useState<Pins>({});
@@ -32,7 +34,7 @@ export function VersionPicker({ app, dep, track, releases, refresh }: Props) {
     (current?.modules ?? []).map((item) => [item.name, item.version]),
   );
   const names = [...new Set([...Object.keys(config.modules), ...Object.keys(previous)])].sort();
-  const name = picked || names[0];
+  const name = itemView.selected;
   const owner = config.modules[name];
   const base = (id: string) => previous[id] || '';
   const pin = (id: string) => (config.modules[id] ? (versions[id] ?? base(id)) : '');
@@ -76,67 +78,50 @@ export function VersionPicker({ app, dep, track, releases, refresh }: Props) {
     downloadJSON(name + '-' + item.version + '.json', { name, hash, proof, source });
   }
 
+  // Keep the draft pins when inspecting the policy for the same runtime.
+  if (!visible) return null;
   return (
     <>
       <div className="version-board">
-        <div className="pin-sheet">
-          <div className="pin-grid pin-labels muted">
-            <span>{t.moduleId}</span>
-            <span>{t.approvedVersion}</span>
-            <span>{t.selectedVersion}</span>
-          </div>
-          {names.map((id) => (
-            <button
-              type="button"
-              className="pin-grid pin-line"
-              key={id}
-              aria-pressed={name === id}
-              aria-label={id}
-              onClick={() => pick(id)}
-            >
-              <span>
-                <b>{id}</b>
-                <small>{config.modules[id]?.team ?? t.absent}</small>
-              </span>
-              <span className="mono">{base(id) || t.builtIn}</span>
-              <span className="mono">
-                {changes.includes(id) && <Icon name="forward" size={14} />}
-                {pin(id) || t.builtIn}
-              </span>
-            </button>
-          ))}
-          {!names.length && <p>{t.noVersions}</p>}
-          <div className="lock-actions">
-            <small>{t.checkCompatibility}</small>
-            {validation && (
-              <p role="alert" className="notice">
-                {issue(validation)}
-              </p>
-            )}
-            <div className="row">
-              <button
-                className="btn primary"
-                disabled={busy || !!track.pending}
-                onClick={() => void run(check)}
-              >
-                {t.reviewLock}
-              </button>
-              {changes.length > 0 && (
-                <button
-                  className="btn ghost sm"
-                  onClick={() => {
-                    setVersions({});
-                    setValidation('');
-                  }}
-                >
-                  {t.resetVersions}
-                </button>
-              )}
+        {!name && (
+          <div className="pin-sheet">
+            <div className="pin-grid pin-labels muted">
+              <span>{t.moduleId}</span>
+              <span id="pin-approved">{t.approvedVersion}</span>
+              <span id="pin-selected">{t.selectedVersion}</span>
             </div>
+            {names.map((id, index) => (
+              <div className="pin-grid pin-line" key={id}>
+                <span>
+                  <button
+                    type="button"
+                    className="row-trigger"
+                    aria-describedby={`pin-team-${index} pin-approved pin-base-${index} pin-selected pin-pick-${index}`}
+                    {...itemView.itemProps(id)}
+                  >
+                    {id}
+                  </button>
+                  <small id={'pin-team-' + index}>{config.modules[id]?.team ?? t.absent}</small>
+                </span>
+                <span className="mono" id={'pin-base-' + index}>
+                  {base(id) || t.builtIn}
+                </span>
+                <span className="mono" id={'pin-pick-' + index}>
+                  {changes.includes(id) && <Icon name="forward" size={14} />}
+                  {pin(id) || t.builtIn}
+                  <Icon name="caret" size={15} />
+                </span>
+              </div>
+            ))}
+            {!names.length && <p>{t.noVersions}</p>}
           </div>
-        </div>
+        )}
         {name && (
           <div className="pin-panel" aria-label={name} role="region">
+            <button className="btn ghost" {...itemView.backProps}>
+              <Icon name="back" />
+              {t.moduleList}
+            </button>
             <div className="row">
               <h3>{name}</h3>
               <span className="spacer" />
@@ -256,6 +241,34 @@ export function VersionPicker({ app, dep, track, releases, refresh }: Props) {
             )}
           </div>
         )}
+        <div className="lock-actions">
+          <small>{t.checkCompatibility}</small>
+          {validation && (
+            <p role="alert" className="notice">
+              {issue(validation)}
+            </p>
+          )}
+          <div className="row">
+            <button
+              className={track.pending ? 'btn' : 'btn primary'}
+              disabled={busy || !!track.pending}
+              onClick={() => void run(check)}
+            >
+              {t.reviewLock}
+            </button>
+            {changes.length > 0 && (
+              <button
+                className="btn ghost sm"
+                onClick={() => {
+                  setVersions({});
+                  setValidation('');
+                }}
+              >
+                {t.resetVersions}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
       {upload && (
         <ArtifactUpload

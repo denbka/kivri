@@ -7,7 +7,40 @@ const SHORT = {
   m: 'mandatory',
   k: 'private-key-path',
 };
+// In deploy, -m is the update message and -d creates a disabled release.
+// The older CodePush commands retain their original meanings for both flags.
+const DEPLOY_SHORT = {
+  ...SHORT,
+  c: 'deployment',
+  r: 'rollout',
+  m: 'description',
+  d: 'disabled',
+  f: 'mandatory',
+  i: 'interactive',
+};
+const DEPLOY_LONG = {
+  channel: 'deployment',
+  message: 'description',
+  'force-update': 'mandatory',
+  'target-app-version': 'target-binary-version',
+};
+const BUNDLE_SHORT = {
+  p: 'platform',
+  c: 'deployment',
+  r: 'rollout',
+  f: 'mandatory',
+  m: 'description',
+  y: 'yes',
+};
+const BUNDLE_LONG = {
+  channel: 'deployment',
+  'force-update': 'mandatory',
+  message: 'description',
+};
 const BOOLEAN = new Set([
+  'yes',
+  'plan',
+  'interactive',
   'key-stdin',
   'resume',
   'require-review',
@@ -35,7 +68,10 @@ const BOOLEAN = new Set([
   'undo',
 ]);
 
-export function parseArgs(argv) {
+export function parseArgs(argv, command) {
+  const shortNames =
+    command === 'deploy' ? DEPLOY_SHORT : command === 'bundle' ? BUNDLE_SHORT : SHORT;
+  const longNames = command === 'deploy' ? DEPLOY_LONG : command === 'bundle' ? BUNDLE_LONG : {};
   const positionals = [];
   const flags = Object.create(null);
   let duplicate;
@@ -51,9 +87,10 @@ export function parseArgs(argv) {
         inlineValue = name.slice(eq + 1);
         name = name.slice(0, eq);
       }
+      if (Object.hasOwn(longNames, name)) name = longNames[name];
     } else if (arg.startsWith('-') && arg.length > 1) {
       const short = arg.slice(1);
-      name = Object.hasOwn(SHORT, short) ? SHORT[short] : short;
+      name = Object.hasOwn(shortNames, short) ? shortNames[short] : short;
     } else {
       positionals.push(arg);
       continue;
@@ -113,6 +150,8 @@ const releaseOptions = [
 ];
 
 // Reject ambiguous or unrelated arguments before a publish command can do any work.
+const selection = ['platform', 'deployment', 'project-dir', 'app'];
+const editBundle = [...selection, 'expected-revision', 'dry-run', 'yes'];
 const commands = {
   'init (local)': [
     2,
@@ -131,6 +170,15 @@ const commands = {
     ],
   ],
   push: [2, [...releaseOptions, 'deployment']],
+  deploy: [0, [...releaseOptions, 'deployment', 'app', 'plan', 'interactive']],
+  bundle: [2, selection],
+  'bundle list': [1, [...selection, 'limit', 'search']],
+  'bundle compare': [3, [...selection, 'days']],
+  'bundle show': [2, selection],
+  'bundle update': [2, [...editBundle, 'rollout', 'mandatory', 'description']],
+  'bundle enable': [2, editBundle],
+  'bundle disable': [2, editBundle],
+  console: [0, ['project-dir', 'stop', 'check']],
   release: [2, releaseOptions],
   'release-react': [2, releaseOptions],
   'module release': [3, [...releaseOptions, 'artifacts', 'lock', 'policy', 'sources']],
@@ -210,9 +258,12 @@ const otherOptions = new Set([
   'label',
   'baseline',
 ]);
+otherOptions.delete('yes');
 otherOptions.delete('stop');
 otherOptions.delete('check');
 otherOptions.delete('undo');
+otherOptions.delete('plan');
+otherOptions.delete('interactive');
 
 export function localInit(cmd, positionals, flags) {
   if (cmd !== 'init' || Object.hasOwn(flags, 'disabled')) return false;
@@ -225,11 +276,11 @@ export function localInit(cmd, positionals, flags) {
 }
 
 export function validateArgs(cmd, { positionals, flags, duplicate }) {
-  const name = localInit(cmd, positionals, flags)
-    ? 'init (local)'
-    : cmd === 'module' && positionals[0] === 'release'
-      ? 'module release'
-      : cmd;
+  let name = cmd;
+  if (localInit(cmd, positionals, flags)) name = 'init (local)';
+  if (cmd === 'module' && positionals[0] === 'release') name = 'module release';
+  if (cmd === 'bundle' && Object.hasOwn(commands, 'bundle ' + positionals[0]))
+    name = 'bundle ' + positionals[0];
   const [limit, allowed] = commands[name] ?? [];
   if (allowed && positionals.length > limit)
     throw new CheckError('Unexpected argument. See kivri ' + name + ' --help.');
@@ -248,6 +299,14 @@ export function validateArgs(cmd, { positionals, flags, duplicate }) {
     if (![true, 'true', 'false', '1', '0'].includes(value))
       throw new CheckError('Invalid boolean --' + option);
     flags[option] = value === true || value === 'true' || value === '1';
+    if (
+      ['deploy', 'console', 'bundle'].includes(cmd) &&
+      !flags[option] &&
+      ['dry-run', 'plan', 'interactive', 'offline', 'preview', 'stop', 'check', 'yes'].includes(
+        option,
+      )
+    )
+      throw new CheckError('Omit --' + option + ' instead of setting it to false.');
   }
   if (allowed && flags.input && (flags['entry-file'] || flags.dev))
     throw new CheckError(

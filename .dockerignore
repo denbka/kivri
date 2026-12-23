@@ -4,6 +4,7 @@ dist
 **/dist
 data
 .git
+.product-loop
 .env
 *.log
 coverage

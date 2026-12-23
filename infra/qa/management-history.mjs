@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createSandbox } from '../../scripts/sandbox.mjs';
+import { createSandbox } from '../../src/sandbox.mjs';
 import { historyFields, releaseView } from '../../server/dist/management/release-view.js';
 import { releaseHistory } from './release-history.mjs';
 

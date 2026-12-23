@@ -13,6 +13,10 @@ Point each host at its static root and provide TLS. Set `VITE_DOCS_URL=https://d
 
 Starlight renders the search control. The build hook in `src/search-index.mjs` obtains the index through [Pagefind's Node API](https://pagefind.app/docs/node-api/) and writes each asset before returning. This keeps both targets free of zero-length worker files. After building both, run `npm run docs:check` from the repository root to verify compressed files, language indexes and counts.
 
+## SVG build dependency
+
+Astro uses SVGO 4.1.0, whose selector engine depends on domutils 3. The site scopes a css-select 7.0.0 override to SVGO so the lockfile resolves domutils 4.1.2. The upstream SVGO range still specifies css-select 6. Revisit this override when SVGO updates. Run `npm run docs:check` after both builds to check styled paths with Astro's optimizer. Rerun the browser and Pages tests after a dependency change.
+
 ## GitHub Pages
 
 [The public site](https://madreir.github.io/kivri/) includes all three languages, [documentation](https://madreir.github.io/kivri/docs/) and the [Console demo](https://madreir.github.io/kivri/demo/). Run these commands from the repository root after installing the dependencies above.
@@ -41,7 +45,7 @@ For a local crawl, set `SITE_URL=http://127.0.0.1:4321` for both builds, omit `D
 
 **Try the Console demo** opens a static build at `/demo/`. Serve `demo/index.html` at that path. The demo loads only when opened and keeps sample changes in memory. Both `site:dev` and `site:build` build it first. After editing Console code, run `npm --prefix site run console:demo` and refresh the dev preview. The standalone docs link back to the demo on `SITE_URL`.
 
-[Landing.astro](src/components/Landing.astro) links the feature list to the guides. [Examples.astro](src/components/Examples.astro) switches between the terminal demo, [React Native sample](../example/README.md), React hooks and the signed update command `kivri push Wallet 1.0.0`. The signed OTA guide covers one-time key setup and linking. Native radio buttons work without JavaScript. Keep the byte counts in sync with [the SDK measurement](src/content/docs/docs/sdk.md#block-reuse) and DOC-17.
+[Landing.astro](src/components/Landing.astro) links the feature list to the guides. [Examples.astro](src/components/Examples.astro) switches between the terminal demo, [React Native sample](../example/README.md), React hooks and the target plan and signed preview in the source build. The CLI guide distinguishes it from the published release. Native radio buttons work without JavaScript. Keep the byte counts in sync with [the SDK measurement](src/content/docs/docs/sdk.md#block-reuse) and DOC-17.
 
 ## Implementation and support
 
@@ -98,7 +102,7 @@ For the combined site use `$SITE_URL/mcp`. A GET returns 405. A foreign Origin, 
 
 `src/public-docs.ts` converts guides to Markdown for static files and MCP. Review the conversion when introducing a new MDX component. `scripts/build-mcp.mjs` packages the three languages, canonical links, section IDs and original CLI help. The runtime reads `mcp-docs.json` once at startup.
 
-Use `search_docs` with `lang` set to `en` (default), `ru` or `de`. Pass the returned slug to `read_doc`, for example `ru/sdk`. The service also exposes `get_cli_help` (topics `overview`, `push`, `module` and `all`) and published Markdown resources. It has no project reader, network fetcher, shell or OTA credentials. Keep queries free of private information.
+Use `search_docs` with `lang` set to `en` (default), `ru` or `de`. Pass the returned slug to `read_doc`, for example `ru/sdk`. The service also exposes `get_cli_help` (topics `overview`, `deploy`, `bundle`, `console`, `push`, `module` and `all`) and published Markdown resources. It has no project reader, network fetcher, shell or OTA credentials. Keep queries free of private information.
 
 The pinned [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) handles [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) and [2025 initialization](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). This listener accepts one POST per message, up to 16 KiB, without persistent sessions. `npm run test:mcp` checks both revisions. `npm run test:browser` covers the client chooser and fallback.
 

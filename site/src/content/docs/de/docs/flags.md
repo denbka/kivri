@@ -5,6 +5,8 @@ description: Testen Sie einen neuen Startbildschirm und messen Sie die Zielerrei
 
 Aktivieren Sie `newHome` für die Hälfte der geeigneten Installationen. Revision `0` erstellt den Schlüssel. Verwenden Sie für Änderungen die aktuelle Revision. Warten Sie bei aktiver [Prüfung](/de/docs/settings-review/) auf die Freigabe.
 
+Wählen Sie in der [Console](/de/docs/admin/) **Flags und Konfiguration → + Flag**. Geben Sie unter **Werte** den Schlüssel ein, unter **Verteilung** 50 % und das Experiment und unter **Details** die zuständige Person. Die Ansichten teilen sich einen Entwurf. Prüfen Sie vor dem Speichern die Zielgruppe. Ein leerer Filter lässt alle geeigneten Geräte zu.
+
 ```sh
 kivri settings Wallet-iOS Production newHome --revision 0 --set \
   '{"kind":"flag","owner":"Mobile","value":true,"fallback":false,"rollout":50,"experiment":{"goal":"finish","minDevices":20}}'

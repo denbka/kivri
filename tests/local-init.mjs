@@ -115,6 +115,8 @@ class MainApplication {
 // E2E LOCAL-01
 test('init plans the local console and two native profiles without touching the app or HOME', async (t) => {
   const { home, app, read, put, run } = fixture(t);
+  await assert.rejects(run('console'), /init --dry-run/);
+  await assert.rejects(run('console', '--undo'), /Unexpected option/);
   const plan = await run('init', '--dry-run');
   const explicit = await run('init', '../console', '.', '--dry-run');
   assert.equal(explicit.adminDir, join(home, 'console'));
@@ -178,7 +180,7 @@ test('a busy port leaves a clean first installation for retry', async (t) => {
   assert.equal(read('index.js'), entry);
 });
 
-// E2E LOCAL-02 LOCAL-03
+// E2E LOCAL-02 LOCAL-03 LOCAL-08
 test('two paths install and check a console, SDK, signed push and a reusable scoped service', async (t) => {
   const { root, home, app, put, read, run } = fixture(t);
   const login = join(home, '.kivri.json');
@@ -239,6 +241,14 @@ test('two paths install and check a console, SDK, signed push and a reusable sco
   put('input/main.jsbundle', 'global.update = true;');
   const push = () => run('push', 'Wallet', '-p', 'ios', '--input', 'input');
   assert.equal((await push()).label, 'v1');
+  assert.equal((await run('console', '--check')).adminUrl, result.adminUrl);
+  assert.equal((await run('console')).adminUrl, result.adminUrl);
+  await run('console', '--stop');
+  await assert.rejects(run('console', '--check'), /stopped|running/);
+  assert.equal((await run('deploy', '--plan')).targets.length, 2);
+  assert.equal((await run('console')).deviceUrl, result.deviceUrl);
+  assert.equal((await run('bundle', 'show', 'v1', '-p', 'ios')).bundle.label, 'v1');
+  assert.deepEqual((await run('bundle', 'list', '-p', 'android')).bundles, []);
   assert.equal(readFileSync(login, 'utf8'), before);
   await run('init', '--stop');
   await assert.rejects(run('init', '--check'), /stopped|running/);

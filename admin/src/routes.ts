@@ -3,6 +3,46 @@ import { useEffect, useState } from 'react';
 const prefix = (app: string, deployment: string) =>
   '#/' + encodeURIComponent(app) + '/' + encodeURIComponent(deployment);
 
+export const tabs = [
+  'releases',
+  'modules',
+  'flags',
+  'analytics',
+  'integrations',
+  'safety',
+] as const;
+export type Tab = (typeof tabs)[number];
+const parents = {
+  history: 'releases',
+  'module-policy': 'modules',
+  'setting-history': 'flags',
+  comparison: 'analytics',
+  health: 'analytics',
+  events: 'analytics',
+  'module-report': 'analytics',
+  destinations: 'integrations',
+  guard: 'safety',
+  keys: 'safety',
+  danger: 'safety',
+} as const satisfies Record<string, Tab>;
+export type Screen = Tab | keyof typeof parents;
+
+function isScreen(part: string): part is Screen {
+  return tabs.some((tab) => tab === part) || Object.hasOwn(parents, part);
+}
+
+export function tabFor(screen: Screen): Tab {
+  return isSubpage(screen) ? parents[screen] : screen;
+}
+
+function isSubpage(screen: Screen): screen is keyof typeof parents {
+  return Object.hasOwn(parents, screen);
+}
+
+export function screenLink(app: string, dep: string, screen: Screen) {
+  return prefix(app, dep) + (screen === 'releases' ? '' : '/' + screen);
+}
+
 // Share only the console location and exact item. Omit query parameters,
 // the API URL, credentials, and all setting values.
 const base = () => window.location.origin + window.location.pathname;
@@ -47,16 +87,9 @@ function decode(part: string) {
 // A new URL opens a new view. Closing the linked dialog keeps the surrounding
 // view, removes the link from the address bar and never replays a decision.
 export function useRoute() {
-  const [{ hash, navigation }, setRoute] = useState({
-    hash: window.location.hash,
-    navigation: 0,
-  });
+  const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
-    const onHash = () =>
-      setRoute((previous) => ({
-        hash: window.location.hash,
-        navigation: previous.navigation + 1,
-      }));
+    const onHash = () => setHash(window.location.hash);
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -74,21 +107,28 @@ export function useRoute() {
     .replace(/\/$/, '')
     .split('/')
     .map(decode);
-  const review = deployment
-    ? reviewLink(parts, () => {
-        if (window.location.hash !== hash) return;
-        const target = prefix(app, deployment);
-        window.history.replaceState(window.history.state, '', target);
-        setRoute({ hash: target, navigation });
-      })
-    : undefined;
+  const page = parts.length === 1 && isScreen(parts[0]) ? parts[0] : undefined;
+  const review =
+    deployment && !page
+      ? reviewLink(parts, () => {
+          if (window.location.hash !== hash) return;
+          const target = screenLink(
+            app,
+            deployment,
+            parts[0] === 'changes' ? 'setting-history' : 'releases',
+          );
+          window.history.replaceState(window.history.state, '', target);
+          setHash(target);
+        })
+      : undefined;
+  const screen: Screen = page ?? (review?.kind === 'change' ? 'setting-history' : 'releases');
   return {
     app,
     deployment,
     section,
     hash,
-    navigation,
     review,
+    screen,
     projectId: projectRoute?.[1],
     projectTab: projectRoute?.[2],
   };
