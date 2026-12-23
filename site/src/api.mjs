@@ -34,6 +34,22 @@ const assignment = {
 };
 const events = {
   ready: { ...identity, type: 'ready', subject: 'v1' },
+  waiting: {
+    ...identity,
+    type: 'rejected',
+    subject: 'v1',
+    delivery: 'waiting',
+    reason: 'network',
+    once: true,
+  },
+  exhausted: {
+    ...identity,
+    type: 'rejected',
+    subject: 'v1',
+    delivery: 'exhausted',
+    reason: 'timeout',
+    once: true,
+  },
   moduleLoaded: {
     ...identity,
     type: 'moduleLoaded',
@@ -165,6 +181,13 @@ const operations = [
     'Compare release outcomes',
     null,
     { label: 'v42', baseline: 'v41', days: 7 },
+  ],
+  [
+    'GET',
+    dep + '/recovery',
+    'Check recovery after a failure',
+    null,
+    { label: 'v42', days: 7, group: 'affected', page: 1 },
   ],
   ['GET', dep + '/metrics', 'Read deployment counters'],
   [
@@ -349,6 +372,16 @@ export const routes = operations.map(([method, path, summary, body, query]) => (
   examples: path === '/device/events' ? events : undefined,
 }));
 import { schemas, requestSchema, responseSchema } from './contracts.mjs';
+const recoveryParams = {
+  label: { type: 'string', pattern: '^v[1-9][0-9]{0,12}$' },
+  days: { type: 'integer', minimum: 1, maximum: 365, default: 7 },
+  group: {
+    type: 'string',
+    enum: ['affected', 'waiting', 'staged', 'unknown'],
+    default: 'affected',
+  },
+  page: { type: 'integer', minimum: 1, maximum: 999999, default: 1 },
+};
 const paths = {};
 for (const route of routes) {
   const { path, method, summary, body, query, auth, upload } = route;
@@ -364,11 +397,13 @@ for (const route of routes) {
       name,
       in: 'query',
       required:
+        (path.endsWith('/recovery') && name === 'label') ||
         (path.startsWith('/management/projects/') && name === 'revision') ||
         path.includes('update_check') ||
         path === '/updateCheck',
-      schema:
-        name === 'requireReview'
+      schema: path.endsWith('/recovery')
+        ? recoveryParams[name]
+        : name === 'requireReview'
           ? { type: 'boolean', enum: [true] }
           : { type: typeof example === 'number' ? 'integer' : 'string' },
       ...(example !== '' && { example: name === 'requireReview' ? true : example }),
@@ -423,6 +458,9 @@ for (const route of routes) {
       400: { description: 'Invalid input' },
       401: { description: 'Invalid token' },
       403: { description: 'Outside role or scope' },
+      ...(path.endsWith('/recovery') && {
+        404: { description: 'No approved signed release in this deployment' },
+      }),
       409: { description: 'Conflict or stale revision' },
     },
   };

@@ -1,4 +1,4 @@
-import type { Analytics, Release, ReleaseSample, DeploymentStats } from '../api';
+import type { Analytics, Release, ReleaseSample, DeploymentStats, RecoveryRow } from '../api';
 import {
   approved,
   apps,
@@ -154,6 +154,100 @@ function analytics(e: Environment, days: number): Analytics {
 export const reports = {
   metrics: async (a, d) => totals(env(a, d), 30),
   analytics: async (a, d, days) => copy(analytics(env(a, d), days)),
+  recovery: async (a, d, label, days, group, page) => {
+    const e = env(a, d);
+    const approvedHere = e.history.filter(approved);
+    const r = approvedHere.find((x) => x.label === label)!;
+    const s = sample(e, r, days);
+    const sequence = r.scope?.sequence ?? 0;
+    const compatible = approvedHere.filter((x) => x.runtime === r.runtime);
+    const later = compatible.find((x) => (x.scope?.sequence ?? 0) > sequence);
+    const prior = compatible.find((x) => (x.scope?.sequence ?? 0) < sequence);
+    const pageSize = 20;
+    const same = Math.min(4, Math.floor(s.succeeded / 12));
+    const delivery = same ? same + 2 : 0;
+    const launch = s.failed;
+    const newer = later ? Math.floor(launch * 0.8) : 0;
+    const previous = Math.floor((launch - newer) / 2);
+    const affected = launch + delivery;
+    const waiting = Math.min(9, Math.ceil(s.devices / 1200));
+    const staged = Math.ceil(waiting / 2);
+    const confirmed = s.succeeded - same;
+    const counts = { affected, waiting, staged: staged + Number(delivery > same), unknown: 0 };
+    const offset = (page - 1) * pageSize;
+    const rows: RecoveryRow[] = [];
+    for (let i = offset; i < Math.min(offset + pageSize, counts[group]); i++) {
+      const stagedAfterFailure = group === 'staged' && delivery > same && i === 0;
+      const n = stagedAfterFailure
+        ? same
+        : group === 'affected'
+          ? i
+          : affected + (group === 'staged' ? waiting : 0) + i;
+      const installation = (
+        0x100000000000 +
+        (((n + 1) * 0x136b0f51 + sequence * 0x1635d711b + 0x747c59f324) % 0xe00000000000)
+      ).toString(16);
+      const timeline: RecoveryRow['timeline'] = [];
+      const ago = 8 + n;
+      const step = (
+        minutes: number,
+        type: RecoveryRow['timeline'][number]['type'],
+        version = label,
+      ) => {
+        timeline.push({ at: date(ago + minutes), type, label: version });
+      };
+      step(14, 'offered');
+      const issue = group === 'affected' || stagedAfterFailure;
+      const reason = issue ? (i < delivery ? (i % 2 ? 'timeout' : 'network') : 'launch') : null;
+      let status: RecoveryRow['status'] = issue ? 'unknown' : group;
+      let version: string | null = null;
+      if (issue && i < delivery) {
+        step(12, 'waiting');
+        step(10, 'deliveryFailed');
+        if (n < same) {
+          status = 'same';
+          version = label;
+          step(5, 'staged');
+          step(1, 'ready');
+        } else if (n === same) {
+          status = 'staged';
+          step(5, 'staged');
+        }
+      } else if (issue) {
+        step(12, 'staged');
+        step(10, 'launchFailed');
+        if (i < delivery + newer && later) {
+          status = 'newer';
+          version = later.label;
+          step(1, 'ready', version);
+        } else if (i < delivery + newer + previous) {
+          status = 'previous';
+          version = prior?.label ?? 'binary';
+          step(1, 'running', version);
+        }
+      } else if (group === 'staged') step(9, 'staged');
+      rows.push({ installation, reason, status, version, timeline });
+    }
+    return {
+      days,
+      label,
+      group,
+      page,
+      pageSize,
+      since: date(days * 1440),
+      until: date(),
+      total: confirmed + affected + waiting + staged,
+      confirmed,
+      ...counts,
+      delivery,
+      launch,
+      same,
+      newer,
+      previous,
+      recovered: same + newer,
+      rows,
+    };
+  },
   comparison: async (a, d, days, label, base) => {
     const e = env(a, d);
     const rows = e.history.filter(approved).map((r) => sample(e, r, days));

@@ -259,6 +259,55 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
     assert.equal(comparison.status, 'insufficient');
     assert.equal(comparison.reason, 'low_sample');
     assert.equal(comparison.delta.failurePp, null);
+
+    // E2E LOCAL-13
+    // Reuse the packaged SDK and actual signed Metro files. Only storage,
+    // visibility and the dropped block requests are simulated.
+    const phone = deviceStore();
+    let interrupted = true;
+    const coldStart = () =>
+      createClient({
+        ...profiles[platform],
+        platform,
+        clientUniqueId: 'recovery-' + platform,
+        store: {
+          ...phone,
+          beginLaunch: async () => true,
+          activate: async () => assert.fail('unexpected activation'),
+        },
+        delivery: { push: true, startup: true, foreground: true },
+        fetch: async (url, init) => {
+          if (interrupted && url.includes('/chunks/')) throw Error('interrupted');
+          return fetch(url, init);
+        },
+      });
+    const recovery = async () => (await run('bundle', 'recovery', 'v2', '-p', platform)).recovery;
+    const hint = { type: 'nowpush.update' };
+    const first = coldStart();
+    await assert.rejects(first.handlePush(hint), /interrupted/);
+    assert.equal(await first.launch(), 'fallback');
+    await first.flush();
+    const waiting = await recovery();
+    assert.equal(waiting.waiting, 1);
+    assert.equal(waiting.affected, 0);
+    const second = coldStart();
+    assert.equal(await second.launch(), 'fallback');
+    await second.flush();
+    const failed = await recovery();
+    assert.equal(failed.affected, 1);
+    assert.equal(failed.recovered, 0);
+    interrupted = false;
+    await second.handlePush(hint);
+    await second.flush();
+    const staged = await recovery();
+    assert.equal(staged.rows[0].status, 'staged');
+    assert.equal(staged.recovered, 0);
+    await phone.launch(second);
+    const success = await recovery();
+    assert.equal(success.same, 1);
+    assert.equal(success.recovered, 1);
+    assert.equal(success.rows[0].installation, failed.rows[0].installation);
+    assert.equal(success.rows[0].version, 'v2');
   }
 
   await run('init', '--stop');

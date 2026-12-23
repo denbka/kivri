@@ -85,6 +85,17 @@ kivri bundle disable v1 -p ios --expected-revision 1 --dry-run
 
 After two compatible releases, use [`kivri bundle compare -p ios`](/docs/comparison/) to check launch failures and sample size before expanding delivery.
 
+### Track recovery
+
+With the [source build](#deploy-from-the-app), check a signed release in the connected app. Omit the label to use the latest approved signed release on the selected platform.
+
+```sh
+kivri bundle recovery v1 -p ios
+kivri bundle recovery v1 -p ios --days 7 --group staged --json
+```
+
+The first command lists affected installations. The second returns up to 20 histories in `recovery.rows`. Select `affected`, `waiting`, `staged` or `unknown`, use `--page 2` for the next page and `--days 1` to `--days 365` for the period. A patch ready to launch may also have an earlier failure. Only `ready()` confirms [recovery](/docs/admin/#recovery-after-a-failure).
+
 ## Push a signed update
 
 After [native setup](/docs/sdk/#connect-a-native-project), open the trusted app checkout. For an existing app, link your release key once. Keep the PEM outside the repository and readable only by its owner (mode 600 on Unix). Omit `-p` if only one platform is enabled.

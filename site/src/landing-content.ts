@@ -4,7 +4,7 @@ import type { Language } from './i18n/languages';
 export const features = [
   ['rollout', 'rollout/#read-the-stages', 'M3 19h5v-5h5V9h5V4h3M3 9l5-5m-5 0h5v5'],
   ['regression', 'regression/', 'M8 3h8l5 5v8l-5 5H8l-5-5V8zM10 9v6m4-6v6'],
-  ['recovery', 'sdk/#launch-recovery', 'M3 10a9 9 0 1 1 1.5 7M3 4v6h6M12 7v5l3 2'],
+  ['recovery', 'admin/#recovery-after-a-failure', 'M3 10a9 9 0 1 1 1.5 7M3 4v6h6M12 7v5l3 2'],
   ['blocks', 'sdk/#delivery-timing', 'M3 3h7v7H3zM3 14h7v7H3zM14 14h7v7h-7zM14 6.5h7M17.5 3v7'],
   [
     'signature',

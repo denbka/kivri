@@ -14,10 +14,18 @@ export type Delivery = {
 export type AppVisibility = NonNullable<RefreshOptions['appState']>;
 export type LaunchResult = 'current' | 'reloading' | 'timeout' | 'fallback';
 
+export type Transfer = {
+  signal: AbortSignal;
+  opening: boolean;
+  late?: boolean;
+  onDelay?(): void;
+  networkError?: 'timeout' | 'network';
+};
+
 type Hooks = {
   store?: Store;
   state(): Promise<Journal>;
-  stage(signal: AbortSignal): Promise<void>;
+  stage(transfer: Transfer): Promise<void>;
   onError?(error: unknown): void;
 };
 
@@ -40,21 +48,25 @@ export function createDelivery(policy: Delivery | undefined, hooks: Hooks) {
     assert(store?.beginLaunch && store.activate, 'delivery requires the new native loader');
   }
   const delivery = policy && Object.freeze({ ...policy });
-  let flight: { controller: AbortController; keep: boolean; done: Promise<void> } | undefined;
+  let flight:
+    | { controller: AbortController; transfer: Transfer; keep: boolean; done: Promise<void> }
+    | undefined;
   let launchResult: Promise<LaunchResult> | undefined;
   let checkedAt: number | undefined;
 
   // One transfer even when a silent wake overlaps the first foreground render.
-  function transfer(keep: boolean) {
+  function transfer(keep: boolean, opening = false) {
     if (flight && !flight.controller.signal.aborted) {
       flight.keep ||= keep;
+      flight.transfer.opening ||= opening;
       return flight;
     }
     const controller = new AbortController();
-    const done = hooks.stage(controller.signal).finally(() => {
+    const transfer = { signal: controller.signal, opening };
+    const done = hooks.stage(transfer).finally(() => {
       if (flight?.controller === controller) flight = undefined;
     });
-    flight = { controller, keep, done };
+    flight = { controller, transfer, keep, done };
     return flight;
   }
 
@@ -67,7 +79,7 @@ export function createDelivery(policy: Delivery | undefined, hooks: Hooks) {
 
   async function checkAtStartup() {
     checkedAt = Date.now();
-    const job = transfer(!!delivery?.foreground);
+    const job = transfer(!!delivery?.foreground, true);
     let timer: ReturnType<typeof setTimeout>;
     const expired = new Promise<false>((resolve) => {
       timer = setTimeout(() => resolve(false), budget);
@@ -76,7 +88,11 @@ export function createDelivery(policy: Delivery | undefined, hooks: Hooks) {
       const completed = await Promise.race([job.done.then(() => true), expired]);
       if (completed && Date.now() - checkedAt < budget) return true;
       if (!job.keep) job.controller.abort();
-      else void job.done.catch((error) => onError?.(error));
+      else {
+        job.transfer.late = true;
+        job.transfer.onDelay?.();
+        void job.done.catch((error) => onError?.(error));
+      }
       return false;
     } finally {
       clearTimeout(timer!);

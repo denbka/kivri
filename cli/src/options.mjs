@@ -174,6 +174,7 @@ const commands = {
   bundle: [2, selection],
   'bundle list': [1, [...selection, 'limit', 'search']],
   'bundle compare': [3, [...selection, 'days']],
+  'bundle recovery': [2, [...selection, 'days', 'group', 'page']],
   'bundle show': [2, selection],
   'bundle update': [2, [...editBundle, 'rollout', 'mandatory', 'description']],
   'bundle enable': [2, editBundle],

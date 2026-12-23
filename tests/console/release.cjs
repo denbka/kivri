@@ -788,6 +788,10 @@ test('operator uploads a signed release, a second identity approves and a viewer
   const panel = page.locator('.alert-route').filter({ has: route });
   await panel.locator('summary').press('Enter');
   await panel.locator('.alert-events input').first().press('Space');
+  const failureAlert = panel.getByRole('checkbox', { name: 'Download failed' });
+  assert(!(await failureAlert.isChecked()));
+  await failureAlert.press('Space');
+  assert(await failureAlert.isChecked());
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await click('Save integrations');
   await text('Integrations saved');
@@ -887,6 +891,37 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await page.getByRole('combobox', { name: 'Baseline', exact: true }).selectOption('v2');
   await text('Lower failure rate');
   assert.deepEqual(await changes(), ['—', '-5 pp', '+5 pp', '-25 pp']);
+
+  // E2E UI-34
+  const delayed = { subject: 'v2', type: 'rejected', reason: 'network' };
+  await report('events', 'recovery-delay', { ...delayed, delivery: 'waiting' });
+  await report('events', 'recovery-issue', { ...delayed, delivery: 'exhausted' });
+  for (const id of ['recovery-issue', 'recovery-downloaded'])
+    await report('events', id, { type: 'download', subject: 'v2' });
+  await follow('Recovery');
+  await text('0 of 2 recovered after a failure');
+  const row = page.locator('.recovery-list details').filter({ hasText: 'Network' });
+  await row.locator('summary').press('Enter');
+  await row.locator('ol').waitFor();
+  assert.match(await row.innerText(), /Download failed/);
+  assert.match(await row.innerText(), /Ready to launch/);
+  assert(!(await page.locator('.recovery').innerText()).includes('recovery-issue'));
+  await screenshot('recovery');
+  const pendingGroup = page.locator('.recovery-groups button').nth(1);
+  await pendingGroup.press('Space');
+  await page.locator('[data-state=waiting]').waitFor();
+  assert(await pendingGroup.evaluate((button) => document.activeElement === button));
+  await page.locator('.recovery-groups button').nth(2).press('Enter');
+  await page.locator('[data-state=staged]').first().waitFor();
+  assert.equal(await page.locator('[data-state=staged]').count(), 2);
+  await page.route('**/recovery?*', (route) => route.abort(), { times: 1 });
+  await click('Refresh');
+  await page.locator('.recovery [role=alert]').waitFor();
+  assert.equal(await page.locator('.recovery-list').count(), 0);
+  await click('Refresh');
+  await page.locator('.recovery-list').waitFor();
+  await page.locator('.recovery .select').first().selectOption('v1');
+  await text('No failures reported in this period.');
   await click('Sign out');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -921,6 +956,19 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await follow('Comparison');
   await text('Higher failure rate');
   await screenshot('mobile-comparison');
+  await follow('Recovery');
+  await text('0 of 2 recovered after a failure');
+  await page.locator('.recovery-switch').selectOption('waiting');
+  await page.locator('[data-state=waiting]').waitFor();
+  await page.locator('.recovery-list summary').first().press('Enter');
+  await language.selectOption('ru');
+  await text('Ожидает загрузки');
+  await checkWidth();
+  await screenshot('mobile-recovery-ru');
+  await language.selectOption('de');
+  await text('Wartet auf Download');
+  await checkWidth();
+  await language.selectOption('en');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await click('Releases');
   assert.equal(await button('Upload release').count(), 0);

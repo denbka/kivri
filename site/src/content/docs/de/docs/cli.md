@@ -85,6 +85,17 @@ kivri bundle disable v1 -p ios --expected-revision 1 --dry-run
 
 Prüfen Sie nach zwei kompatiblen Releases Startfehler und Stichprobengröße mit [`kivri bundle compare -p ios`](/de/docs/comparison/), bevor Sie den Rollout erweitern.
 
+### Wiederherstellung prüfen [#track-recovery]
+
+Prüfen Sie im [Build aus dem Quellcode](#deploy-from-the-app) ein signiertes Release aus dem App-Verzeichnis. Ohne Label wählt die CLI das neueste freigegebene signierte Release der gewählten Plattform.
+
+```sh
+kivri bundle recovery v1 -p ios
+kivri bundle recovery v1 -p ios --days 7 --group staged --json
+```
+
+Der erste Befehl zeigt betroffene Installationen. Der zweite liefert bis zu 20 Verläufe in `recovery.rows`. Wählen Sie `affected`, `waiting`, `staged` oder `unknown`, die nächste Seite mit `--page 2` und einen Zeitraum von 1 bis 365 Tagen mit `--days`. Auch bei einem startbereiten Patch kann es zuvor einen Fehler gegeben haben. Erst `ready()` bestätigt die [Wiederherstellung](/de/docs/admin/#recovery-after-a-failure).
+
 ## Signiertes Update senden [#push-a-signed-update]
 
 Öffnen Sie nach der [SDK-Einrichtung](/de/docs/sdk/#connect-a-native-project) die vertrauenswürdige Arbeitskopie Ihrer App. Verknüpfen Sie einen vorhandenen Release-Schlüssel einmalig. Bewahren Sie die PEM-Datei außerhalb des Repositorys auf und erlauben Sie nur dem Eigentümer den Zugriff (Modus 600 unter Unix). Bei einer einzelnen Plattform können Sie `-p` weglassen.

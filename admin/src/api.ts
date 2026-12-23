@@ -266,6 +266,52 @@ export interface ReleaseSample {
   reusePercent: number | null;
 }
 
+export type RecoveryGroup = 'affected' | 'waiting' | 'staged' | 'unknown';
+export type RecoveryReason =
+  'network' | 'timeout' | 'storage' | 'preparation' | 'expired' | 'verification' | 'launch';
+export interface RecoveryRow {
+  installation: string;
+  reason: RecoveryReason | null;
+  version: string | null;
+  status: 'waiting' | 'staged' | 'unknown' | 'same' | 'newer' | 'previous';
+  timeline: {
+    type:
+      | 'offered'
+      | 'waiting'
+      | 'deliveryFailed'
+      | 'staged'
+      | 'ready'
+      | 'launchFailed'
+      | 'running'
+      | 'rejected';
+    label: string;
+    at: string;
+    reason?: RecoveryReason;
+  }[];
+}
+export interface Recovery {
+  label: string;
+  days: number;
+  since: string;
+  until: string;
+  total: number;
+  affected: number;
+  delivery: number;
+  launch: number;
+  recovered: number;
+  same: number;
+  newer: number;
+  previous: number;
+  confirmed: number;
+  waiting: number;
+  staged: number;
+  unknown: number;
+  group: RecoveryGroup;
+  page: number;
+  pageSize: number;
+  rows: RecoveryRow[];
+}
+
 export interface Comparison {
   since: string;
   until: string;
@@ -625,6 +671,17 @@ export const api = {
         modulePlan,
       },
     });
+  },
+  recovery: (
+    app: string,
+    d: string,
+    label: string,
+    days: number,
+    group: RecoveryGroup,
+    page: number,
+  ) => {
+    const params = new URLSearchParams({ label, days: String(days), group, page: String(page) });
+    return request<Recovery>(dep(app, d) + '/recovery?' + params);
   },
   comparison: (app: string, d: string, days: number, label?: string, baseline?: string) => {
     const params = new URLSearchParams({ days: String(days) });

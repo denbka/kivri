@@ -1,4 +1,5 @@
-import { createDelivery } from './delivery';
+import { createDelivery, type Transfer } from './delivery';
+import { createReports, failureReason, missed, watchDelay, type Receipt } from './recovery';
 export type { Delivery, LaunchResult, AppVisibility } from './delivery';
 import { createModuleHost, type ModuleSignal } from './modules';
 export { createModuleHost, type ModuleHost, type ModuleSignal } from './modules';
@@ -9,11 +10,32 @@ import { trustProfile } from './trust';
 import { bytesToHex } from '@noble/hashes/utils';
 import { downloadFiles } from './download';
 import type { Options, Store, Attributes, Setting, Journal, Update } from './types';
-import { authenticate, decode, encodeState, assert, signatureOK } from './verification';
+import {
+  ascii,
+  hash,
+  authenticate,
+  decode,
+  encodeState,
+  assert,
+  signatureOK,
+} from './verification';
 
 export type { Options, Store } from './types';
 
 const journal = 'journal.json';
+
+class HttpError extends Error {
+  constructor(readonly status: number) {
+    super('Kivri: HTTP ' + status);
+  }
+}
+
+function asciiJson(value: unknown) {
+  return JSON.stringify(value).replace(
+    /[^\x20-\x7e]/g,
+    (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'),
+  );
+}
 
 // React Native may provide an incomplete URL implementation. Match only
 // the supported HTTPS base paths and explicitly enabled development hosts.
@@ -113,7 +135,8 @@ export function createClient(options: Options) {
     (expiry as any).unref?.();
   }
 
-  async function request(path: string, body?: object, signal?: AbortSignal): Promise<any> {
+  async function request(path: string, body?: object, transfer?: Transfer): Promise<any> {
+    const signal = transfer?.signal;
     assert(!signal?.aborted, 'delivery cancelled');
     const controller = new AbortController();
     const cancel = () => controller.abort();
@@ -131,8 +154,11 @@ export function createClient(options: Options) {
             }
           : {}),
       });
-      assert(response.ok, 'HTTP ' + response.status);
+      if (!response.ok) throw new HttpError(response.status);
       return body ? await response.json() : new Uint8Array(await response.arrayBuffer());
+    } catch (error) {
+      if (transfer) transfer.networkError = controller.signal.aborted ? 'timeout' : 'network';
+      throw error;
     } finally {
       signal?.removeEventListener('abort', cancel);
       clearTimeout(timer);
@@ -148,13 +174,15 @@ export function createClient(options: Options) {
     return job;
   }
 
-  function event(type: string, subject: string, extra = {}) {
+  function event(type: string, subject: string, extra: Record<string, unknown> = {}) {
     return track(
       request('events', { type, subject, ...extra })
         .then((r) => r?.accepted !== false)
         .catch((e) => {
           o.onError?.(e);
-          return false;
+          // Retire a permanently rejected queued receipt (e.g. deleted
+          // release). Transport errors, rate limits and outages still retry.
+          return extra.once === true && e instanceof HttpError && e.status === 400;
         }),
     );
   }
@@ -214,11 +242,27 @@ export function createClient(options: Options) {
     );
   }
 
+  // A reused runtime directory must not attribute another installation's
+  // missed attempt or unsent confirmation to this profile. Hash only on demand.
+  let scope: string | undefined;
+  function reportScope() {
+    if (!scope) {
+      const key = asciiJson([server, o.app, o.deployment, o.moduleContract, identity]);
+      scope = hash(ascii(key));
+    }
+    return scope;
+  }
+
   async function state(): Promise<Journal> {
     const raw = await store!.read(journal);
     if (raw == null) return {};
     const s = JSON.parse(decode(raw));
     assert(Number.isSafeInteger(s.floor) && s.floor >= 0, 'invalid journal');
+    if ((s.retry || s.reports) && s.reportScope !== reportScope()) {
+      delete s.retry;
+      delete s.reports;
+      delete s.reportScope;
+    }
     return s;
   }
 
@@ -229,8 +273,9 @@ export function createClient(options: Options) {
     attributes = o.attributes,
     settingsOnly = true,
     s?: Journal,
-    signal?: AbortSignal,
+    transfer?: Transfer,
   ): Promise<{ update: Update | null; deadline: number }> {
+    const signal = transfer?.signal;
     const id = ++requestId;
     let deadline = Infinity;
     const nonce = o.configPublicKey
@@ -255,7 +300,7 @@ export function createClient(options: Options) {
         packageHash: s?.good?.hash,
       }),
     );
-    const r = await request('resolve', query, signal);
+    const r = await request('resolve', query, transfer);
     assert(!signal?.aborted, 'delivery cancelled');
     if (o.configPublicKey) {
       const { signature, expires } = r.configProof ?? {};
@@ -270,13 +315,7 @@ export function createClient(options: Options) {
       );
       const u = r.update;
       const metadata = u && [u.label, u.proof, u.isMandatory, u.description];
-      const message = JSON.stringify([
-        'now-config-v1',
-        expires,
-        query,
-        r.values,
-        metadata,
-      ]).replace(/[^\x20-\x7e]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+      const message = asciiJson(['now-config-v1', expires, query, r.values, metadata]);
       const verify = o.verifyConfig ?? store!.verify.bind(store);
       await signatureOK(
         [o.configPublicKey, ...(o.configPublicKeys ?? [])],
@@ -320,6 +359,69 @@ export function createClient(options: Options) {
     );
   }
 
+  let serial: Promise<unknown> = Promise.resolve();
+  function enqueue<T>(fn: () => Promise<T>) {
+    const result = serial.then(fn, fn);
+    serial = result;
+    return result;
+  }
+
+  function save(s: Journal) {
+    if (s.retry || s.reports) s.reportScope = reportScope();
+    else if (s.reportScope) delete s.reportScope;
+    return store!.write(journal, encodeState(s));
+  }
+
+  function updateJournal(edit: (s: Journal) => void | false) {
+    return enqueue(async () => {
+      const current = await state();
+      if (edit(current) !== false) await save({ floor: 0, ...current });
+    });
+  }
+
+  function rememberRetry(s: Journal, queued?: Receipt) {
+    let saved: Journal | undefined;
+    // Defer diagnostic I/O beyond the failed transfer. Never rewrite a
+    // journal which has already advanced or entered a native trial.
+    void track(
+      updateJournal((current) => {
+        if (
+          (current.floor ?? 0) !== (s.floor ?? 0) ||
+          current.pending ||
+          current.trial ||
+          current.failed
+        )
+          return false;
+        current.retry = s.retry;
+        if (queued) {
+          reports.add(current, queued);
+          saved = current;
+        }
+      })
+        .then(() => {
+          if (saved && visibleReady) reports.retry(saved);
+          return true;
+        })
+        .catch((error) => {
+          o.onError?.(error);
+          return false;
+        }),
+    );
+  }
+
+  const reports = createReports({
+    track,
+    onError: o.onError,
+    send: ({ type, subject, ...extra }) => event(type, subject, { ...extra, once: true }),
+    update: updateJournal,
+  });
+  function report(receipt: Receipt) {
+    if (o.delivery) return reports.send(receipt);
+    const { type, subject, ...extra } = receipt;
+    return event(type, subject, extra);
+  }
+
+  let visibleReady = false;
   async function ready() {
     if (!store) return;
     const s = await state();
@@ -328,13 +430,21 @@ export function createClient(options: Options) {
       if (trial) s.good = trial;
       delete s.trial;
       delete s.failed;
-      await store.write(journal, encodeState(s));
-      if (failed) void event('crash', failed.label);
-      if (trial) void event('ready', trial.label);
+      const completed: Receipt[] = [];
+      if (failed) completed.push({ type: 'crash', subject: failed.label });
+      if (trial) completed.push({ type: 'ready', subject: trial.label });
+      // If the previous failure was offline, replay it before confirmation.
+      const queued = o.delivery && s.reports?.length;
+      if (queued) reports.add(s, ...completed);
+      await save(s);
+      if (!queued) for (const r of completed) void report(r);
     }
+    visibleReady = true;
+    if (o.delivery && s.reports) reports.retry(s);
   }
 
-  async function sync(attributes = o.attributes, signal?: AbortSignal) {
+  async function sync(attributes = o.attributes, transfer?: Transfer) {
+    const signal = transfer?.signal;
     if (!store) throw new Error('Set up native delivery or use refresh() for flags only');
     const s = await state();
     if (signal && (s.trial || s.failed || signal.aborted)) return { status: 'current' as const };
@@ -343,33 +453,54 @@ export function createClient(options: Options) {
       if (!signal) await resolve(attributes, true, s);
       return { status: 'pending' as const, label: s.pending.label };
     }
-    const { update: u, deadline } = await resolve(attributes, false, s, signal);
-    if (!u) return { status: 'current' as const };
+    let offer: Update | null | undefined;
+    let closeDelay: (() => Promise<void> | undefined) | undefined;
+    let phase: 'verification' | 'preparation' | 'storage' = 'verification';
     try {
+      const { update: u, deadline } = await resolve(attributes, false, s, transfer);
+      offer = u;
+      if (!u) {
+        if (visibleReady && o.delivery) reports.retry(s);
+        if (s.retry) {
+          delete s.retry;
+          rememberRetry(s);
+        }
+        return { status: 'current' as const };
+      }
       const { entry, expires } = await authenticate(o, u, s);
+      phase = 'preparation';
+      if (transfer && o.delivery?.startup)
+        closeDelay = watchDelay(transfer, s, entry.label, save, o.onError);
       const { bytes, saved, keep } = await downloadFiles(
         store,
         u.files,
         entry.sequence,
         concurrency,
-        (path) => request(path, undefined, signal),
+        (path) => request(path, undefined, transfer),
       );
 
       assert(!signal?.aborted, 'delivery cancelled');
       const pendingEntry = await assemble(o, u, entry);
 
-      // Downloads can outlive their authorization. Leave the journal untouched
-      // on expiry. A fresh resolve can reuse the verified blocks.
+      const delayed = closeDelay?.();
+      if (delayed) await delayed;
+      // A late download still needs valid authorization. An expired
+      // proof never becomes pending or advances the sequence floor.
       assert(!signal?.aborted, 'delivery cancelled');
       assert(Date.now() < expires * 1000, 'expired proof');
       assert(Date.now() < deadline, 'expired config proof');
-      await store.write(
-        journal,
-        encodeState({ ...s, pending: pendingEntry, floor: entry.sequence }),
-      );
+      phase = 'storage';
+      const receipt: Receipt = { type: 'download', subject: entry.label, bytes, saved };
+      const queued = o.delivery && s.reports?.length;
+      if (queued) reports.add(s, receipt);
+      await save({ ...s, retry: undefined, pending: pendingEntry, floor: entry.sequence });
       // A slow analytics endpoint must not hold the launch screen.
-      const reported = event('download', entry.label, { bytes, saved });
-      if (!signal) await reported;
+      if (queued) {
+        if (!transfer?.opening) reports.retry(s);
+      } else {
+        const reported = report(receipt);
+        if (!signal) await reported;
+      }
       try {
         await store.prune?.([...keep]);
       } catch (e) {
@@ -384,16 +515,29 @@ export function createClient(options: Options) {
         description: u.description,
       };
     } catch (e) {
-      if (!signal?.aborted && typeof u.label === 'string') void event('rejected', u.label);
+      const delayed = closeDelay?.();
+      if (delayed) await delayed;
+      // An untrusted manifest must never touch storage, even if a rejection
+      // report cannot be delivered. A failed resolve can only refer to a
+      // previously authenticated offer.
+      if (transfer && o.delivery?.startup && (phase !== 'verification' || !offer)) {
+        const label = offer?.label ?? (transfer.networkError && s.retry?.label);
+        if (label) {
+          const prior = s.retry;
+          const receipt = missed(s, label, transfer.opening, failureReason(e, transfer, phase));
+          const send = receipt && (!signal?.aborted || receipt.delivery === 'exhausted');
+          // Keep the first wait ahead of a failure when the network returns.
+          const queued = send && s.reports?.length ? receipt : undefined;
+          if (send && !queued) void report(receipt);
+          if (queued || (s.retry !== prior && (!delayed || s.retry?.exhausted)))
+            rememberRetry(s, queued);
+        }
+      } else if (!signal?.aborted && typeof offer?.label === 'string') {
+        void event('rejected', offer.label);
+      }
       throw e;
     }
   }
-  let serial: Promise<unknown> = Promise.resolve();
-  const enqueue = <T>(fn: () => Promise<T>) => {
-    const result = serial.then(fn, fn);
-    serial = result;
-    return result;
-  };
   // Settings do not touch the launch journal. Never block ready() on the network.
   const refresh = async (attrs?: Attributes) => {
     await resolve(attrs);
@@ -417,9 +561,9 @@ export function createClient(options: Options) {
     store,
     state,
     onError: o.onError,
-    stage: (signal) =>
+    stage: (transfer) =>
       enqueue(async () => {
-        const result = await sync(o.attributes, signal);
+        const result = await sync(o.attributes, transfer);
         if (result.status !== 'staged') return;
         automatic = Object.freeze(result);
         for (const listener of stagedListeners) notifyStaged(listener, automatic);

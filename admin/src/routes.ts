@@ -17,6 +17,7 @@ const parents = {
   'module-policy': 'modules',
   'setting-history': 'flags',
   comparison: 'analytics',
+  recovery: 'analytics',
   health: 'analytics',
   events: 'analytics',
   'module-report': 'analytics',

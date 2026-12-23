@@ -19,6 +19,8 @@ kivri integrations Wallet-iOS Production test oncall
 kivri deliveries Wallet-iOS Production --json
 ```
 
+Wählen Sie `deliveryFailed` für eine Meldung bei einem [erneut fehlgeschlagenen Download](/de/docs/sdk/#delivery-outcomes). Der Filter ist standardmäßig deaktiviert. Eine Wartezeit löst keine Meldung aus. Der Grund steht beim Webhook in `variant`, bei Sentry in `extra.reason`.
+
 Um eine fehlgeschlagene Zustellung zu wiederholen, wählen Sie ihre ID aus der Liste.
 
 ```sh

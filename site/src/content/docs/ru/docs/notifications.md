@@ -19,6 +19,8 @@ kivri integrations Wallet-iOS Production test oncall
 kivri deliveries Wallet-iOS Production --json
 ```
 
+Для оповещения о [сбое загрузки после повтора](/ru/docs/sdk/#delivery-outcomes) выберите `deliveryFailed`. По умолчанию фильтр выключен. Ожидание оповещений не вызывает. Вебхук передаёт код причины в `variant`, Sentry в `extra.reason`.
+
 Для повтора одной неудачной отправки выберите её ID из списка.
 
 ```sh

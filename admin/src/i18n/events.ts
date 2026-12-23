@@ -30,6 +30,8 @@ export function eventLabels(t: Messages, fmt: ReturnType<typeof formatters>) {
     ready: t.eventLaunch,
     crash: t.eventCrash,
     rejected: t.rejected,
+    deliveryWaiting: t.recovery.step.waiting,
+    deliveryFailed: t.recovery.step.deliveryFailed,
     resolve: t.eventCheck,
     exposure: t.eventExposure,
     conversion: t.eventConversion,
@@ -45,6 +47,11 @@ export function eventLabels(t: Messages, fmt: ReturnType<typeof formatters>) {
 
   function variant(type: string, value: string) {
     // The variant of a review is the identity that performed it.
+    if (
+      (type === 'deliveryWaiting' || type === 'deliveryFailed') &&
+      Object.hasOwn(t.recovery.reason, value)
+    )
+      return t.recovery.reason[value as keyof typeof t.recovery.reason];
     if (type === 'approved' || type === 'rejectedReview') return value;
     if (type === 'exposure' || type === 'conversion') {
       const match = /^(value|fallback)(@\d+)?$/.exec(value);

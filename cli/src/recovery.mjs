@@ -1,0 +1,75 @@
+import { terminalLine } from './arguments.mjs';
+import { check } from './checks.mjs';
+import { approved, comparisonRequest, newest } from './comparison.mjs';
+import { api } from './config.mjs';
+
+export function recoveryRequest(label, flags) {
+  const { days } = comparisonRequest(label, undefined, flags.days);
+  const { group = 'affected', page = '1' } = flags;
+  check(
+    ['affected', 'waiting', 'staged', 'unknown'].includes(group),
+    'Use --group affected, waiting, staged or unknown.',
+  );
+  check(/^[1-9]\d{0,5}$/.test(page), 'Use --page from 1 to 999999.');
+  return { label, days, group, page: Number(page) };
+}
+
+const outcomes = {
+  waiting: 'Waiting for download',
+  staged: 'Ready to launch',
+  same: 'Confirmed',
+  newer: 'Confirmed newer release',
+  previous: 'Still on',
+  unknown: 'No confirmation',
+};
+
+export async function bundleRecovery({ rows, find, recovery, path, server }) {
+  const { days, group, page } = recovery;
+  const target = recovery.label ? find(recovery.label) : newest(rows.filter(approved));
+  if (!target) {
+    console.log('No approved signed bundles for this platform yet.');
+    return { reason: 'no_release', days };
+  }
+  check(approved(target), target.label + ' has not passed review. Choose an approved bundle.');
+  const label = target.label;
+  const params = new URLSearchParams({ label, days, group, page });
+  const data = await api(path + '/recovery?' + params, { expectedServer: server });
+  check(
+    data.label === label &&
+      data.days === days &&
+      data.group === group &&
+      data.page === page &&
+      Array.isArray(data.rows) &&
+      data.rows.length <= 20,
+    'The recovery report does not match your selection. Refresh the history and retry.',
+  );
+  const n = (key) => {
+    check(Number.isSafeInteger(data[key]) && data[key] >= 0, 'Unexpected recovery counters.');
+    return data[key];
+  };
+  console.log(
+    `${label} · ${days} ${days === 1 ? 'day' : 'days'} · ${n('total')} reporting installs`,
+  );
+  if (!data.total) return data;
+  console.log(
+    n('affected')
+      ? `${n('recovered')}/${data.affected} recovered · ${n('same')} on ${label} · ${n('newer')} on newer releases`
+      : 'No reported failures.',
+  );
+  console.log(
+    `${n('waiting')} waiting · ${n('staged')} ready to launch · ${n('unknown')} unknown`,
+  );
+  for (const row of data.rows) {
+    check(Object.hasOwn(outcomes, row.status), 'Unexpected recovery status.');
+    console.log(
+      terminalLine(
+        [row.installation, row.reason || '—', outcomes[row.status], row.version].join('  '),
+      ),
+    );
+  }
+  if (page > 1 || n(group) > data.pageSize)
+    console.log(
+      `${group} · page ${page} of ${Math.max(1, Math.ceil(data[group] / n('pageSize')))}`,
+    );
+  return data;
+}

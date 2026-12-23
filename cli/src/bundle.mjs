@@ -1,6 +1,7 @@
 import { depPath, terminalLine } from './arguments.mjs';
 import { check, releaseLabel } from './checks.mjs';
 import { compareBundles, comparisonRequest } from './comparison.mjs';
+import { bundleRecovery, recoveryRequest } from './recovery.mjs';
 import { editBundle, editRequest } from './bundle-edit.mjs';
 import { checkout, localReviewUrl, onePlatform, targetFor } from './checkout.mjs';
 import { api, resolveAuth } from './config.mjs';
@@ -86,10 +87,12 @@ export async function bundle([action, label, baseline], flags, _cmd, json) {
   check(
     action === 'list' ||
       action === 'compare' ||
+      action === 'recovery' ||
       ((edit || action === 'show') && releaseLabel.test(label)),
     'Use kivri bundle list or specify a label, for example kivri bundle show v1.',
   );
   const comparison = action === 'compare' ? comparisonRequest(label, baseline, flags.days) : null;
+  const recovery = action === 'recovery' ? recoveryRequest(label, flags) : null;
   const filters = action === 'list' ? listOptions(flags) : null;
   const request = edit ? editRequest(action, flags, json) : null;
   const project = checkout(flags);
@@ -116,6 +119,8 @@ export async function bundle([action, label, baseline], flags, _cmd, json) {
       );
       return selected[0];
     };
+    if (recovery)
+      return { ...scope, recovery: await bundleRecovery({ rows, find, recovery, path, server }) };
     if (comparison) {
       const report = await compareBundles({ rows, find, comparison, path, server });
       return { ...scope, comparison: report };

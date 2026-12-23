@@ -21,6 +21,7 @@ export function formatters(language: Language, t: Messages) {
   });
   const dates = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
   const calendar = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
+  const clock = new Intl.DateTimeFormat(language, { timeStyle: 'short' });
   const utc = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
   const relative = new Intl.RelativeTimeFormat(language, { style: 'short' });
   const rules = new Intl.PluralRules(language);
@@ -80,6 +81,8 @@ export function formatters(language: Language, t: Messages) {
     pp,
     when,
     date,
+    eventTime: (iso: string, previous?: string) =>
+      previous && date(iso, calendar) === date(previous, calendar) ? date(iso, clock) : date(iso),
     utcDay: (iso: string) => date(iso, utc),
     percent: (n: number | null) => (n === null ? '—' : percentages.format(n / 100)),
     rate: (fraction: number) => rate.format(fraction),

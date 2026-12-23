@@ -46,7 +46,7 @@ const en = {
   features: {
     rollout: ['Staged rollouts', 'Start small and expand in steps.'],
     regression: ['Automatic stops', 'Pause delivery if failures rise.'],
-    recovery: ['Launch recovery', 'Roll back if the first launch fails.'],
+    recovery: ['Recovery', 'See which devices launched the patch after a failure.'],
     blocks: [
       'Background updates',
       'Stage patches during use and see how many bytes came from cache.',
@@ -110,7 +110,7 @@ const ru = {
   features: {
     rollout: ['Поэтапная раскатка', 'Увеличивайте охват по расписанию.'],
     regression: ['Автостоп', 'Задайте порог сбоев для остановки.'],
-    recovery: ['Восстановление', 'Откат при сбое первого запуска.'],
+    recovery: ['Восстановление', 'Узнайте, где патч запустился после сбоя.'],
     blocks: [
       'Фоновая загрузка',
       'Загружайте патч во время работы и следите за расходом трафика.',
@@ -174,7 +174,7 @@ const de = {
   features: {
     rollout: ['Stufenweiser Rollout', 'Reichweite nach Zeitplan erhöhen.'],
     regression: ['Automatischer Stopp', 'Bei steigender Fehlerrate pausieren.'],
-    recovery: ['Startwiederherstellung', 'Rollback bei fehlerhaftem Erststart.'],
+    recovery: ['Wiederherstellung', 'Prüfen Sie, wo der Patch nach einem Fehler gestartet ist.'],
     blocks: ['Updates im Hintergrund', 'Patches im Betrieb laden und den Cache-Anteil anzeigen.'],
     signature: ['Signierte Releases', 'Signatur auf dem Gerät prüfen.'],
     runtime: ['Native Fingerabdrücke', 'Inkompatible Änderungen in der CI finden.'],

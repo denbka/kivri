@@ -48,6 +48,7 @@ const ciActions = [
   'getPolicy',
   'stats',
   'comparison',
+  'recovery',
   'experiment',
   'getIntegrations',
   'deliveries',

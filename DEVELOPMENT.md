@@ -102,6 +102,12 @@ Console использует `#projects` и `#projects/<id>`, компонент
 - Подготовленный старт на iOS в `sdk/ios/NowPush.m`, удержание storyboard в `NowPushLaunch.m`. На Android см. `sdk/android/src/main/java/dev/nowpush/`, классы `NowPushReactHost`, `LaunchJournal` и `LaunchScreen`. Во время смены бандла прежний мост теряет доступ к журналу. Проверки в [мобильном стенде](infra/qa/mobile/README.md).
 - `cli/src/delivery.mjs`, `init.mjs` и `doctor.mjs` проверяют совместимость профиля и загрузчика. Подключение push через существующий подписанный webhook и [необязательный адаптер](infra/push/README.md). При изменениях проверь `node --test tests/push-relay.mjs` и обе сборки [руководства SDK](site/src/content/docs/docs/sdk.md#delivery-timing).
 
+## Восстановление установки
+
+В `sdk/src/recovery.ts` находятся отметка первого открытия, причины сбоя и ограниченный повтор сообщений. Очередь `enqueue` в `sdk/src/index.ts` сериализует изменения журнала. Поля диагностики не должны менять `floor`, выбор бандла или права запуска. Сохраняй бюджет в `sdk/src/delivery.ts`. При изменении порядка проверяй `sdk/tests/delivery.mjs`, включая остановку процесса, перекрытие push и потерю ответа.
+
+`server/src/device/receipts.ts` разделяет попытки доставки и отчёты о запуске. `server/src/control/recovery.ts` строит один срез по установкам для `admin/src/Recovery.tsx` и `cli/src/recovery.mjs`. Сверяй коды причин с `site/src/contracts.mjs` и тремя словарями. Для проверки используй `node --test tests/recovery.mjs`, UI-34 и [карту действий](site/src/content/docs/ru/docs/admin.mdx#recovery-after-a-failure).
+
 ## Где менять доставку и оповещения
 
 - `server/src/infra/alerts.js` проверяет конфигурацию адресатов при запуске API и в `production:check`. Подписки, очередь, отправка и повтор живут в `server/src/control/notifications.ts`. Интерфейс в `admin/src/Workspace.tsx`, CLI в `cli/src/management.mjs`.

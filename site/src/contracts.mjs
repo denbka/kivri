@@ -53,6 +53,16 @@ const identity = {
   runtime: string,
   platform,
 };
+const deliveryReason = oneOf(
+  'network',
+  'timeout',
+  'storage',
+  'preparation',
+  'verification',
+  'expired',
+);
+const recoveryGroup = oneOf('affected', 'waiting', 'staged', 'unknown');
+const timestamp = { type: 'string', format: 'date-time' };
 const changeState = oneOf('pending', 'approved', 'rejected', 'superseded', 'disabled');
 
 const projectLink = object({ platform, appId: string, name: string }, ['platform']);
@@ -125,10 +135,100 @@ export const schemas = {
       revision: counter,
       bytes: counter,
       saved: counter,
+      delivery: {
+        ...oneOf('waiting', 'exhausted'),
+        description:
+          'Only for rejected. Requires a reason. Exhausted means the second visible opening also failed.',
+      },
+      reason: deliveryReason,
+      once: {
+        ...boolean,
+        description:
+          'Deduplicate a launch, rejection or download receipt for the same installation, release and event kind.',
+      },
       attributes: map({}),
       goal: string,
     },
     ['deploymentKey', 'clientUniqueId', 'appVersion', 'type'],
+  ),
+  Recovery: object(
+    {
+      label: string,
+      days: counter,
+      since: timestamp,
+      until: timestamp,
+      total: counter,
+      affected: counter,
+      delivery: counter,
+      launch: counter,
+      recovered: counter,
+      same: counter,
+      newer: counter,
+      previous: counter,
+      confirmed: counter,
+      waiting: counter,
+      staged: counter,
+      unknown: counter,
+      group: recoveryGroup,
+      page: counter,
+      pageSize: counter,
+      rows: { ...list(ref('RecoveryInstallation')), maxItems: 20 },
+    },
+    [
+      'label',
+      'days',
+      'since',
+      'until',
+      'total',
+      'affected',
+      'delivery',
+      'launch',
+      'recovered',
+      'same',
+      'newer',
+      'previous',
+      'confirmed',
+      'waiting',
+      'staged',
+      'unknown',
+      'group',
+      'page',
+      'pageSize',
+      'rows',
+    ],
+  ),
+  RecoveryInstallation: object(
+    {
+      installation: {
+        type: 'string',
+        pattern: '^[a-f0-9]{12}$',
+        description: 'Display code scoped to this release and deployment.',
+      },
+      reason: { ...oneOf(...deliveryReason.enum, 'launch', null), nullable: true },
+      version: optionalText,
+      status: oneOf('waiting', 'staged', 'same', 'newer', 'previous', 'unknown'),
+      timeline: list(
+        object(
+          {
+            at: timestamp,
+            label: string,
+            reason: deliveryReason,
+            type: oneOf(
+              'offered',
+              'waiting',
+              'deliveryFailed',
+              'staged',
+              'ready',
+              'launchFailed',
+              'running',
+              'rejected',
+            ),
+          },
+          ['at', 'label', 'type'],
+        ),
+      ),
+    },
+    ['installation', 'reason', 'version', 'status', 'timeline'],
   ),
   ModulePolicy: object(
     {
@@ -381,6 +481,7 @@ export function responseSchema(path, method) {
     path.endsWith('/setting-changes/{change}/review')
   )
     schema = ref('SettingChange');
+  if (path.endsWith('/recovery')) schema = ref('Recovery');
   if (path.endsWith('/analytics'))
     schema = object({ days: counter, modules: list(ref('ModuleMetric')) });
   if (method === 'GET' && path.endsWith('/history'))

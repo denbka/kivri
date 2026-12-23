@@ -42,6 +42,13 @@ for (const root of ['site/dist', 'site/dist-docs']) {
   assert(api.paths['/management/projects/{projectId}/platforms/{appId}'].delete);
   assert(api.paths[dep + '/preview'].post);
   assert(api.paths[dep + '/comparison'].get);
+  const recovery = api.paths[dep + '/recovery'].get;
+  assert(recovery.parameters.find((p) => p.name === 'label').required);
+  assert.equal(
+    recovery.responses['2XX'].content['application/json'].schema.$ref,
+    '#/components/schemas/Recovery',
+  );
+  assert.equal(api.components.schemas.Recovery.properties.rows.maxItems, 20);
   assert(api.paths[dep + '/settings/{key}/experiment'].get);
   const track = dep + '/modules/{runtime}';
   assert(api.paths[track + '/plan'].post);
@@ -61,6 +68,8 @@ for (const root of ['site/dist', 'site/dist-docs']) {
   assert.equal(eventExamples.moduleError.value.version, '1.0.0');
   assert.equal(eventExamples.conversion.value.goal, 'finish');
   assert.equal(eventExamples.exposure.value.type, 'exposure');
+  assert.equal(eventExamples.exhausted.value.delivery, 'exhausted');
+  assert.equal(eventExamples.waiting.value.delivery, 'waiting');
   assert(
     api.paths[dep + '/release/{label}'].patch.requestBody.content['application/json'].example
       .automation.regression,

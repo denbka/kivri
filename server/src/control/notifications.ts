@@ -12,8 +12,10 @@ export const available = () => ({
 });
 
 const legacy = ['webhook', 'sentry'] as const;
-const types = [...controlEvents, 'crash', 'rejected'];
-const sentryEvents = ['autoStop', 'crash', 'rejected'];
+const types = [...controlEvents, 'crash', 'rejected', 'deliveryFailed'];
+// Existing subscriptions must not start exporting new device events.
+const sentryDefaults = ['autoStop', 'crash', 'rejected'];
+const sentryEvents = [...sentryDefaults, 'deliveryFailed'];
 type Deployment = {
   id: string;
   name: string;
@@ -55,7 +57,7 @@ function options(name: string) {
   return name === 'sentry' ? sentryEvents : types;
 }
 function defaults(name: string) {
-  return name === 'sentry' ? sentryEvents : controlEvents;
+  return name === 'sentry' ? sentryDefaults : controlEvents;
 }
 function subscriptions(d: Deployment): Subscriptions {
   const { filters = {}, starts = {}, ...since } = JSON.parse(d.integrations ?? '{}');
@@ -297,7 +299,13 @@ async function send(row: Delivery, route: Route) {
   } else if (route.type !== 'sentry') {
     // Limit chat payloads to control metadata. Never include a user-supplied description.
     const { app, deployment, type, subject, variant } = JSON.parse(body);
-    const text = [app, deployment, type, subject, type === 'autoStop' ? variant : null]
+    const text = [
+      app,
+      deployment,
+      type,
+      subject,
+      type === 'autoStop' || type === 'deliveryFailed' ? variant : null,
+    ]
       .filter(Boolean)
       .join(' · ')
       .replace(/[<>&@\r\n]/g, ' ');
@@ -320,7 +328,7 @@ async function send(row: Delivery, route: Route) {
       release: app + '@' + subject,
       environment: deployment,
       tags: { app, deployment, label: subject, type },
-      ...(type === 'autoStop' ? { extra: { reason: variant } } : {}),
+      ...(type === 'autoStop' || type === 'deliveryFailed' ? { extra: { reason: variant } } : {}),
     };
     body =
       [{ event_id, dsn, sent_at: new Date().toISOString() }, { type: 'event' }, event]

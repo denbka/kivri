@@ -1,4 +1,5 @@
 import type { Delivery } from './delivery';
+import type { Receipt, Retry } from './recovery';
 
 export type Attributes = Record<string, string | number | boolean>;
 export type Entry = {
@@ -14,6 +15,9 @@ export type Journal = {
   trial?: Entry;
   failed?: Entry;
   floor?: number;
+  reportScope?: string;
+  retry?: Retry;
+  reports?: Receipt[];
 };
 export type FileInfo = { path: string; hash: string; size: number; chunks: string[] };
 export type Update = {

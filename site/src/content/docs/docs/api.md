@@ -39,3 +39,7 @@ const message = JSON.stringify(['now-config-v1', expires, request, values, meta]
 ## Management API
 
 Use `Authorization: Bearer <token>` on the private `/management/` origin with a [scoped key](/docs/access/). Deployment routes start at `/management/apps/{app}/deployments/{deployment}`. On a revision conflict (409), fetch the current state before retrying. `/metrics` requires a separate `METRICS_TOKEN`.
+
+For a signed release use `GET /management/apps/{app}/deployments/{deployment}/recovery?label=v1&days=7&group=affected&page=1`. The required label scopes the short installation codes. [Recovery](/docs/admin/#recovery-after-a-failure) groups device reports by installation before paging. Counts cover the full period. `delivery` and `launch` may overlap. `recovered` is the sum of `same` and `newer`.
+
+For automatic delivery the SDK adds `delivery` (`waiting` or `exhausted`) and a fixed `reason` to a `rejected` event. With `once: true`, the server deduplicates receipts per installation, release and event kind. A bare rejection has no stage.

@@ -185,12 +185,12 @@ test('scoped alert destinations, channel isolation, signatures, test and failed 
     },
   ]);
   const viewer = cli(await scoped('read', 'viewer'));
-  const set = (filters) =>
+  const set = (filters, sentry = false) =>
     manage(
       'integrations',
       ...target,
       '--set',
-      JSON.stringify({ webhook: false, sentry: false, filters }),
+      JSON.stringify({ webhook: false, sentry, filters }),
     );
   await assert.rejects(set({ hidden: ['autoStop'] }), /400/);
   await assert.rejects(set({ oncall: ['unknown'] }), /400/);
@@ -228,9 +228,13 @@ test('scoped alert destinations, channel isolation, signatures, test and failed 
   await event('Upload');
   await event('autoStop');
   const messages = [];
+  const envelopes = [];
   let fail = false;
   t.mock.method(globalThis, 'fetch', async (url, { body, headers }) => {
-    if (url.hostname === 'sentry.invalid') return new Response('', { status: 200 });
+    if (url.hostname === 'sentry.invalid') {
+      envelopes.push(JSON.parse(body.split('\n')[2]));
+      return new Response('', { status: 200 });
+    }
     const data = JSON.parse(body);
     if (url.pathname === '/hook') {
       const mac = createHmac('sha256', secret)
@@ -270,4 +274,31 @@ test('scoped alert destinations, channel isolation, signatures, test and failed 
   await deliver(db);
   assert.equal(messages.length, 7);
   assert.equal(messages.at(-1).type, 'Upload');
+
+  // E2E REC-06
+  await assert.rejects(set({ oncall: ['deliveryWaiting'] }), /400/);
+  const integrations = await set({ oncall: ['autoStop'] }, true);
+  const sentry = integrations.routes.find((r) => r.name === 'sentry');
+  assert(!sentry.events.includes('deliveryFailed'));
+  assert(sentry.choices.includes('deliveryFailed'));
+  await set({ oncall: ['deliveryFailed'], sentry: ['deliveryFailed'] }, true);
+  await event('deliveryWaiting');
+  await db.event.create({
+    data: {
+      deploymentId: dep.id,
+      subject: 'v1',
+      type: 'deliveryFailed',
+      variant: 'network',
+      device: 'private-device',
+    },
+  });
+  const start = envelopes.length;
+  await deliver(db);
+  await deliver(db);
+  assert.equal(messages.length, 8);
+  assert.equal(messages.at(-1).type, 'deliveryFailed');
+  assert.equal(messages.at(-1).variant, 'network');
+  assert.equal(envelopes.length, start + 1);
+  assert.equal(envelopes.at(-1).extra.reason, 'network');
+  assert(!JSON.stringify([messages, envelopes]).includes('private-device'));
 });

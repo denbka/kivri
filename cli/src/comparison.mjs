@@ -22,11 +22,11 @@ export function comparisonRequest(label, baseline, days = '7') {
   return { label, baseline, days: Number(days) };
 }
 
-const approved = (r) => r.approval === 'none' || r.approval === 'approved';
+export const approved = (r) => r.approval === 'none' || r.approval === 'approved';
 const compatible = (a, b) => a.runtime === b.runtime && a.appVersion === b.appVersion;
 const labelNumber = (r) => Number(r.label.slice(1));
 
-function newest(rows) {
+export function newest(rows) {
   // Labels increase numerically within one deployment, independently of timestamps.
   let latest;
   for (const row of rows) {

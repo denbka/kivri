@@ -134,6 +134,14 @@ Nach einem automatischen Download im selben JavaScript-Client meldet `useOTA` de
 
 Warten Sie im [Push-Handler](/de/docs/notifications/#silent-update-hints) auf `onPushData(message.data)`. Senden Sie nur `{"type":"nowpush.update"}`. Starten Sie im Hintergrund keinen Testlauf und rufen Sie dort nie `ready()` auf. Testen Sie Offline-Starts, langsame Downloads und Startabbrüche auf beiden Plattformen.
 
+### Zustellergebnis [#delivery-outcomes]
+
+Der aktuelle Build aus dem Quellcode erfasst automatische Versuche bei aktivem `startup`. Eine fehlende Push-Nachricht verursacht keine zusätzliche Wartezeit. Das SDK nutzt eine laufende Übertragung und lädt nur fehlende Blöcke. Nach zwei Sekunden kann die App öffnen, während der Download weiterläuft. Ein später fertiggestellter und geprüfter Patch startet beim nächsten sichtbaren Kaltstart.
+
+Ein Zustellfehler setzt ein bekanntes Angebot und zwei erfolglose Versuche bei verschiedenen App-Starts voraus. Wiederholte Push-Signale, Hintergrundprüfungen, der Ablauf von zwei Sekunden oder ausbleibende Meldungen reichen dafür nicht aus. Ein neues Angebot beginnt von vorn. Ein fehlgeschlagener Teststart zählt separat und löst weiterhin ein Rollback aus.
+
+Mit `delivery` sendet das SDK bis zu sechs ausstehende Meldungen der Reihe nach, sobald der Bildschirm nutzbar ist. Die Warteschlange gilt nur für diese Installation und dieses Profil. Bei Abbruch vor dem Speichern, vollem Speicher oder dauerhaft fehlender Verbindung kann der Verlauf Lücken enthalten. Fehlermeldungstexte werden nicht gesendet. Siehe [Wiederherstellung](/de/docs/admin/#recovery-after-a-failure).
+
 ## Signierte Einstellungen ohne React [#signed-settings-without-react]
 
 Verwenden Sie einen [fest hinterlegten Konfigurationsschlüssel](/de/docs/access/#pin-configuration-responses) und eine stabile zufällige Installations-ID. Dieses Node-Beispiel braucht keinen nativen Speicher. [Aktualisieren Sie Einstellungen](/de/docs/settings-review/#refresh-on-active-devices) unabhängig vom Code.

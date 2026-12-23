@@ -134,6 +134,14 @@ After an automatic download finishes in the same JavaScript client, `useOTA` rep
 
 Await `onPushData(message.data)` in your [push handler](/docs/notifications/#silent-update-hints). Send only `{"type":"nowpush.update"}`. Never start a trial or call `ready()` in the background. Test offline launch, slow downloads and interrupted startup on both platforms.
 
+### Delivery outcomes
+
+The current source build tracks automatic attempts when `startup` is enabled. A missed push costs no extra wait. The SDK joins an existing transfer and requests only missing, verified blocks. After two seconds the app can open while a slow transfer finishes. A verified patch that arrives late waits for the next visible cold start.
+
+A delivery failure requires a known offer and two distinct visible starts that failed to stage it. Repeated hints, active polling, two seconds passing or a silent device alone cannot trigger a failure. A different offer starts over. A failed trial is separate and still restores the last working version.
+
+After the screen is usable, `delivery` retries up to six pending reports in order for this installation and profile. Reports are best effort. A process killed before saving, a full disk or a device that stays offline can leave gaps. No exception text is sent. See [Recovery](/docs/admin/#recovery-after-a-failure).
+
 ## Signed settings without React
 
 Use a [pinned configuration key](/docs/access/#pin-configuration-responses) and a stable random installation ID. This Node example needs no native storage. [Refresh settings](/docs/settings-review/#refresh-on-active-devices) separately from code updates.

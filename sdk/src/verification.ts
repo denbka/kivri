@@ -8,12 +8,17 @@ import type { Options, Update, Journal } from './types';
 
 const hex = /^[0-9a-f]{64}$/;
 export const hash = (v: Uint8Array) => bytesToHex(sha256(v));
-const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+export const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
 export const decode = (s: string) =>
   String.fromCharCode(...toByteArray(s + '='.repeat((4 - (s.length % 4)) % 4)));
 export const encodeState = (state: Journal) => fromByteArray(ascii(JSON.stringify(state)));
+export class VerificationError extends Error {
+  constructor(readonly detail: string) {
+    super('Kivri: ' + detail);
+  }
+}
 export const assert = (ok: unknown, why: string) => {
-  if (!ok) throw new Error('Kivri: ' + why);
+  if (!ok) throw new VerificationError(why);
 };
 
 export async function signatureOK(

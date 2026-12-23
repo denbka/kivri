@@ -5,6 +5,7 @@ import { useI18n } from './i18n';
 import { useCallback, useState } from 'react';
 import { Analytics, api, Release } from './api';
 import { CompareReleases } from './Comparison';
+import { RecoveryReport } from './Recovery';
 import { useLoad, useRefresh } from './ui';
 
 type Props = { app: string; dep: string };
@@ -13,12 +14,14 @@ export default function Monitor({
   app,
   dep,
   screen,
+  historyLoaded,
   historyError,
   releases,
   refreshHistory,
 }: Props & {
   screen: Screen;
   historyError: string | null;
+  historyLoaded: boolean;
   releases: Release[];
   refreshHistory: () => void;
 }) {
@@ -26,7 +29,12 @@ export default function Monitor({
 
   const [revision, setRevision] = useState(0);
   const [days, setDays] = useState(30);
-  const stats = useLoad(() => api.analytics(app, dep, days), [app, dep, days, revision]);
+  const recovery = screen === 'recovery';
+  const stats = useLoad(
+    () => api.analytics(app, dep, days),
+    [app, dep, days, revision],
+    !recovery,
+  );
   const s = stats.data?.days === days ? stats.data : null;
 
   const reload = useCallback(() => {
@@ -45,67 +53,84 @@ export default function Monitor({
         links={[
           ['analytics', t.usageReport],
           ['comparison', t.compareReport],
+          ['recovery', t.recovery.title],
           ['health', t.healthReport],
           ['events', t.eventsReport],
           ['module-report', t.modules],
         ]}
       />
-      <div className="row section report-tools">
-        {screen === 'analytics' && <h3>{t.deliveryUsage}</h3>}
-        <span className="muted">{t.autoRefresh}</span>
-        <span className="spacer" />
-        <select
-          aria-label={t.period}
-          className="select compact"
-          value={days}
-          onChange={(e) => setDays(+e.target.value)}
-        >
-          {[1, 7, 30, 90, 365].map((n) => (
-            <option key={n} value={n}>
-              {fmt.days(n)}
-            </option>
-          ))}
-        </select>
-        <button className="btn" onClick={reload}>
-          {t.refresh}
-        </button>
-        {s && !stats.error && (
-          <a
-            className="btn"
-            download="analytics.json"
-            href={
-              'data:application/json;charset=utf-8,' +
-              encodeURIComponent(JSON.stringify(s, null, 2))
-            }
-          >
-            {t.exportJson}
-          </a>
-        )}
-      </div>
-      {stats.error && (
-        <div className="notice" role="alert">
-          {t.analyticsError} {issue(stats.error)}
-        </div>
+      {recovery ? (
+        <RecoveryReport
+          app={app}
+          dep={dep}
+          releases={releases}
+          refresh={revision}
+          reload={reload}
+          historyLoaded={historyLoaded}
+          historyError={historyError}
+        />
+      ) : (
+        <>
+          <div className="row section report-tools">
+            {screen === 'analytics' && <h3>{t.deliveryUsage}</h3>}
+            <span className="muted">{t.autoRefresh}</span>
+            <span className="spacer" />
+            <select
+              aria-label={t.period}
+              className="select compact"
+              value={days}
+              onChange={(e) => setDays(+e.target.value)}
+            >
+              {[1, 7, 30, 90, 365].map((n) => (
+                <option key={n} value={n}>
+                  {fmt.days(n)}
+                </option>
+              ))}
+            </select>
+            <button className="btn" onClick={reload}>
+              {t.refresh}
+            </button>
+            {s && !stats.error && (
+              <a
+                className="btn"
+                download="analytics.json"
+                href={
+                  'data:application/json;charset=utf-8,' +
+                  encodeURIComponent(JSON.stringify(s, null, 2))
+                }
+              >
+                {t.exportJson}
+              </a>
+            )}
+          </div>
+          {stats.error && (
+            <div className="notice" role="alert">
+              {t.analyticsError} {issue(stats.error)}
+            </div>
+          )}
+          {screen === 'comparison' &&
+            (historyError ? (
+              <p role="alert" className="notice">
+                {t.historyError} {issue(historyError)}
+              </p>
+            ) : (
+              <CompareReleases
+                app={app}
+                dep={dep}
+                days={days}
+                releases={releases}
+                refresh={revision}
+              />
+            ))}
+          {!s && !stats.error && <p role="status">{t.loadingAnalytics}</p>}
+          {s && !stats.error && screen === 'module-report' && (
+            <ModuleReport rows={s.modules ?? []} />
+          )}
+          {s && !stats.error && screen === 'analytics' && <DeliveryStats data={s} />}
+          {s && !stats.error && screen === 'health' && <Health reports={s.reports} />}
+          {s && !stats.error && screen === 'events' && <Events data={s} app={app} dep={dep} />}
+        </>
       )}
-      {screen === 'comparison' &&
-        (historyError ? (
-          <p role="alert" className="notice">
-            {t.historyError} {issue(historyError)}
-          </p>
-        ) : (
-          <CompareReleases
-            app={app}
-            dep={dep}
-            days={days}
-            releases={releases}
-            refresh={revision}
-          />
-        ))}
-      {!s && !stats.error && <p role="status">{t.loadingAnalytics}</p>}
-      {s && !stats.error && screen === 'module-report' && <ModuleReport rows={s.modules ?? []} />}
-      {s && !stats.error && screen === 'analytics' && <DeliveryStats data={s} />}
-      {s && !stats.error && screen === 'health' && <Health reports={s.reports} />}
-      {s && !stats.error && screen === 'events' && <Events data={s} app={app} dep={dep} />}
     </>
   );
 }

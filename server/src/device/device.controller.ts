@@ -41,7 +41,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../packages/storage.service';
 import { sha256Hex } from '../packages/hash.util';
 import { context, defaults, ensure, policy } from './rules';
-import { analytics, evaluateStop, pseudonym } from './monitor';
+import { analytics, pseudonym } from './monitor';
+import { recordReceipt } from './receipts';
+import { recovery } from '../control/recovery';
 import { resolveOffer } from './offer';
 
 @Controller('management/apps/:app/deployments/:dep')
@@ -233,6 +235,12 @@ export class ControlController {
     return comparison(this.db, await this.deployment(p), query);
   }
 
+  @Get('recovery')
+  @Header('Cache-Control', 'no-store')
+  async recovery(@Param() p: any, @Query() query: Record<string, unknown>) {
+    return recovery(this.db, (await this.deployment(p)).id, query);
+  }
+
   @Get('analytics')
   async stats(@Param() p: any, @Query('days') raw?: string) {
     const days = Number(raw ?? 30);
@@ -320,7 +328,7 @@ export class DeviceController {
   @HttpCode(200)
   async track(@Body() b: any) {
     const { d, device, attrs } = await this.deployment(b);
-    const { type, subject, bytes = 0, saved = 0 } = b;
+    const { type, bytes = 0, saved = 0 } = b;
     const deploymentId = d.id;
     if (moduleEvents.includes(type)) {
       ensure(!bytes && !saved, 'Module events do not include byte counters');
@@ -329,42 +337,7 @@ export class DeviceController {
       ensure(!bytes && !saved, 'Setting events do not include byte counters');
       await settingEvent(this.db, deploymentId, device, attrs, b);
     } else {
-      const status = (
-        {
-          download: 'Downloaded',
-          ready: 'DeploymentSucceeded',
-          crash: 'DeploymentFailed',
-          rejected: 'Rejected',
-        } as const
-      )[type as string];
-      ensure(typeof type === 'string', 'Invalid event');
-      ensure(typeof status === 'string' && typeof subject === 'string', 'Invalid event');
-      const r = await this.db.release.findUnique({
-        where: { deploymentId_label: { deploymentId, label: subject } },
-        select: { runtime: true },
-      });
-      ensure(r?.runtime && r.runtime === b.runtime, 'Invalid release');
-      ensure(
-        type === 'download' || (!bytes && !saved),
-        'Only downloads can include byte counters',
-      );
-      ensure(
-        [bytes, saved].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 350 * 1024 * 1024),
-        'Invalid counters',
-      );
-      await this.db.$transaction([
-        this.db.event.create({ data: { deploymentId, device, type, subject, bytes, saved } }),
-        this.db.statusReport.create({
-          data: {
-            deploymentId,
-            clientUniqueId: device,
-            label: subject,
-            appVersion: b.appVersion,
-            status,
-          },
-        }),
-      ]);
-      if (type === 'crash' || type === 'ready') await evaluateStop(this.db, d, subject);
+      await recordReceipt(this.db, d, device, b);
     }
     return { accepted: true };
   }

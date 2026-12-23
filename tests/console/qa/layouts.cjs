@@ -12,6 +12,7 @@ const screens = {
   'setting-history': '.change-log',
   analytics: '.stat-value',
   comparison: '.comparison-controls',
+  recovery: '.recovery-list summary',
   health: '.report-tools + h3',
   events: '.report-tools + h3',
   'module-report': '.report-tools + *',

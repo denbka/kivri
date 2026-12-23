@@ -384,11 +384,21 @@ async function checkLanguages(page, origin, standalone) {
         for (const [operation, endpoint] of [
           ['Preview a release without upload', '/preview'],
           ['Compare release outcomes', '/comparison'],
+          ['Check recovery after a failure', '/recovery'],
           ['Check enterprise sign-in availability', '/auth/oidc'],
         ]) {
           const index = options.findIndex((x) => x.includes(operation));
           assert(index >= 0);
           await page.locator('#endpoint').selectOption({ index });
+          if (endpoint === '/recovery') {
+            await page.locator('#query-label').fill('v23');
+            await page.locator('#query-group').fill('waiting');
+            assert(
+              (await page.locator('#preview').innerText()).includes(
+                '/recovery?label=v23&days=7&group=waiting&page=1',
+              ),
+            );
+          }
           if (endpoint === '/comparison') {
             await page.locator('#query-label').fill('v19');
             await page.locator('#query-baseline').fill('v17');
@@ -414,6 +424,13 @@ async function checkLanguages(page, origin, standalone) {
           return page.locator('#preview').innerText();
         };
         await choose('Report launch or experiment event');
+        for (const state of ['waiting', 'exhausted']) {
+          await page.locator('#example').selectOption(state);
+          const preview = await page.locator('#preview').innerText();
+          assert(
+            preview.includes('"delivery":"' + state + '"') && !preview.includes('Authorization:'),
+          );
+        }
         for (const type of ['conversion', 'exposure']) {
           await page.locator('#example').selectOption(type);
           const command = await page.locator('#preview').innerText();

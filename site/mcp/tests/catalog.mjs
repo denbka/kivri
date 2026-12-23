@@ -31,6 +31,7 @@ test('both indexes use the published URLs, section IDs and packaged CLI help', (
     assert.match(snapshot.help.bundle, /--expected-revision 1 --dry-run/);
     assert.match(snapshot.help.bundle, /--search TEXT/);
     assert.match(snapshot.help.bundle, /kivri bundle compare -p ios/);
+    assert.match(snapshot.help.bundle, /kivri bundle recovery v1 -p ios/);
     assert.equal(snapshot.help.push + '\n', cli('push'));
     assert.equal(snapshot.help.all + '\n', cli('help', 'all'));
     const base = new URL(read(join(dir, 'robots.txt')).match(/^Sitemap: (.+)$/m)[1]);

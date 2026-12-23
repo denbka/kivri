@@ -23,7 +23,19 @@ In an empty deployment, pick **Plan**, **Preview**, **Submit** or **ZIP**. Copy 
 | Change the rollout or start an experiment | Flags & config → select a flag → Edit → Delivery |
 | Review [setting changes](/docs/settings-review/) | Flags & config → Change history |
 | Compare [launches](/docs/comparison/) or inspect reports | Analytics → Comparison, Health, Events or Modules |
+| Check whether an installation recovered | Analytics → Recovery |
 | Retry a [notification](/docs/notifications/) or edit filters | Integrations → Delivery attempts or Destinations |
 | Manage signing keys | Safety → Keys & signing → Code signing |
 
 Use the browser’s Back button to return. A section URL opens the same screen. Search text, flag values and draft versions stay out of the URL.
+
+## Recovery after a failure
+
+Use **Analytics → Recovery** in the [source build](/docs/cli/#track-recovery). Select a release and a period. Expand an installation to see the sequence of reports. Its code applies only to that release in that deployment.
+
+- **Waiting for download** means a patch was offered. The SDK can still [finish the download](/docs/sdk/#delivery-outcomes).
+- **Ready to launch** means the patch was verified and saved. Its first launch is pending.
+- **After a failure** shows failed delivery attempts after the retry and unconfirmed launches. A forced quit can trigger a rollback. A reason such as network or verification identifies the stage, not a crash diagnosis.
+- **Launched** requires a successful launch report. This release and a newer compatible release are counted separately. No confirmation means the outcome remains unknown.
+
+The period uses server receipt times. Delivery problems do not count toward the automatic launch stop. Older clients may only report a rejected attempt.

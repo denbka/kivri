@@ -251,7 +251,8 @@ function DeploymentPanel({
   const Guide = useSamples()?.Guide;
   const dep = deployment.name;
   const view = tabFor(screen);
-  const showHistory = view === 'releases' || view === 'modules' || screen === 'comparison';
+  const showHistory =
+    view === 'releases' || view === 'modules' || screen === 'comparison' || screen === 'recovery';
   const history = useLoad(() => api.history(app, dep), [app, dep, view], showHistory);
   const metrics = useLoad(() => api.metrics(app, dep), [app, dep], screen === 'releases');
   const [modal, setModal] = useState<'upload' | 'promote' | Release | null>(null);
@@ -333,6 +334,7 @@ function DeploymentPanel({
           <Monitor
             screen={screen}
             historyError={history.error}
+            historyLoaded={history.data !== null}
             app={app}
             dep={dep}
             releases={releases}

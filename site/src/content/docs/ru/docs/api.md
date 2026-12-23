@@ -39,3 +39,7 @@ const message = JSON.stringify(['now-config-v1', expires, request, values, meta]
 ## API управления [#management-api]
 
 Для закрытых маршрутов `/management/` передайте [ключ с ограниченными правами](/ru/docs/access/) в `Authorization: Bearer <token>`. Путь окружения начинается с `/management/apps/{app}/deployments/{deployment}`. При конфликте ревизий (409) перечитайте состояние. Для `/metrics` нужен отдельный `METRICS_TOKEN`.
+
+Для подписанного релиза используйте `GET /management/apps/{app}/deployments/{deployment}/recovery?label=v1&days=7&group=affected&page=1`. Обязательная метка определяет область действия коротких кодов. Отчёт о [восстановлении](/ru/docs/admin/#recovery-after-a-failure) объединяет сообщения одной установки до разбивки по страницам. Счётчики относятся ко всему периоду. Одна установка может попасть в `delivery` и `launch`. Значение `recovered` равно сумме `same` и `newer`.
+
+При автоматической доставке SDK добавляет к событию `rejected` поля `delivery` (`waiting` или `exhausted`) и `reason` из фиксированного списка. С `once: true` сервер учитывает сообщение каждого типа один раз на установку и релиз. Без этих полей этап отклонённой попытки неизвестен.

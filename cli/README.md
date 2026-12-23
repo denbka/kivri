@@ -55,6 +55,15 @@ kivri bundle compare v42 v41 -p ios --days 14 --json
 
 The first command compares the latest signed bundle with its previous approved match on this platform, runtime and binary range. Pending or rejected candidates require an explicit choice of another bundle. For two labels, put the candidate first. For one label, the baseline is automatic. Check the sample before expanding delivery. A complete report is available under `comparison` in JSON. Without a matching pair the CLI reports the reason.
 
+### Track recovery
+
+```sh
+kivri bundle recovery v1 -p ios
+kivri bundle recovery v1 -p ios --days 7 --group staged --json
+```
+
+Omit the label for the latest approved signed release. Choose `--group affected`, `waiting`, `staged` or `unknown`. Use `--page 2` for the next 20 installations. JSON includes the timeline in `recovery.rows`. A successful launch on this release or a newer compatible release confirms recovery. The current source build of the server provides the report. Use the matching SDK with automatic startup checks for delivery failures.
+
 ## Push a signed update
 
 After `init` and a native build, [log in](#profiles-settings-and-audit) and run this once in your trusted app checkout. Use the existing release PEM outside the app. On Unix it must be readable only by its owner.

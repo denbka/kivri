@@ -75,6 +75,7 @@ export const BUNDLE_HELP = `kivri bundle <action> [-p ios|android] [-c CHANNEL] 
   list [--search TEXT] [--limit N]   Find signed releases (default 10, max 100)
   show v1                           Check the revision, runtime and hash
   compare [v2 [v1]] [--days 7]      Compare launches with an earlier bundle
+  recovery [v1] [--days 7]          Check which installs recovered
   disable v1                        Stop new delivery, keep installed copies
   enable v1                         Resume under the server's review policy
   update v1                         Set -r 1..100, -m TEXT or --force-update true|false
@@ -82,6 +83,7 @@ export const BUNDLE_HELP = `kivri bundle <action> [-p ios|android] [-c CHANNEL] 
   kivri bundle list -p ios --search checkout
   kivri bundle show v1 -p ios --json
   kivri bundle compare -p ios
+  kivri bundle recovery v1 -p ios
   kivri bundle update v1 -p ios -r 25 --expected-revision 1 --dry-run
 
 Each label belongs to this profile's app and channel. Check the runtime.
@@ -92,6 +94,8 @@ in a terminal or use --yes (-y). Pin --expected-revision N in CI.
 Manage automatic plans with kivri rollout.
 Compare uses the latest signed bundle and its previous approved match
 (same runtime and binary range). Pending releases require review first.
+Recovery uses the latest approved signed release. Choose --group affected,
+waiting, staged or unknown and --page N. Use --json for the full timeline.
 `;
 
 export const CONSOLE_HELP = `kivri console [--check | --stop] [--project-dir DIR] [--json]

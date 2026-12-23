@@ -23,7 +23,19 @@ Wählen Sie in einem leeren Deployment **Plan**, **Vorschau**, **Senden** oder *
 | Rollout ändern oder Experiment starten | Flags und Konfiguration → Flag auswählen → Bearbeiten → Verteilung |
 | [Änderung](/de/docs/settings-review/) prüfen | Flags und Konfiguration → Änderungsverlauf |
 | [App-Starts](/de/docs/comparison/) vergleichen oder Berichte öffnen | Analysen → Vergleich, Stabilität, Ereignisse oder Module |
+| Installation nach einem Fehler prüfen | Analysen → Wiederherstellung |
 | [Benachrichtigung](/de/docs/notifications/) erneut senden oder Filter bearbeiten | Integrationen → Zustellversuche oder Empfänger |
 | Signaturschlüssel verwalten | Sicherheit → Schlüssel & Signaturen → Codesignatur |
 
 Nutzen Sie die Zurück-Taste im Browser. Ein Link öffnet dieselbe Ansicht. Suchtext, Flag-Werte und vorläufig ausgewählte Versionen erscheinen nicht in der URL.
+
+## Wiederherstellung nach einem Fehler [#recovery-after-a-failure]
+
+Öffnen Sie im [Build aus dem Quellcode](/de/docs/cli/#track-recovery) **Analysen → Wiederherstellung**. Wählen Sie Release und Zeitraum. Klappen Sie eine Installation auf, um die Meldungen zu sehen. Der Code gilt nur für dieses Release im gewählten Deployment.
+
+- **Wartet auf Download** bedeutet, dass ein Patch angeboten wurde. Das SDK kann den [Download abschließen](/de/docs/sdk/#delivery-outcomes).
+- **Startbereit** bedeutet, dass der Patch geprüft und gespeichert ist. Der erste Start ist noch offen.
+- **Nach einem Fehler** zeigt fehlgeschlagene Downloads nach dem erneuten Versuch und unbestätigte Starts. Auch das erzwungene Beenden kann ein Rollback auslösen. Der Grund benennt die Phase, etwa Netzwerk oder Prüfung der Signatur.
+- **Gestartet** erfordert einen bestätigten Start. Dieses und ein neueres kompatibles Release werden getrennt gezählt. Ohne Bestätigung bleibt das Ergebnis offen.
+
+Für den Zeitraum zählt der Eingang beim Server. Downloadfehler beeinflussen den automatischen Stopp bei Startfehlern nicht. Ältere Clients können lediglich einen abgelehnten Versuch melden.

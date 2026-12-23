@@ -13,4 +13,4 @@ In this checkout, [preview a signed update](site/src/content/docs/docs/cli.md#de
 - [**Launch recovery**](https://madreir.github.io/kivri/docs/sdk/#launch-recovery) — roll back on the device if an update fails to start.
 - [**Module releases**](https://madreir.github.io/kivri/docs/modules/) — roll back the cart while keeping the new catalog.
 - [**Feature flags and A/B tests**](https://madreir.github.io/kivri/docs/flags/) — target audiences and compare conversions.
-- [**Kivri Console and CLI**](https://madreir.github.io/kivri/docs/admin/) — review releases in the browser or automate delivery in CI.
+- [**Kivri Console and CLI**](https://madreir.github.io/kivri/docs/admin/) — review releases, check which installations recovered after a failure and automate delivery in CI. The recovery report is available in the source build.

@@ -17,6 +17,7 @@ function fixture(delivery, overrides = {}) {
   const calls = [],
     errors = [],
     events = [],
+    messages = [],
     files = new Map();
   const read = () =>
     files.has(journal) ? JSON.parse(Buffer.from(files.get(journal), 'base64')) : {};
@@ -79,8 +80,9 @@ function fixture(delivery, overrides = {}) {
       assert(url.startsWith('https://test.invalid/device/'));
       if (url.endsWith('events')) {
         events.push(JSON.parse(init.body).type);
-        await overrides.report?.();
-        return Response.json({ accepted: true });
+        messages.push(JSON.parse(init.body));
+        const response = await overrides.report?.(messages.at(-1));
+        return response ?? Response.json({ accepted: true });
       }
       if (url.endsWith('resolve')) {
         calls.push('resolve');
@@ -97,7 +99,22 @@ function fixture(delivery, overrides = {}) {
       return new Response(overrides.tamper ? 'malicious' : patch);
     },
   };
-  return { client: createClient(options), options, store, read, write, calls, events, errors };
+  return {
+    client: createClient(options),
+    options,
+    store,
+    read,
+    write,
+    calls,
+    events,
+    errors,
+    messages,
+    update,
+    reopen() {
+      launched = false;
+      return createClient(options);
+    },
+  };
 }
 
 function clock(t) {
@@ -445,4 +462,390 @@ test('only committed automatic transfers notify subscribers, without changing co
     assert.deepEqual(events, tamper ? ['rejected'] : ['download']);
     if (!tamper) assert(Object.isFrozen(updates[0]));
   }
+});
+
+test('delivery counts distinct visible starts, never repeated push, polls or React calls', async (t) => {
+  const tick = clock(t);
+  const control = {
+    chunk: () => {
+      throw Error('private network details');
+    },
+  };
+  const f = fixture(all, control);
+  for (let i = 0; i < 2; i++) await assert.rejects(f.client.handlePush(hint));
+  const outcomes = () => f.messages.map(({ delivery, reason }) => [delivery, reason]);
+  await f.client.flush();
+  assert.deepEqual(outcomes(), [['waiting', 'network']]);
+  assert(!JSON.stringify(f.messages).includes('private network details'));
+  assert.equal(await f.client.launch(), 'fallback');
+  await f.client.launch();
+  await f.client.ready();
+  const stop = f.client.startForegroundUpdates({
+    currentState: 'active',
+    addEventListener: () => ({ remove() {} }),
+  });
+  await tick(180000);
+  await tick(5000);
+  stop();
+  await f.client.flush();
+  assert(!f.read().pending);
+  assert.equal(f.read().floor, 0);
+  assert(!JSON.stringify(f.read()).includes('private network details'));
+  assert.equal(f.messages.filter((r) => r.delivery === 'exhausted').length, 0);
+  assert(f.calls.filter((v) => v === 'resolve').length >= 5);
+
+  const next = f.reopen();
+  await Promise.all([next.launch(), next.launch()]);
+  await next.flush();
+  await assert.rejects(next.handlePush(hint));
+  await next.flush();
+  assert.deepEqual(
+    outcomes().filter((x) => x[0] === 'exhausted'),
+    [['exhausted', 'network']],
+  );
+  control.chunk = undefined;
+  await next.handlePush(hint);
+  assert.equal(f.read().pending.label, 'v2');
+  assert.equal(f.read().retry, undefined);
+  assert.equal(f.messages.at(-1).type, 'download');
+  const recovered = f.reopen();
+  assert.equal(await recovered.launch(), 'reloading');
+  await recovered.ready();
+  await recovered.flush();
+  assert.equal(f.read().good.label, 'v2');
+  assert.equal(f.messages.at(-1).type, 'ready');
+});
+
+test('one shared push and opening count once, second slow open may still stage without failing', async (t) => {
+  const tick = clock(t);
+  const blocked = Promise.withResolvers();
+  const control = { chunk: () => blocked.promise };
+  const f = fixture(all, control);
+  const push = f.client.handlePush(hint);
+  const launch = f.client.launch();
+  await tick();
+  blocked.reject(Error('offline'));
+  await assert.rejects(push);
+  assert.equal(await launch, 'fallback');
+  await f.client.flush();
+  assert.equal(f.messages.at(-1).delivery, 'waiting');
+  const slow = Promise.withResolvers();
+  control.chunk = () => slow.promise;
+  const next = f.reopen();
+  const start = next.launch();
+  await tick();
+  await tick(2000);
+  assert.equal(await start, 'timeout');
+  assert.equal(f.messages.length, 1);
+  slow.resolve();
+  await drain();
+  await next.ready();
+  await next.flush();
+  assert.deepEqual(f.events, ['rejected', 'download']);
+  assert.equal(f.read().pending.label, 'v2');
+});
+
+test('a different offer or a withdrawn offer resets attempts, no known offer makes no claim', async () => {
+  const control = { tamper: true };
+  const f = fixture(all, control);
+  await f.client.launch();
+  await f.client.flush();
+  assert.equal(f.messages.at(-1).delivery, 'waiting');
+  assert.equal(f.messages.at(-1).reason, 'verification');
+  f.update.label = 'v3';
+  const next = f.reopen();
+  await next.launch();
+  await next.flush();
+  assert.equal(f.messages.at(-1).subject, 'v3');
+  assert.equal(f.messages.at(-1).delivery, 'waiting');
+  control.empty = true;
+  const current = f.reopen();
+  assert.equal(await current.launch(), 'current');
+  await current.flush();
+  assert.equal(f.read().retry, undefined);
+  control.resolve = () => {
+    throw Error('offline');
+  };
+  for (let i = 0; i < 2; i++) {
+    const offline = f.reopen();
+    await offline.launch();
+    await offline.flush();
+  }
+  assert.equal(f.messages.length, 2);
+  assert(f.messages.every((m) => m.delivery === 'waiting'));
+});
+
+test('the first missed report is retried in the background without holding the next launch', async () => {
+  const control = {
+    chunk: () => {
+      throw Error('offline');
+    },
+    report: () => {
+      throw Error('offline');
+    },
+  };
+  const f = fixture(all, control);
+  await f.client.launch();
+  await f.client.flush();
+  const next = f.reopen();
+  await next.launch();
+  await next.flush();
+  assert(f.read().reports.some((r) => r.delivery === 'exhausted'));
+  assert(!JSON.stringify(f.read()).includes('offline'));
+  const server = Promise.withResolvers();
+  control.chunk = undefined;
+  control.report = () => server.promise;
+  const online = f.reopen();
+  assert.equal(await online.launch(), 'reloading');
+  await online.ready();
+  assert.equal(f.read().good.sequence, 2);
+  server.resolve();
+  await online.flush();
+  assert.equal(f.read().reports, undefined);
+  assert.deepEqual(
+    f.messages.map((r) => r.delivery ?? r.type),
+    [
+      'waiting', // the initial offline attempt
+      'waiting',
+      'exhausted',
+      'download',
+      'ready',
+    ],
+  );
+  assert(f.messages.every((m) => m.once === true));
+});
+
+test('killing a late transfer leaves one visible attempt, never a pending update or a failure', async (t) => {
+  const tick = clock(t);
+  const chunk = Promise.withResolvers();
+  const control = { chunk: () => chunk.promise };
+  const f = fixture(all, control);
+  const start = f.client.launch();
+  await tick();
+  await tick(1999);
+  assert.deepEqual(f.read(), {});
+  await tick(1);
+  assert.equal(await start, 'timeout');
+  assert.equal(f.read().retry.opened, true);
+  assert(!f.read().pending);
+  assert.equal(f.read().floor, 0);
+  assert.deepEqual(f.events, []);
+  // Copy only persisted state. The original process has not emitted an error.
+  const second = fixture(all, { tamper: true });
+  second.write(f.read());
+  assert.equal(await second.client.launch(), 'fallback');
+  await second.client.flush();
+  assert.equal(second.messages[0].delivery, 'exhausted');
+  assert.equal(second.messages[0].reason, 'verification');
+  assert.equal(second.read().floor, 0);
+  chunk.resolve();
+  await drain();
+  assert.equal(f.read().pending.sequence, 2);
+  assert(!f.read().retry);
+});
+
+test('one late marker cannot overwrite verified pending or revive expired authorization', async (t) => {
+  const tick = clock(t);
+  const chunk = Promise.withResolvers(),
+    disk = Promise.withResolvers();
+  const f = fixture(all, { chunk: () => chunk.promise });
+  const save = f.store.write;
+  f.store.write = async (path, data) => {
+    if (path === journal && JSON.parse(Buffer.from(data, 'base64')).retry) await disk.promise;
+    await save(path, data);
+  };
+  const launch = f.client.launch();
+  await tick();
+  await tick(2000);
+  assert.equal(await launch, 'timeout');
+  chunk.resolve();
+  await drain();
+  assert(!f.read().pending);
+  disk.resolve();
+  await drain();
+  await f.client.ready();
+  await f.client.flush();
+  assert.equal(f.read().pending.label, 'v2');
+  assert.equal(f.read().floor, 2);
+  assert.equal(f.read().retry, undefined);
+  assert.deepEqual(f.events, ['download']);
+});
+
+test('report storage cannot hold a failed launch and a successful launch needs no extra disk operations', async (t) => {
+  const tick = clock(t);
+  const disk = Promise.withResolvers();
+  const failure = fixture(all, { tamper: true });
+  failure.store.write = async () => disk.promise;
+  let completed;
+  const launch = failure.client.launch().then((result) => {
+    completed = result;
+  });
+  await tick(0);
+  assert.equal(completed, 'fallback');
+  disk.resolve();
+  await launch;
+  await failure.client.flush();
+  const f = fixture(all);
+  const writes = [],
+    reads = [];
+  const { read, write } = f.store;
+  f.store.read = (key) => {
+    reads.push(key);
+    return read(key);
+  };
+  f.store.write = (key, data) => {
+    writes.push(key);
+    return write(key, data);
+  };
+  assert.equal(await f.client.launch(), 'reloading');
+  await f.client.ready();
+  await f.client.flush();
+  assert.deepEqual(f.calls, ['launch', 'resolve', 'chunk', 'activate', 'finish']);
+  assert.deepEqual(f.events, ['download', 'ready']);
+  assert.equal(writes.filter((k) => k === journal).length, 2);
+  assert.equal(reads.filter((k) => k === journal).length, 4);
+  assert(!f.read().reports);
+});
+
+test('an offline attempt stays with its installation and profile', async () => {
+  for (const changed of [{ clientUniqueId: 'other' }, { deploymentKey: 'other' }]) {
+    const control = {
+      tamper: true,
+      report: () => {
+        throw Error('offline');
+      },
+    };
+    const f = fixture(all, control);
+    await f.client.launch();
+    await f.client.flush();
+    const stored = JSON.stringify(f.read());
+    assert(!stored.includes(f.options.clientUniqueId));
+    assert(!stored.includes(f.options.deploymentKey));
+    assert.equal(f.read().reports.length, 1);
+    Object.assign(f.options, changed);
+    control.report = undefined;
+    f.messages.length = 0;
+    const second = f.reopen();
+    await second.launch();
+    await second.ready();
+    await second.flush();
+    assert.deepEqual(
+      f.messages.map((m) => m.delivery),
+      ['waiting'],
+    );
+    assert(!f.read().reports);
+    assert(!f.read().retry.exhausted);
+  }
+});
+
+test('the first online failure cannot overtake the offline wait', async () => {
+  const control = {
+    tamper: true,
+    report: () => {
+      throw Error('offline');
+    },
+  };
+  const f = fixture(all, control);
+  await f.client.launch();
+  await f.client.flush();
+  control.report = undefined;
+  f.messages.length = 0;
+  const second = f.reopen();
+  await second.launch();
+  await second.ready();
+  await second.flush();
+  assert.deepEqual(
+    f.messages.map((m) => m.delivery),
+    ['waiting', 'exhausted'],
+  );
+  assert(!f.read().reports);
+});
+
+test('offline queue is bounded, sanitized and drained in order after the screen is usable', async () => {
+  const seed = fixture(all, { tamper: true });
+  await seed.client.launch();
+  await seed.client.flush();
+  const f = fixture(all, { empty: true });
+  f.write({
+    floor: 2,
+    reportScope: seed.read().reportScope,
+    reports: [
+      { type: 'ready', subject: 'v1' },
+      null,
+      { type: 'crash', subject: 'invalid' },
+      {
+        type: 'ready',
+        subject: 'v2',
+        attributes: { sensitive: 'secret' },
+        deploymentKey: 'wrong',
+      },
+      { type: 'rejected', delivery: 'waiting', subject: 'v3', reason: 'private' },
+      { type: 'exposure', subject: 'v4' },
+      { type: 'crash', subject: 'v3' },
+    ],
+  });
+  await f.client.launch();
+  assert.deepEqual(f.events, []);
+  await f.client.ready();
+  await f.client.flush();
+  assert.deepEqual(f.events, ['ready', 'crash']);
+  assert.deepEqual(
+    f.messages.map((r) => r.subject),
+    ['v2', 'v3'],
+  );
+  assert(f.messages.every((r) => r.deploymentKey === 'key' && !r.attributes));
+  assert.equal(f.read().reports, undefined);
+});
+
+test('a permanently invalid receipt cannot block a later confirmation', async () => {
+  const control = {
+    tamper: true,
+    report: () => {
+      throw Error('offline');
+    },
+  };
+  const f = fixture(all, control);
+  await f.client.launch();
+  await f.client.flush();
+  assert.equal(f.read().reports.length, 1);
+  control.tamper = false;
+  control.report = (r) => (r.delivery ? new Response(null, { status: 400 }) : undefined);
+  f.messages.length = 0;
+  const online = f.reopen();
+  assert.equal(await online.launch(), 'reloading');
+  await online.ready();
+  await online.flush();
+  assert.deepEqual(
+    f.messages.map((r) => r.delivery ?? r.type),
+    ['waiting', 'download', 'ready'],
+  );
+  assert(!f.read().reports);
+  assert(!f.read().reportScope);
+});
+
+test('unverified offers never touch the journal, even after the launch budget and a lost rejection', async (t) => {
+  const tick = clock(t);
+  const proof = Promise.withResolvers();
+  const client = fixture(all, {
+    report: () => {
+      throw Error('offline');
+    },
+  });
+  let writes = 0;
+  client.store.write = async () => {
+    writes++;
+  };
+  client.store.verify = () => proof.promise;
+  const start = client.client.launch();
+  await tick();
+  await tick(2000);
+  assert.equal(await start, 'timeout');
+  assert.equal(writes, 0);
+  proof.resolve(false);
+  await drain();
+  await client.client.ready();
+  await client.client.flush();
+  assert.equal(writes, 0);
+  assert(!client.messages.some((r) => r.delivery === 'exhausted'));
+  assert(!client.calls.includes('activate'));
 });
