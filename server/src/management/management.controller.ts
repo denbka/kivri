@@ -96,7 +96,11 @@ export class ManagementController {
   // ---- releases -------------------------------------------------
 
   @Post('apps/:app/deployments/:dep/release')
-  @UseInterceptors(FileInterceptor('package', { limits: { fileSize: MAX_PACKAGE_BYTES } }))
+  @UseInterceptors(
+    FileInterceptor('package', {
+      limits: { fileSize: MAX_PACKAGE_BYTES, fields: 1, files: 1, fieldSize: 6 * 1024 * 1024 },
+    }),
+  )
   release(
     @Actor() actor: Principal,
     @Param('app') app: string,
@@ -111,6 +115,7 @@ export class ManagementController {
       dep,
       file.buffer,
       {
+        bsdiff: info.bsdiff,
         audience: info.audience,
         runtime: info.runtime,
         packageHash: info.packageHash,

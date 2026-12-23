@@ -124,8 +124,8 @@ function ComparisonResult({ data }: { data: Comparison }) {
       delta: delta.successPp,
     },
     {
-      label: t.cacheShare,
-      value: (s: ReleaseSample) => percent(s.reusePercent),
+      label: t.dataSavings,
+      value: (s: ReleaseSample) => fmt.dataSavings(s.bytes, s.saved),
       detail: (s: ReleaseSample) => t.savedCount(fmt.bytes(s.saved)),
       delta: delta.reusePp,
     },

@@ -31,6 +31,8 @@ kivri deployment add Wallet-iOS Production
 
 [Konfigurieren Sie das SDK](/de/docs/sdk/) mit dem Staging-Deployment-Schlüssel, der öffentlichen PEM-Datei und der Laufzeit `ios-42`. Verwenden Sie einen [separaten Konfigurationsschlüssel](/de/docs/access/#pin-configuration-responses). Installieren Sie zuerst einen nativen Release-Build.
 
+Im aktuellen Quellstand speichert der reguläre native Build auch die [lokale Hermes-Basis](/de/docs/cli/#hermes-patches) für das erste Update.
+
 ## Release und Rollback [#release-and-rollback]
 
 Verknüpfen Sie das Projekt einmal im App-Verzeichnis. Die CLI verwendet den Schlüssel für `Wallet-iOS`. Für eine vorhandene PEM-Datei [geben Sie den Pfad beim Verknüpfen an](/de/docs/cli/#push-a-signed-update).
@@ -48,7 +50,7 @@ kivri ls Wallet-iOS Staging --json
 
 Öffnen Sie die App mit den Standardeinstellungen, warten Sie auf den Download und starten Sie sie neu. Prüfen Sie das Release in der [Analyse](/de/docs/admin/). Bleibt die Bestätigung aus, lädt der nächste Start die letzte funktionierende Version.
 
-Stoppen Sie neue Angebote mit einem Operator-Schlüssel. Setzen Sie `LABEL` auf das fehlerhafte Release. Ein signiertes Rollback erzeugt ein neues Release mit höherer Sequenznummer.
+Stoppen Sie neue Angebote mit einem Operator-Schlüssel. Setzen Sie `LABEL` auf das fehlerhafte Release. Ein signiertes Rollback erzeugt ein neues Release mit höherer Sequenznummer. Bei gleichem Schlüssel übernimmt die CLI die geprüften Patch-Beschreibungen des Ziel-Releases. Bei einem Schlüsselwechsel mit `--source-public-key` nutzt das SDK Blöcke.
 
 ```sh
 kivri patch Wallet-iOS Staging "$LABEL" --disabled

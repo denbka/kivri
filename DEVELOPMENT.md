@@ -96,6 +96,14 @@ Console использует `#projects` и `#projects/<id>`, компонент
 - `scripts/publish.sh` с `PROJECT` запускает `push`. В CI укажи имя приложения или заранее создай привязку. По умолчанию скрипт использует `ROLLOUT=10`. Прямой вызов CLI без настройки раскатки использует 100%. Старый вариант скрипта с `APP` требует полный набор параметров.
 - После сборки сервера и SDK запусти `node --test tests/push.mjs tests/deploy.mjs tests/bundle.mjs tests/doctor.mjs tests/init.mjs tests/preview.mjs tests/module-profile.mjs`. После изменения `help.mjs` пересобери оба индекса документации и проверь `get_cli_help` для `overview`, `push`, `module` и `all`.
 
+## Патчи Hermes
+
+- В `sdk/scripts/capture.mjs` и `cli/src/hermes.mjs` совпадают идентификаторы профиля. При изменении полей меняй оба файла. Стандартную фазу Xcode подключает `cli/src/xcode.mjs` для нового runtime. Android отслеживает результат задачи React Native в `sdk/android/build.gradle`.
+- `cli/src/release.mjs` готовит полный пакет, подписывает описания и сохраняет локальную базу после успешной отправки. Подготовленный ZIP и JSON остаются парой. Сценарий `--out` с последующим `upload` пополняет историю в каталоге подходящего профиля после локальной проверки подписи.
+- В `server/src/device/patches.ts` проверяются формат и границы, в `delivery.ts` индексируются блоки и сжатые патчи. Сверка ссылок в `server/src/infra/inventory.ts` останавливает обслуживание при расхождении архива и базы.
+- Загрузку выбирают `sdk/src/hermes.ts` и `native-download.ts`. Обе реализации `NowPushPatch.m` и `HermesPatch.kt` должны воспроизводить границы `blocks()` на запасном пути. Проверяй целевой SHA-256, отмену и сроки разрешения. Результат декодирования сам по себе не подтверждает запуск.
+- Для запуска тестов из копии нужны `npm run build` и `npm run sdk:build`, затем `node --test tests/hermes.mjs`, `npm --prefix sdk test` и [сравнение на одинаковом байткоде](infra/qa/mobile/README.md#hermes). В `infra/qa/mobile/patch-results.mjs` проверяются пары, считаются медиана и p95. У копии после переноса проверь абсолютные пути в сгенерированном React Native autolinking. Очищай только временную сборку.
+
 ## Доставка до первого экрана
 
 - `sdk/src/delivery.ts` управляет ожиданием, общим запросом и переключателями. Очередь записи, подписи и отмена сетевых запросов в `sdk/src/index.ts`. Таймер активной сессии в `sdk/src/refresh.ts`. `useLaunch` и `useOTA` в `sdk/src/react.ts`. Сценарии в `sdk/tests/delivery.mjs`, `sdk/tests/react.mjs` и OTA-16 в `tests/delivery.mjs`.

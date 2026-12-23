@@ -1,7 +1,7 @@
 #import "NowPush.h"
 #import "NowPushAssembly.h"
+#import "NowPushPatch.h"
 #import "NowPushLaunch.h"
-#import <CommonCrypto/CommonDigest.h>
 #import <React/RCTBridgeModule.h>
 #import <React/RCTReloadCommand.h>
 #import <Security/Security.h>
@@ -57,13 +57,8 @@ static id parse(NSData *data) {
               : nil;
 }
 
-static NSString *digest(NSData *data) {
-  unsigned char out[CC_SHA256_DIGEST_LENGTH];
-  CC_SHA256(data.bytes, (CC_LONG)data.length, out);
-  NSMutableString *s = [NSMutableString string];
-  for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++)
-    [s appendFormat:@"%02x", out[i]];
-  return s;
+- (NSDictionary *)constantsToExport {
+  return @{@"bsdiff" : @"ENDSLEY/BSDIFF43"};
 }
 
 static NSURL *candidate(NSDictionary *entry) {
@@ -76,7 +71,7 @@ static NSURL *candidate(NSDictionary *entry) {
   NSString *bundle = [NSString stringWithFormat:@"versions/%lld/CodePush/%@", sequence, file];
   NSString *path = [root stringByAppendingPathComponent:bundle];
   NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
-  if (!data || ![digest(data) isEqual:entry[@"bundleHash"]])
+  if (!data || ![NowPushDigest(data) isEqual:entry[@"bundleHash"]])
     return nil;
   return [NSURL fileURLWithPath:path];
 }
@@ -312,6 +307,23 @@ RCT_REMAP_METHOD(call,
     return;
   }
 
+  if ([op isEqual:@"embeddedHash"] || [op isEqual:@"applyHermes"] || [op isEqual:@"reuseBlocks"]) {
+    NSURL *bundle = [NSBundle.mainBundle URLForResource:@"main" withExtension:@"jsbundle"];
+    if ([op isEqual:@"embeddedHash"]) {
+      resolve(NowPushEmbeddedHash(bundle));
+      return;
+    }
+    id plan = parse([data dataUsingEncoding:NSUTF8StringEncoding]);
+    NSString *journal = [root stringByAppendingPathComponent:@"journal.json"];
+    id state = parse([NSData dataWithContentsOfFile:journal]);
+    NSDictionary *good = [state isKindOfClass:NSDictionary.class] ? state[@"good"] : nil;
+    if ([op isEqual:@"reuseBlocks"])
+      resolve(NowPushReuseBlocks(root, bundle, good, plan));
+    else
+      resolve(NowPushApplyHermes(root, bundle, good, plan));
+    return;
+  }
+
   if ([op isEqual:@"cached"] || [op isEqual:@"join"]) {
     id args = parse([data dataUsingEncoding:NSUTF8StringEncoding]);
     NSString *target = [key substringFromIndex:scope.length + 1];
@@ -417,7 +429,7 @@ RCT_REMAP_METHOD(call,
     NSData *bytes = [[NSData alloc] initWithBase64EncodedString:data options:0];
     if ([op isEqual:@"putBlock"] &&
         (!bytes.length || bytes.length > 131072 ||
-         ![rel isEqual:[@"cache/" stringByAppendingString:digest(bytes)]])) {
+         ![rel isEqual:[@"cache/" stringByAppendingString:NowPushDigest(bytes)]])) {
       reject(@"storage", @"Chunk mismatch", nil);
       return;
     }

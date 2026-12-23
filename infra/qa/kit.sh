@@ -30,6 +30,7 @@ cd "$tmpdir/$base"
 shasum -a 256 --quiet -c CONTENTS.sha256
 (cd artifacts && shasum -a 256 -c SHA256SUMS)
 test -x cli/bin/kivri.mjs
+test -x sdk/scripts/bundle-ios.sh
 test -x example/android/gradlew
 
 node --version
@@ -75,6 +76,7 @@ echo '{"name":"example-consumer","version":"1.0.0","private":true}' >package.jso
 npm install --ignore-scripts --offline --no-fund --no-audit \
   "$tarballs/kivri-cli-$version.tgz" "$tarballs/kivri-react-native-sdk-$version.tgz" "react@$react"
 test "$(node_modules/.bin/kivri --version)" = "$version"
+test -x node_modules/@kivri/react-native-sdk/scripts/bundle-ios.sh
 node_modules/.bin/kivri module --help >"$tmpdir/module"
 grep -Fq 'module approve|reject' "$tmpdir/module"
 node_modules/.bin/kivri --help >"$tmpdir/cli"

@@ -34,7 +34,9 @@ function prepare(project, stage) {
     const output = join(stage, path);
     mkdirSync(dirname(output), { recursive: true });
     copyFileSync(join(project, path), output);
-    chmodSync(output, path === 'bin/kivri.mjs' ? 0o755 : 0o644);
+    const executable =
+      path === 'bin/kivri.mjs' || (project === 'sdk' && path === 'scripts/bundle-ios.sh');
+    chmodSync(output, executable ? 0o755 : 0o644);
   }
 
   if (project === 'sdk') {

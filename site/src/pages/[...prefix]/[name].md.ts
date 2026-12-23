@@ -1,7 +1,7 @@
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { sitePath } from '../../origins.mjs';
 import { docsFor, homeFor, standalone } from '../../docs';
-import { examples, cached, delta, size, features } from '../../landing-content';
+import { examples, bundleSize, delta, size, features } from '../../landing-content';
 import { landing } from '../../i18n/landing';
 import { codes, localPath, type Language } from '../../i18n/languages';
 import { guideMarkdown, publishedGuides } from '../../public-docs';
@@ -45,9 +45,9 @@ function overview(lang: Language, site: URL) {
       '](' +
       link('sdk/#block-reuse') +
       ') · ' +
-      t.cache +
+      t.bundleSize +
       ' ' +
-      size(lang, cached, 'megabyte') +
+      size(lang, bundleSize, 'megabyte') +
       ' · ' +
       t.delta +
       ' ' +

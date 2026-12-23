@@ -5,13 +5,23 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig { minSdk rootProject.ext.minSdkVersion }
 }
-dependencies { implementation("com.facebook.react:react-android") }
+dependencies {
+    implementation("com.facebook.react:react-android")
+    // Android has no public bzip2 stream. Only the BZip2 decoder runs on device.
+    // BZip2 needs commons-io. Keep the unrelated codecs, language tables
+    // and archiver helpers out of this dependency edge only.
+    implementation("org.apache.commons:commons-compress:1.28.0") {
+        exclude group: "commons-codec", module: "commons-codec"
+        exclude group: "org.apache.commons", module: "commons-lang3"
+    }
+}
 
 // React Native's bundle task normally excludes JSON and node_modules. Track the
 // generated profile and this SDK so an incremental APK cannot pair new native
 // runtime settings with stale JavaScript.
 def sdkRoot = projectDir.parentFile
-def sdkInputs = files(new File(sdkRoot, "package.json"),
+def capture = new File(sdkRoot, "scripts/capture.mjs")
+def sdkInputs = files(new File(sdkRoot, "package.json"), capture,
     fileTree(new File(sdkRoot, "src")) { include "**/*.ts" })
 def profile = new File(rootProject.projectDir.parentFile, "nowpush.config.json")
 
@@ -22,6 +32,22 @@ rootProject.subprojects { consumer ->
                 task.inputs.files(profile, sdkInputs)
                     .withPropertyName("nowPushBundleInputs")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
+                task.doLast { bundle ->
+                    def properties = ["jsBundleDir", "devEnabled", "hermesEnabled",
+                                      "bundleAssetName", "nodeExecutableAndArgs"]
+                    if (!profile.isFile() || !properties.every { bundle.hasProperty(it) } ||
+                        bundle.devEnabled.get() || !bundle.hermesEnabled.get() ||
+                        bundle.bundleAssetName.get() != "index.android.bundle") return
+                    def asset = new File(bundle.jsBundleDir.get().asFile, "index.android.bundle")
+                    def command = bundle.nodeExecutableAndArgs.get() +
+                        [capture.absolutePath, "android", profile.parent, asset.absolutePath]
+                    try {
+                        if (new ProcessBuilder(command).inheritIO().start().waitFor() != 0)
+                            bundle.logger.warn("Kivri could not save the local Hermes base.")
+                    } catch (IOException ignored) {
+                        bundle.logger.warn("Kivri could not start the local Hermes capture.")
+                    }
+                }
             }
         }
     }

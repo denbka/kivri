@@ -4,6 +4,7 @@ import android.util.AtomicFile
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import java.io.File
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,7 +16,7 @@ internal object Assembly {
 
     private const val digits = "0123456789abcdef"
 
-    private fun MessageDigest.hex(): String {
+    fun MessageDigest.hex(): String {
         val bytes = digest()
         return buildString(bytes.size * 2) {
             for (byte in bytes) {
@@ -31,6 +32,12 @@ internal object Assembly {
         val hash = MessageDigest.getInstance("SHA-256")
         hash.update(data)
         require(path == "cache/" + hash.hex()) { "Chunk mismatch" }
+    }
+
+    fun digest(bytes: ByteBuffer): String {
+        val hash = MessageDigest.getInstance("SHA-256")
+        hash.update(bytes.duplicate())
+        return hash.hex()
     }
 
     fun digest(file: File): String {

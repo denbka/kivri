@@ -176,6 +176,116 @@ test('one transfer covers concurrent push, launch and a slow analytics endpoint'
   await client.flush();
 });
 
+function patchFixture() {
+  const f = fixture(all);
+  const target = Buffer.alloc(65536, 34);
+  const digest = sha(target);
+  const base = sha('native');
+  const data = Buffer.alloc(8192, 88);
+  const patchHash = sha(data);
+  const [header, payload, signature] = f.update.proof.split('.');
+  const claims = JSON.parse(Buffer.from(payload, 'base64url'));
+  claims.contentHash = sha(JSON.stringify([path + ':' + digest]));
+  claims.ota.bsdiff = [{ base, size: data.length, hash: patchHash, embedded: true }];
+  f.update.files = [
+    {
+      path,
+      size: target.length,
+      hash: digest,
+      chunks: [digest],
+      sizes: [target.length],
+      patchHashes: [patchHash],
+    },
+  ];
+  f.update.proof = [header, encode(claims), signature].join('.');
+  f.store.cached = async () => ({});
+  f.store.join = async () => digest;
+  f.store.embeddedHash = async () => base;
+  f.store.applyHermes = async () => digest;
+  return { ...f, target, digest, data, patchHash };
+}
+
+test('an optional GET cannot hide a verification error or create a missed attempt', async () => {
+  for (const corrupt of [false, true]) {
+    const f = patchFixture();
+    const fetch = f.options.fetch;
+    f.options.fetch = async (url, init) => {
+      if (url.endsWith(f.patchHash)) return new Response(null, { status: 503 });
+      if (url.endsWith(f.digest)) return new Response(corrupt ? 'corrupt' : f.target);
+      return fetch(url, init);
+    };
+    const client = f.reopen();
+    assert.equal(await client.launch(), corrupt ? 'fallback' : 'reloading');
+    await client.flush();
+    if (corrupt) {
+      assert.equal(f.messages.length, 1);
+      assert.equal(f.messages[0].reason, 'verification');
+      assert.equal(f.messages[0].delivery, 'waiting');
+      assert(!f.read().pending);
+    } else {
+      assert.equal(f.read().trial.sequence, 2);
+      assert(!f.read().retry);
+      assert.deepEqual(f.messages, []);
+    }
+  }
+});
+
+test('a late native result cannot commit an expired release, oversized patch bodies are skipped', async (t) => {
+  const tick = clock(t);
+  const f = patchFixture();
+  const fetch = f.options.fetch;
+  let oversized = true,
+    readBody = false,
+    applies = 0;
+  f.options.fetch = async (url, init) => {
+    if (url.endsWith(f.patchHash)) {
+      if (!oversized) return new Response(f.data);
+      return {
+        ok: true,
+        headers: new Headers({ 'content-length': '1048577' }),
+        async arrayBuffer() {
+          readBody = true;
+          return new ArrayBuffer(0);
+        },
+      };
+    }
+    if (url.endsWith(f.digest)) throw Error('offline blocks');
+    return fetch(url, init);
+  };
+  f.store.applyHermes = async () => {
+    applies++;
+    await tick(301000);
+    return f.digest;
+  };
+  const client = f.reopen();
+  await assert.rejects(client.sync(), /offline blocks/);
+  assert(!readBody && !applies);
+  oversized = false;
+  await assert.rejects(client.sync(), /expired proof/);
+  assert.equal(applies, 1);
+  assert(!f.read().floor && !f.read().pending);
+});
+
+test('the retiring host makes no analytics request during startup reload', async () => {
+  for (const crash of [false, true]) {
+    const f = fixture(all);
+    assert.equal(await f.client.launch(), 'reloading');
+    await f.client.flush();
+    assert.deepEqual(f.events, []);
+    const state = f.read();
+    assert.equal(state.reports[0].type, 'download');
+    if (crash) f.write({ ...state, failed: state.trial, trial: undefined });
+
+    const next = f.reopen();
+    await next.ready();
+    await next.flush();
+    assert.deepEqual(f.events, ['download', crash ? 'crash' : 'ready']);
+    assert(f.messages.every((m) => m.once === true && m.subject === 'v2'));
+    assert.equal(f.messages[0].bytes, patch.length);
+    assert.equal(f.read().reports, undefined);
+  }
+});
+
 test('startup checks once and activates a fast response without push', async () => {
   const { client, calls } = fixture({ startup: true });
   assert.equal(await client.handlePush(hint), false);

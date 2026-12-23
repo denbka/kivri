@@ -5,7 +5,11 @@ export const features = [
   ['rollout', 'rollout/#read-the-stages', 'M3 19h5v-5h5V9h5V4h3M3 9l5-5m-5 0h5v5'],
   ['regression', 'regression/', 'M8 3h8l5 5v8l-5 5H8l-5-5V8zM10 9v6m4-6v6'],
   ['recovery', 'admin/#recovery-after-a-failure', 'M3 10a9 9 0 1 1 1.5 7M3 4v6h6M12 7v5l3 2'],
-  ['blocks', 'sdk/#delivery-timing', 'M3 3h7v7H3zM3 14h7v7H3zM14 14h7v7h-7zM14 6.5h7M17.5 3v7'],
+  [
+    'blocks',
+    'sdk/#hermes-and-cold-starts',
+    'M3 3h7v7H3zM3 14h7v7H3zM14 14h7v7h-7zM14 6.5h7M17.5 3v7',
+  ],
   [
     'signature',
     'signed-ota/#release-and-rollback',
@@ -78,8 +82,8 @@ export const examples = [
 ] as const;
 
 // Decimal units, rounded only for display. See the iOS measurement in sdk.md.
-export const cached = 4502467;
-export const delta = 41917;
+export const bundleSize = 1468892;
+export const delta = 6035;
 export function size(lang: Language, bytes: number, unit: 'megabyte' | 'kilobyte') {
   const mb = unit === 'megabyte';
   const precision = mb ? 2 : 1;

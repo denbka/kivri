@@ -124,6 +124,50 @@ export const schemas = {
     },
     ['deploymentKey', 'clientUniqueId', 'appVersion'],
   ),
+  BundleFile: object(
+    {
+      path: string,
+      hash,
+      size: counter,
+      chunks: list(hash),
+      sizes: {
+        ...list({ type: 'integer', minimum: 1, maximum: 131072 }),
+        description:
+          'Optional byte length of each block in chunks, in order. Used only for transfer planning.',
+      },
+      patchHashes: {
+        ...list(hash),
+        maxItems: 4,
+        description:
+          'Available external Hermes patches. Only use descriptors in the verified release proof.',
+      },
+    },
+    ['path', 'hash', 'size', 'chunks'],
+  ),
+  ResolveResult: object(
+    {
+      values: map({}),
+      update: {
+        ...object(
+          {
+            label: string,
+            proof: {
+              ...string,
+              description:
+                'RS256 JWT. Optional ota.bsdiff binds base SHA-256, size and patch hash or inline Base64 to the signed release.',
+            },
+            files: list(ref('BundleFile')),
+            description: optionalText,
+            isMandatory: boolean,
+          },
+          ['label', 'proof', 'files', 'isMandatory'],
+        ),
+        nullable: true,
+      },
+      configProof: object({ expires: counter, signature: string }, ['expires', 'signature']),
+    },
+    ['values', 'update'],
+  ),
   DeviceEvent: object(
     {
       ...identity,
@@ -133,8 +177,16 @@ export const schemas = {
       version: string,
       variant: string,
       revision: counter,
-      bytes: counter,
-      saved: counter,
+      bytes: {
+        ...counter,
+        description:
+          'Patch and block payload bytes reported for this download, excluding protocol overhead.',
+      },
+      saved: {
+        ...counter,
+        description:
+          'Assembled size minus payload bytes, clamped to zero. Includes binary patch savings and cache reuse.',
+      },
       delivery: {
         ...oneOf('waiting', 'exhausted'),
         description:
@@ -423,7 +475,12 @@ export function requestSchema(path, method) {
 }
 
 export function responseSchema(path, method) {
+  if (path === '/device/chunks/{hash}')
+    return {
+      content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
+    };
   let schema;
+  if (path === '/device/resolve') schema = ref('ResolveResult');
   if (path.startsWith('/management/projects'))
     schema =
       method === 'GET'

@@ -148,11 +148,8 @@ function DeliveryStats({ data: s }: { data: Analytics }) {
       <div className="grid-3">
         {[
           [t.sdkDownloads, fmt.bytes(used)],
-          [t.reused, fmt.bytes(saved)],
-          [
-            t.cacheShare,
-            used + saved ? fmt.percent(Math.round((saved * 100) / (used + saved))) : '—',
-          ],
+          [t.bytesSaved, fmt.bytes(saved)],
+          [t.dataSavings, fmt.dataSavings(used, saved)],
         ].map(([label, n]) => (
           <div key={label} className="stat">
             <div className="caps">{label}</div>

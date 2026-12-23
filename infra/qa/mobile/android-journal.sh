@@ -42,8 +42,28 @@ public class AtomicFile {
 JAVA
 javac -d "$work/classes" "$work"/*.java
 classpath="$work/classes:$stdlib:$work/rn.jar"
+set --
+entry=dev.nowpush.Android_patchKt
+if [ -n "${PATCH_FIXTURES:-}" ]; then
+  modules="$cache/caches/modules-2/files-2.1"
+  for name in org.apache.commons/commons-compress/1.28.0 commons-io/commons-io/2.20.0; do
+    for jar in "$modules/$name"/*/*.jar; do
+      test -f "$jar" || { echo "Missing $name in Gradle cache"; exit 1; }
+      classpath="$classpath:$jar"
+    done
+  done
+  set -- sdk/android/src/main/java/dev/nowpush/HermesPatch.kt infra/qa/mobile/android-patch.kt
+  if [ -n "${PATCH_REFERENCE:-}" ]; then
+    node infra/qa/mobile/patch-control.mjs "$work"
+    set -- "$@" "$work/BsdiffPatch.kt" infra/qa/mobile/android-reference.kt
+    entry=dev.nowpush.Android_referenceKt
+  fi
+fi
 java -cp "$lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect -jvm-target 17 -classpath "$classpath" -d "$work/test.jar" \
   sdk/android/src/main/java/dev/nowpush/LaunchJournal.kt \
-  sdk/android/src/main/java/dev/nowpush/Assembly.kt infra/qa/mobile/android-journal.kt
+  sdk/android/src/main/java/dev/nowpush/Assembly.kt infra/qa/mobile/android-journal.kt "$@"
 java -cp "$work/test.jar:$classpath" dev.nowpush.AndroidJournal "$work"
+if [ -n "${PATCH_FIXTURES:-}" ]; then
+  java -cp "$work/test.jar:$classpath" "$entry" "$PATCH_FIXTURES" "$work"
+fi

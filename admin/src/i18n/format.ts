@@ -84,6 +84,13 @@ export function formatters(language: Language, t: Messages) {
     eventTime: (iso: string, previous?: string) =>
       previous && date(iso, calendar) === date(previous, calendar) ? date(iso, clock) : date(iso),
     utcDay: (iso: string) => date(iso, utc),
+    dataSavings(used: number, saved: number) {
+      if (!used && !saved) return '—';
+      const ratio = saved / (used + saved);
+      if (used && ratio > 0.9999) return '>' + percentages.format(0.9999);
+      if (saved && ratio < 0.0001) return '<' + percentages.format(0.0001);
+      return percentages.format(Math.round(ratio * 10000) / 10000);
+    },
     percent: (n: number | null) => (n === null ? '—' : percentages.format(n / 100)),
     rate: (fraction: number) => rate.format(fraction),
     days: (n: number) => count(n, t.dayOne, t.dayFew, t.dayMany),

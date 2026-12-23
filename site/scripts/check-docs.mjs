@@ -49,6 +49,23 @@ for (const root of ['site/dist', 'site/dist-docs']) {
     '#/components/schemas/Recovery',
   );
   assert.equal(api.components.schemas.Recovery.properties.rows.maxItems, 20);
+  // E2E HBC-05
+  assert.equal(api.components.schemas.BundleFile.properties.patchHashes.maxItems, 4);
+  assert.equal(api.components.schemas.BundleFile.properties.sizes.items.maximum, 131072);
+  assert.equal(
+    api.paths['/device/resolve'].post.responses['2XX'].content['application/json'].schema.$ref,
+    '#/components/schemas/ResolveResult',
+  );
+  assert.equal(
+    api.paths['/device/chunks/{hash}'].get.responses['2XX'].content['application/octet-stream']
+      .schema.format,
+    'binary',
+  );
+  assert.match(
+    api.paths[dep + '/release'].post.requestBody.content['multipart/form-data'].schema.properties
+      .packageInfo.description,
+    /bsdiff/,
+  );
   assert(api.paths[dep + '/settings/{key}/experiment'].get);
   const track = dep + '/modules/{runtime}';
   assert(api.paths[track + '/plan'].post);

@@ -322,6 +322,11 @@ export async function rollback(pos, flags) {
       runtime: ota.runtime,
       'allow-deployments': '',
     });
+    // The verified source and the rollback authorize the same target bytes.
+    // Preserve its signed patch choices only within the same signing key.
+    // An explicit previous key authorizes the reviewed content hash alone.
+    if (!previous && Array.isArray(ota.bsdiff) && ota.bsdiff.length <= 4)
+      scope.bsdiff = ota.bsdiff;
     const pins = releasePins(profiles, scope);
     check(
       !pins || pins.includes(keyDigest(signer.publicKey)),

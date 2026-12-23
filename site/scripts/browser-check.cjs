@@ -76,9 +76,9 @@ async function checkLanding(page, language, origin, prefix) {
   assert(await current.locator('a').isVisible());
 
   const sizes = {
-    en: ['4.50 MB', '41.9 kB'],
-    ru: ['4,50 МБ', '41,9 КБ'],
-    de: ['4,50 MB', '41,9 kB'],
+    en: ['1.47 MB', '6.0 kB'],
+    ru: ['1,47 МБ', '6,0 КБ'],
+    de: ['1,47 MB', '6,0 kB'],
   };
   assert.deepEqual(await examples.locator('.traffic strong').allInnerTexts(), sizes[language]);
   assert.equal(
@@ -89,7 +89,7 @@ async function checkLanding(page, language, origin, prefix) {
     .locator('.features a')
     .evaluateAll((nodes) => nodes.map((a) => a.href));
   assert.equal(new Set(links).size, 12);
-  assert(links.includes(new URL('sdk/#delivery-timing', docs).href));
+  assert(links.includes(new URL('sdk/#hermes-and-cold-starts', docs).href));
   assert(links.every((link) => link.startsWith(docs.href)));
   assert(links.includes(new URL('sdk/#react-native-new-architecture', docs).href));
   assert.equal(

@@ -17,5 +17,18 @@ void RCTTriggerReloadCommandListeners(NSString *reason);
 RELOAD
 xcrun clang -fobjc-arc -fblocks -Wno-incompatible-pointer-types -framework Foundation \
   -framework Security -I"$work" -Isdk/ios infra/qa/mobile/journal.m sdk/ios/NowPushAssembly.m \
+  sdk/ios/NowPushPatch.m -lbz2 \
   -o "$work/journal"
 QA_ROOT="$work" "$work/journal"
+if [ -n "${PATCH_FIXTURES:-}" ]; then
+  set --
+  if [ -n "${PATCH_REFERENCE:-}" ]; then
+    node infra/qa/mobile/patch-control.mjs "$work"
+    xcrun clang++ -O2 -std=c++17 -c "$work/HotUpdaterPatch.cpp" -o "$work/reference.o"
+    set -- -I"$work" -DPATCH_REFERENCE "$work/reference.o" -lc++
+  fi
+  xcrun clang -O2 -fobjc-arc -Wno-incompatible-pointer-types -framework Foundation \
+    -Isdk/ios infra/qa/mobile/patch.m sdk/ios/NowPushAssembly.m sdk/ios/NowPushPatch.m \
+    "$@" -lbz2 -o "$work/patch"
+  "$work/patch" "$PATCH_FIXTURES" "$work"
+fi

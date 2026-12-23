@@ -34,6 +34,7 @@ import {
 } from '../packages/signing.util';
 
 export interface ReleaseInfo {
+  bsdiff?: unknown;
   packageHash?: unknown;
   proof?: unknown;
   sequence?: unknown;
@@ -274,7 +275,7 @@ export class ManagementService {
       'Package hash differs from archive',
     );
 
-    const meta = signedMetadata(
+    const { transport, ...meta } = signedMetadata(
       archive,
       deployment.app,
       deployment.name,
@@ -303,7 +304,9 @@ export class ManagementService {
 
     if (meta.runtime)
       await this.assertNewer(this.prisma, deployment.id, meta.runtime, meta.sequence);
-    const manifest = meta.runtime ? await indexPackage(archive, this.prisma, this.storage) : null;
+    const manifest = meta.runtime
+      ? await indexPackage(archive, this.prisma, this.storage, transport)
+      : null;
     const blobId = await this.storage.save(zipBuffer);
     const release = await serializable(
       this.prisma,

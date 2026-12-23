@@ -108,6 +108,14 @@ Use `--dry-run --offline` to validate a prepared bundle locally. With `--preview
 
 For AWS KMS, supply the dedicated RSA key ARN with `--kms-key-id` and omit the private key path. This requires AWS CLI v2. A dry run only calls KMS when explicitly allowed with `--allow-kms-sign`.
 
+## Hermes patches
+
+With the matching SDK and server from this source tree, run `init` for a new runtime and rebuild the native app. Standard React Native Release builds save the embedded bytecode locally. Keep using `kivri deploy -p ios`. Check candidate patch sizes with `--dry-run --json` in `patchBytes`. A prepared `--input` remains byte-for-byte unchanged.
+
+Protect `~/.kivri/bundles` like your app artifacts. It contains the embedded bundle and up to three recent submissions per profile. In CI, share only this directory between trusted jobs for the same project. Keep the ZIP and sidecar together when using `upload`. Set `KIVRI_DELTA=0` during build and release to skip capture and patch generation. Without a compatible base, block delivery still works.
+
+The CLI uses `@hot-updater/bsdiff` 1.2.10 for local generation. Its `NOTICE.md` includes the notices for the bundled WebAssembly components. Keep them with the dependency when redistributing it.
+
 ## Native compatibility
 
 For an optional launch check, add `--delivery push,startup,foreground` to `init` with a fresh runtime and rebuild once. Choose any subset of the three triggers, or `--delivery none` for manual downloads. Android's generated Release host requires Hermes and the New Architecture. Run `doctor` to check the profile, installed SDK and native loader.

@@ -1,23 +1,39 @@
 import type { Prisma } from '@prisma/client';
 import { blocks } from '../device/delivery';
+import { readSignatureFromZip } from '../packages/signing.util';
 import { inspectPackage, isHashIgnored, sha256Hex } from '../packages/hash.util';
 
 const digest = /^[a-f0-9]{64}$/;
 type LiveObject = { expected: string | null; archive?: { packageHash: string; index: string } };
 export type LiveObjects = Map<string, LiveObject>;
 
-type BlockFile = { path: string; hash: string; size: number; chunks: string[] };
+type BlockFile = {
+  path: string;
+  hash: string;
+  size: number;
+  chunks: string[];
+  patchHashes?: string[];
+};
 
 function indexDigest(files: BlockFile[]) {
   // Field order and ZIP entry order do not affect the inventory. Block order does.
   const entries = files
-    .map((file) => JSON.stringify([file.path, file.hash, file.size, file.chunks]))
+    .map((file) =>
+      JSON.stringify([file.path, file.hash, file.size, file.chunks, file.patchHashes ?? []]),
+    )
     .sort();
   return sha256Hex(JSON.stringify(entries));
 }
 
 export function checkIndex(bytes: Buffer, archive: NonNullable<LiveObject['archive']>) {
   const zip = inspectPackage(bytes);
+  // Inspect the original proof from the checksum-verified archive. A later
+  // rollback can use a new sequence while keeping the same stored objects.
+  const proof = readSignatureFromZip(zip);
+  const scope = proof && JSON.parse(Buffer.from(proof.split('.')[1], 'base64url').toString()).ota;
+  const bundle =
+    scope?.platform === 'ios' ? 'CodePush/main.jsbundle' : 'CodePush/index.android.bundle';
+  const patches = scope?.bsdiff?.flatMap((p: { hash?: string }) => (p.hash ? [p.hash] : []));
   const files: BlockFile[] = [];
   for (const [path, { content, hash }] of zip.files) {
     if (isHashIgnored(path)) continue;
@@ -26,6 +42,7 @@ export function checkIndex(bytes: Buffer, archive: NonNullable<LiveObject['archi
       hash,
       size: content.length,
       chunks: Array.from(blocks(content), sha256Hex),
+      patchHashes: path === bundle ? patches : undefined,
     });
   }
   if (zip.packageHash !== archive.packageHash || indexDigest(files) !== archive.index)
@@ -69,6 +86,17 @@ export async function collectReferences(tx: Prisma.TransactionClient) {
           )
             throw Error('Invalid chunk references');
           for (const hash of file.chunks) required.add(hash);
+          if (file.patchHashes !== undefined) {
+            if (
+              !Array.isArray(file.patchHashes) ||
+              file.patchHashes.length > 4 ||
+              !file.patchHashes.every(
+                (hash: unknown) => typeof hash === 'string' && digest.test(hash),
+              )
+            )
+              throw Error('Invalid Hermes patch references');
+            for (const hash of file.patchHashes) required.add(hash);
+          }
         }
         entry.archive = { packageHash: row.packageHash, index: indexDigest(files) };
       }

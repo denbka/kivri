@@ -379,7 +379,11 @@ test('operator uploads a signed release, a second identity approves and a viewer
         ['proof', 'platform', 'sequence', 'packageHash'].some((key) => payload[key] === null)
       )
         errors.push('Invalid preview metadata');
-      if (req.headers()['content-type'] !== 'application/json' || payload.devices)
+      if (
+        req.headers()['content-type'] !== 'application/json' ||
+        payload.devices ||
+        payload.bsdiff
+      )
         errors.push('Preview sent unexpected data');
     }
     if (req.url().endsWith('/release') && req.method() === 'POST') uploads++;
@@ -406,7 +410,9 @@ test('operator uploads a signed release, a second identity approves and a viewer
   assert.ok(await focused(info));
   assert.equal(previews, 0);
   assert.equal(uploads, 0);
-  await info.fill(JSON.stringify({ ...JSON.parse(original), runtime: 'ios-2' }));
+  await info.fill(
+    JSON.stringify({ ...JSON.parse(original), runtime: 'ios-2', bsdiff: ['omit-from-preview'] }),
+  );
   await click('Preview release');
   await text('Release blocked');
   assert.ok(await dialog.getByRole('button', { name: 'Upload release' }).isDisabled());
@@ -896,8 +902,13 @@ test('operator uploads a signed release, a second identity approves and a viewer
   const delayed = { subject: 'v2', type: 'rejected', reason: 'network' };
   await report('events', 'recovery-delay', { ...delayed, delivery: 'waiting' });
   await report('events', 'recovery-issue', { ...delayed, delivery: 'exhausted' });
-  for (const id of ['recovery-issue', 'recovery-downloaded'])
-    await report('events', id, { type: 'download', subject: 'v2' });
+  await report('events', 'recovery-issue', { type: 'download', subject: 'v2' });
+  await report('events', 'recovery-downloaded', {
+    type: 'download',
+    subject: 'v2',
+    bytes: 168,
+    saved: 9_999_832,
+  });
   await follow('Recovery');
   await text('0 of 2 recovered after a failure');
   const row = page.locator('.recovery-list details').filter({ hasText: 'Network' });
@@ -952,7 +963,21 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await checkWidth();
   await screenshot('mobile-results');
   await click('Done');
+  // E2E HBC-06
   await click('Analytics');
+  const savings = page.locator('.stat').filter({ hasText: 'Data savings' });
+  await savings.getByText('>99.99%', { exact: true }).waitFor();
+  await checkWidth();
+  for (const [locale, label] of [
+    ['ru', 'Доля экономии'],
+    ['de', 'Ersparnis'],
+  ]) {
+    await language.selectOption(locale);
+    const value = page.locator('.stat').filter({ hasText: label }).locator('.stat-value');
+    assert.equal((await value.textContent()).replace(/\s/g, ''), '>99,99%');
+    await checkWidth();
+  }
+  await language.selectOption('en');
   await follow('Comparison');
   await text('Higher failure rate');
   await screenshot('mobile-comparison');

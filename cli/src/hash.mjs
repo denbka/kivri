@@ -63,6 +63,10 @@ export function modulePlan(zipBuf) {
 }
 
 export function packageHashOfZip(zipPath) {
+  return inspectZip(zipPath).packageHash;
+}
+
+export function inspectZip(zipPath, bundleName) {
   const zip = new AdmZip(zipPath);
   const entries = zip.getEntries();
   if (
@@ -70,11 +74,17 @@ export function packageHashOfZip(zipPath) {
     entries.reduce((n, e) => n + e.header.size, 0) > 300 * 1024 * 1024
   )
     throw new Error('Package exceeds 10,000 files or 300 MiB expanded.');
-  return manifestHash(
-    entries
-      .filter((e) => !e.isDirectory)
-      .map((e) => ({ relativePath: e.entryName, content: e.getData() })),
-  );
+  const files = entries
+    .filter((e) => !e.isDirectory)
+    .map((e) => ({ relativePath: e.entryName, content: e.getData() }));
+  const packageHash = manifestHash(files);
+  if (!bundleName) return { packageHash };
+  const entry = (name) => files.find((f) => f.relativePath === 'CodePush/' + name)?.content;
+  return {
+    packageHash,
+    bundle: entry(bundleName),
+    proof: entry('.codepushrelease')?.toString('utf8'),
+  };
 }
 
 // Allow `node cli/src/hash.mjs <dir|zip>` for manual verification.

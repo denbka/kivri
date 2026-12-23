@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../packages/storage.service';
 import { PackageArchive, isHashIgnored, sha256Hex } from '../packages/hash.util';
 import { readSignatureFromZip, verifyJwtRs256, parsePublicKey } from '../packages/signing.util';
+import { hermes, signedPatches } from './patches';
 import { ensure, object } from './rules';
 
 // Content-defined boundaries resynchronise after an insertion in a JS bundle.
@@ -30,49 +31,67 @@ export async function indexPackage(
   zip: PackageArchive,
   prisma: PrismaService,
   storage: StorageService,
+  transport?: { path: string; patches: Buffer[] },
 ) {
-  const files: { path: string; hash: string; size: number; chunks: string[] }[] = [];
+  const files: {
+    path: string;
+    hash: string;
+    size: number;
+    chunks: string[];
+    sizes?: number[];
+    patchHashes?: string[];
+  }[] = [];
   const verified = new Set<string>();
+  async function put(block: Buffer) {
+    const hash = sha256Hex(block);
+    if (verified.has(hash)) return hash;
+    verified.add(hash);
+    const existing = await prisma.chunk.findUnique({ where: { hash } });
+    if (existing) {
+      try {
+        if (sha256Hex(await storage.read(existing.blobId)) === hash) return hash;
+      } catch (error) {
+        // Repair missing or corrupt bytes. Do not mask transient object store failures.
+        if (!(
+          error instanceof NotFoundException || error instanceof InternalServerErrorException
+        ))
+          throw error;
+      }
+    }
+    const blobId = await storage.save(block);
+    // Concurrent uploads can observe the same missing block. Only the winner keeps its object.
+    if (existing) {
+      const repaired = await prisma.chunk.updateMany({
+        where: { hash, blobId: existing.blobId },
+        data: { blobId },
+      });
+      if (!repaired.count) await storage.remove(blobId);
+    } else {
+      try {
+        await prisma.chunk.create({ data: { hash, blobId } });
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'))
+          throw error;
+        await storage.remove(blobId);
+      }
+    }
+    return hash;
+  }
   for (const [path, { content: data, hash: fileHash }] of zip.files) {
     if (isHashIgnored(path)) continue;
     ensure(/^CodePush\/[A-Za-z0-9._@+ /-]+$/.test(path), 'Invalid package file name');
     const chunks: string[] = [];
+    const sizes: number[] = [];
     for (const block of blocks(data)) {
-      const hash = sha256Hex(block);
-      chunks.push(hash);
-      if (verified.has(hash)) continue;
-      verified.add(hash);
-      const existing = await prisma.chunk.findUnique({ where: { hash } });
-      if (existing) {
-        try {
-          if (sha256Hex(await storage.read(existing.blobId)) === hash) continue;
-        } catch (error) {
-          // Repair missing or corrupt bytes. Do not mask transient object store failures.
-          if (!(
-            error instanceof NotFoundException || error instanceof InternalServerErrorException
-          ))
-            throw error;
-        }
-      }
-      const blobId = await storage.save(block);
-      // Concurrent uploads can observe the same missing block. Only the winner keeps its object.
-      if (existing) {
-        const repaired = await prisma.chunk.updateMany({
-          where: { hash, blobId: existing.blobId },
-          data: { blobId },
-        });
-        if (!repaired.count) await storage.remove(blobId);
-      } else {
-        try {
-          await prisma.chunk.create({ data: { hash, blobId } });
-        } catch (error) {
-          if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'))
-            throw error;
-          await storage.remove(blobId);
-        }
-      }
+      chunks.push(await put(block));
+      sizes.push(block.length);
     }
-    files.push({ path, hash: fileHash, size: data.length, chunks });
+    const file = { path, hash: fileHash, size: data.length, chunks };
+    if (transport?.path === path) {
+      const patchHashes: string[] = [];
+      for (const bytes of transport.patches) patchHashes.push(await put(bytes));
+      files.push({ ...file, sizes, patchHashes });
+    } else files.push(file);
   }
   return JSON.stringify(files);
 }
@@ -132,7 +151,7 @@ export function signedMetadata(
   dep: string,
   version: string,
   runtime?: string,
-  expected: { proof?: unknown; sequence?: unknown; platform?: unknown } = {},
+  expected: { proof?: unknown; sequence?: unknown; platform?: unknown; bsdiff?: unknown } = {},
 ) {
   const proof = readSignatureFromZip(zip);
   ensure(
@@ -140,6 +159,7 @@ export function signedMetadata(
     'Release proof differs from archive',
   );
   if (!runtime) {
+    ensure(expected.bsdiff === undefined, 'Patches require signed delivery');
     ensure(!strictMode(), 'Strict mode requires signed runtime metadata');
     if (proof) {
       let scoped = false;
@@ -171,8 +191,11 @@ export function signedMetadata(
   );
   const bundle =
     'CodePush/' + (scope.platform === 'ios' ? 'main.jsbundle' : 'index.android.bundle');
-  ensure(zip.files.get(bundle)?.content.length, 'Missing ' + bundle);
-  return { proof, sequence: scope.sequence as number, runtime };
+  const target = zip.files.get(bundle)?.content;
+  ensure(target?.length, 'Missing ' + bundle);
+  const patches = signedPatches(target, scope.bsdiff, expected.bsdiff);
+  const transport = hermes(target) ? { path: bundle, patches } : undefined;
+  return { proof, sequence: scope.sequence as number, runtime, transport };
 }
 
 export function reusable(src: Release, app: App, dep: string, version: string) {

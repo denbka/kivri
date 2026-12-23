@@ -27,13 +27,14 @@ import {
 } from './arguments.mjs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve, sep } from 'node:path';
+import { bundleCache, compileHermes, hermesCompiler, makePatches } from './hermes.mjs';
 import { checkCompatibility } from './fingerprint.mjs';
 import { appPlatform, checkConfigPin, releasePins, releaseProfiles } from './profiles.mjs';
 import { linkedSigner } from './links.mjs';
 import { signingPath, signingSource } from './signing.mjs';
-import { packageHashOfDir, packageHashOfZip, modulePlan } from './hash.mjs';
-import { checkTarget, inspectRelease, prepareArchive } from './preflight.mjs';
-import { check, CheckError, runtimeId, sensitiveName } from './checks.mjs';
+import { packageHashOfDir, inspectZip, modulePlan } from './hash.mjs';
+import { checkTarget, inspectRelease, prepareArchive, verifyReleaseProof } from './preflight.mjs';
+import { check, CheckError, publicKey, runtimeId, sensitiveName } from './checks.mjs';
 
 const BUNDLE_NAME = { ios: 'main.jsbundle', android: 'index.android.bundle' };
 
@@ -148,6 +149,7 @@ export async function releaseReact(
     'Signed delivery requires a private key or AWS KMS signer. Run link <project> -k <file> or supply -k or --kms-key-id.',
   );
   const signingFile = signingPath(keyPath, profile && projectDir);
+  const cache = dev || modulePolicy ? undefined : bundleCache(profile, platform);
   const rollout = flags.rollout != null ? percent(flags.rollout) : undefined;
   server ??= releaseServer(flags);
   const runtime = flags.runtime ?? 'legacy';
@@ -193,6 +195,8 @@ export async function releaseReact(
         '--platform',
         platform,
       ];
+      const compiler = hermesCompiler(projectDir, cache?.embedded);
+      if (compiler) args.push('--minify', 'false');
       const env = Object.fromEntries(
         Object.entries(process.env).filter(
           ([name]) =>
@@ -211,6 +215,15 @@ export async function releaseReact(
         throw new CheckError(
           'Local Metro build failed. Install the project dependencies or pass --input <bundle-dir>.',
         );
+      }
+      if (compiler) {
+        try {
+          compileHermes(compiler, staging, bundleName, cache.embedded, env);
+        } catch {
+          throw new CheckError(
+            'Hermes build failed or differs from the native version. Rebuild the app or pass --input <bundle-dir>.',
+          );
+        }
       }
     }
 
@@ -245,6 +258,14 @@ export async function releaseReact(
       rollout,
     };
 
+    const bundleFile = join(staging, bundleName);
+    const target =
+      cache && lstatSync(bundleFile).size <= 32 * 1024 * 1024
+        ? readFileSync(bundleFile)
+        : undefined;
+    const patches = target ? await makePatches(cache, target) : [];
+    if (patches.length) scope.bsdiff = patches.map((item) => item.descriptor);
+
     const { zipBuf, proof, digest, stats } = await prepareArchive({
       root,
       modulePolicy,
@@ -255,6 +276,17 @@ export async function releaseReact(
       flags,
       audience,
     });
+    if (patches.length) {
+      const sizes = [];
+      for (const embedded of [false, true]) {
+        const match = patches.find((p) => !!p.descriptor.embedded === embedded);
+        if (!match) continue;
+        const { size } = match.descriptor;
+        const amount = size < 1024 ? size + ' B' : (size / 1024).toFixed(1) + ' KiB';
+        sizes.push(amount + (embedded ? ' from native build' : ' from previous release'));
+      }
+      console.log('Hermes · ' + sizes.join(' · '));
+    }
     if (!concise) {
       console.log(`local package hash: ${localHash}`);
       console.log(`signature:          ${proof ? 'RS256' : 'NONE — unsigned'}`);
@@ -290,11 +322,14 @@ export async function releaseReact(
       platform,
       sequence: scope?.sequence,
     });
+    const payloads = patches.filter((item) => item.data).map((item) => item.data);
+    if (payloads.length) packageInfo.bsdiff = payloads;
     if (flags.out) {
       if (nativeFingerprint) packageInfo.nativeFingerprint = nativeFingerprint;
       exportPackage(resolve(flags.out), zipBuf, packageInfo);
       console.log('Packaged ' + resolve(flags.out));
-      return { path: flags.out, packageHash: localHash, packageInfo };
+      const { bsdiff, ...summary } = packageInfo;
+      return { path: flags.out, packageHash: localHash, packageInfo: summary };
     }
     const form = new FormData();
     form.append('packageInfo', JSON.stringify(packageInfo));
@@ -312,6 +347,7 @@ export async function releaseReact(
           `"kivri patch ${appName} ${depName} ${release.label} --disabled"`,
       );
     }
+    if (target) cache.remember(target, scope.sequence);
     if (concise)
       console.log(
         `Submitted ${release.label} · signed ${(zipBuf.length / 1024).toFixed(1)} KiB · ${localHash.slice(0, 12)}`,
@@ -331,14 +367,37 @@ export async function releaseReact(
   }
 }
 
+// A separate CI upload may run without a checkout. Only keep a base when
+// the signed bytes belong to this checkout and the server accepted them.
+function rememberUpload(app, dep, info, release, bytes, inspected) {
+  if (!release.signed || !info.runtime || process.env.KIVRI_DELTA === '0') return;
+  try {
+    const profiles = releaseProfiles(process.cwd());
+    const profile = profiles?.[info.platform];
+    if (!profile || profile.moduleContract || profile.app !== app || profile.deployment !== dep)
+      return;
+    const { packageHash, proof, bundle } =
+      inspected ?? inspectZip(bytes, BUNDLE_NAME[info.platform]);
+    if (!proof || !bundle || release.packageHash !== packageHash) return;
+    const scope = verifyReleaseProof(proof, publicKey(profile.publicKey), packageHash);
+    if (scope.platform !== info.platform) return;
+    releasePins(profiles, scope);
+    bundleCache(profile, scope.platform)?.remember(bundle, scope.sequence);
+  } catch {
+    // Upload already succeeded. An absent local signing pin must not change its result.
+  }
+}
+
 export async function upload([app, dep, file], flags) {
   if (!file) throw new Error('Specify archive.zip and archive.zip.json');
   const form = new FormData();
   const info = parseJson(flags.info ?? '@' + file + '.json');
   const bytes = readFileSync(file);
+  let inspected;
   if (flags['expected-hash'] !== undefined) {
     // Check exactly the buffer being sent. The sidecar may be from another job.
-    const actual = packageHashOfZip(bytes);
+    inspected = inspectZip(bytes, BUNDLE_NAME[info.platform]);
+    const actual = inspected.packageHash;
     requireExpectedHash(flags['expected-hash'], actual);
     if (info.packageHash != null && info.packageHash !== actual)
       throw new CheckError('Sidecar package hash differs from archive.');
@@ -347,5 +406,7 @@ export async function upload([app, dep, file], flags) {
   delete info.modulePlan;
   form.append('packageInfo', JSON.stringify(info));
   form.append('package', new Blob([bytes]), 'package.zip');
-  return output(await api(depPath(app, dep) + '/release', { method: 'POST', form }));
+  const release = await api(depPath(app, dep) + '/release', { method: 'POST', form });
+  rememberUpload(app, dep, info, release, bytes, inspected);
+  return output(release);
 }

@@ -12,6 +12,8 @@
 
 Для пилота [восстановления](site/src/content/docs/ru/docs/admin.mdx#recovery-after-a-failure) сначала обнови сервер и Console. Возьми SDK и CLI из той же сборки. На тестовых iOS и Android с настроенными push проверь доставку в фоне, пропущенный сигнал, запуск без сети, повтор при следующем открытии и откат при прерывании пробного запуска. Проверь время первого экрана на целевых устройствах. Без профиля `delivery` сохраняется прежнее поведение.
 
+Для проверки [патчей Hermes](site/src/content/docs/ru/docs/cli.md#hermes-patches) до релиза используй сервер, CLI и SDK одной ревизии из исходников, отдельные ключи и новый runtime. Сохрани каталог баз в закрытом хранилище своего CI. Перед пилотом замерь холодный старт, размер бинарника, получение тихого push и откат на физических iOS и бюджетном Android с реальной конфигурацией R8. [Локальные результаты](VERIFICATION.md#hermes) ограничены тестовым примером и симуляторами.
+
 ## Следующие публикации в npm
 
 [Автопубликация 0.1.3](https://github.com/madreir/kivri/actions/runs/51063903592/attempts/2) проверена для обоих пакетов. У [SDK](https://www.npmjs.com/package/@kivri/react-native-sdk/access) и [CLI](https://www.npmjs.com/package/@kivri/cli/access) осталась только привязка Trusted Publisher к `madreir/kivri` для `publish.yml` в окружении `npm-production`.

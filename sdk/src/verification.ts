@@ -134,6 +134,8 @@ export async function authenticate(o: Options, u: Update, state: Journal) {
   assert(bundle?.size, 'missing bundle');
   return {
     expires: ota.expires as number,
+    bundle: bundle!,
+    patches: ota.bsdiff as unknown,
     entry: {
       label: u.label,
       hash: contentHash,

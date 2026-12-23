@@ -93,9 +93,19 @@ type ReportHooks = {
   onError?(e: unknown): void;
 };
 
-// Only an unsuccessful POST creates a local receipt. No new timer, network
-// wait or storage access on a healthy launch. Use the existing journal writer,
-// re-reading it after any concurrent activation before changing the queue.
+// A startup download can finish moments before React Native destroys the host.
+// Send it from the next host using the same two journal writes as activation
+// and confirmation. Leave any older offline receipts in their original order.
+export function takeStartupDownload(s: Journal, label: string) {
+  if (s.reports?.length !== 1) return;
+  const [receipt] = receipts(s);
+  if (receipt?.type === 'download' && receipt.subject === label) {
+    delete s.reports;
+    return receipt;
+  }
+}
+
+// Re-read the journal after any concurrent activation before changing the queue.
 export function createReports(hooks: ReportHooks) {
   const key = (r: Receipt) =>
     r.type + '/' + r.subject + (r.type === 'rejected' ? '/' + r.delivery : '');

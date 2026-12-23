@@ -62,6 +62,7 @@ export async function verifyConsole(origin, token) {
     await button('Flags & config').click();
     await page.getByText('k11', { exact: true }).first().waitFor();
     await button('Releases').click();
+    await page.getByRole('link', { name: 'Release history', exact: true }).press('Enter');
     await button('Release v4').waitFor();
     await button('Sign out').click();
     await page.locator('[type=password]').waitFor();

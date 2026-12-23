@@ -165,24 +165,33 @@ function inspectArchive({ zipBuf, bundleName, localHash, signer, scope, proof })
     const publicKey = signer.publicKey;
     check(publicKey.asymmetricKeyDetails.modulusLength >= 2048, 'Use RSA-2048 or stronger.');
     const saved = zip.readAsText('CodePush/' + SIGNATURE_FILE);
-    const [header, payload, signature] = saved.split('.');
-    const claims = JSON.parse(Buffer.from(payload, 'base64url'));
+    check(saved === proof, 'Local proof differs from archive.');
+    const verified = verifyReleaseProof(saved, publicKey, localHash);
     check(
-      saved === proof &&
-        proof.length < 16384 &&
-        claims.contentHash === localHash &&
-        JSON.stringify(claims.ota) === JSON.stringify(scope) &&
-        JSON.parse(Buffer.from(header, 'base64url')).alg === 'RS256' &&
-        verify(
-          'sha256',
-          Buffer.from(header + '.' + payload),
-          publicKey,
-          Buffer.from(signature, 'base64url'),
-        ),
+      JSON.stringify(verified) === JSON.stringify(scope),
       'Local RS256 proof verification failed.',
     );
   }
   return { files, expandedBytes: bytes, archiveBytes: zipBuf.length };
+}
+
+export function verifyReleaseProof(proof, publicKey, hash) {
+  const [header, payload, signature] = proof.split('.');
+  const claims = JSON.parse(Buffer.from(payload, 'base64url'));
+  check(
+    proof.length < 16384 &&
+      /^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof) &&
+      claims.contentHash === hash &&
+      JSON.parse(Buffer.from(header, 'base64url')).alg === 'RS256' &&
+      verify(
+        'sha256',
+        Buffer.from(header + '.' + payload),
+        publicKey,
+        Buffer.from(signature, 'base64url'),
+      ),
+    'Local RS256 proof verification failed.',
+  );
+  return claims.ota;
 }
 
 async function preview([app, dep], metadata, expectedServer) {
@@ -337,6 +346,7 @@ export async function inspectRelease(input) {
     packageHash: localHash,
     signed: !!proof,
     signingKeyId: digest?.slice(0, 16),
+    ...(scope?.bsdiff && { patchBytes: scope.bsdiff.map((patch) => patch.size) }),
     ...stats,
     errors,
     warnings,

@@ -128,7 +128,7 @@ export async function onPushData(data: unknown) {
 
 Keep navigation inside `App`. Supply a local `recordLocalError` handler. Call `onUsable` only when the screen works. With `delivery`, `useOTA` confirms health without an unconditional download. `--delivery none` disables automatic fetches but keeps the loader. Omitting the option preserves existing settings.
 
-After an automatic download finishes in the same JavaScript client, `useOTA` reports `staged`. Read `result.label`, `result.bytes` and `result.saved` to show the release, transferred bytes and cache reuse. The running screen stays open. Outside React, `const stop = client.onStaged(listener)` subscribes to verified automatic downloads and immediately replays the last one, if present. Call `stop()` to unsubscribe. This event confirms local preparation only. Manual `sync()` returns its own result.
+After an automatic download finishes in the same JavaScript client, `useOTA` reports `staged`. Read `result.label`, `result.bytes` and `result.saved` to show the release, transferred bytes and bytes saved. The running screen stays open. Outside React, `const stop = client.onStaged(listener)` subscribes to verified automatic downloads and immediately replays the last one, if present. Call `stop()` to unsubscribe. This event confirms local preparation only. Manual `sync()` returns its own result.
 
 ### Connect a silent push
 
@@ -136,7 +136,7 @@ Await `onPushData(message.data)` in your [push handler](/docs/notifications/#sil
 
 ### Delivery outcomes
 
-The current source build tracks automatic attempts when `startup` is enabled. A missed push costs no extra wait. The SDK joins an existing transfer and requests only missing, verified blocks. After two seconds the app can open while a slow transfer finishes. A verified patch that arrives late waits for the next visible cold start.
+The current source build tracks automatic attempts when `startup` is enabled. A missed push costs no extra wait. The SDK joins an existing transfer and can use a binary patch or blocks. After two seconds the app can open while a slow transfer finishes. A verified patch that arrives late waits for the next visible cold start.
 
 A delivery failure requires a known offer and two distinct visible starts that failed to stage it. Repeated hints, active polling, two seconds passing or a silent device alone cannot trigger a failure. A different offer starts over. A failed trial is separate and still restores the last working version.
 
@@ -167,8 +167,12 @@ await client.flush()
 
 ## Hermes and cold starts
 
-For a whole bundle, use the same Hermes compiler version as the target binary. A [split host](/docs/modules/) requires plain Metro JavaScript.
+A new native build with the [matching CLI and SDK from source](/docs/cli/#hermes-patches) can receive a binary patch on its first OTA. The app uses the embedded or last confirmed bundle only when its SHA-256 matches. A [split host](/docs/modules/) uses plain Metro JavaScript.
 
 ## Block reuse
 
-After a single label edit on an iOS simulator, the SDK reused 4,502,467 of 4,544,384 bytes and downloaded 41,917 bytes (0.92%). This excludes metadata and protocol overhead. A cold cache can require the entire package.
+The SDK compares the patch with the missing blocks in the local cache. If the patch is unavailable, corrupt or incompatible, the same transfer falls back to verified blocks. A fallback does not count as a separate delivery attempt. Assets still use blocks. With no reusable data, the full contents may be needed.
+
+For a fast startup update the new host sends the download report after reload. Only `ready` confirms a healthy launch. `bytes` counts patch and block payloads received, including an inline patch. `saved` is the assembled size minus those bytes, with a minimum of zero. These counters exclude protocol overhead.
+
+In a local first-update test we changed the example timer from 25 to 26 minutes. On the iOS simulator the **6,035-byte patch** rebuilt a 1,468,892-byte Hermes bundle. On the Android emulator it took **4,866 bytes** for 1,175,260 bytes. The separate update check returned another 3,696 and 3,354 bytes respectively. Actual sizes depend on the app and build.

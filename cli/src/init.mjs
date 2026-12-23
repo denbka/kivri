@@ -8,6 +8,7 @@ import {
 } from './delivery.mjs';
 import { publicPem, runtimeId, validName } from './checks.mjs';
 import { deviceEndpoint } from './profiles.mjs';
+import { xcodeCapture } from './xcode.mjs';
 import { managedKey } from './local-files.mjs';
 import { moduleOptions, verifyProfileKeys } from './module-policy.mjs';
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -249,6 +250,7 @@ export async function init(pos, flags, { quiet = false } = {}) {
     (prepared || /NowPush\.prepareBundleURL|NowPushReactHost/.test(old))
   )
     throw new Error('Use a new --runtime when changing the native loader.');
+  const xcode = ios && !sameRuntime && xcodeCapture(root, !!next && !next.moduleContract);
   const changes = [];
   if (sdk) {
     changes.push('package.json', 'package-lock.json');
@@ -260,13 +262,17 @@ export async function init(pos, flags, { quiet = false } = {}) {
       );
   }
   if (next && (pinned || flags.fingerprint) && !(dryRun && sdk)) {
-    const result = nativeFingerprint(root, platform, { file: host, content: code });
+    const result = nativeFingerprint(root, platform, [
+      { file: host, content: code },
+      ...(xcode ? [xcode] : []),
+    ]);
     validateFingerprint(result, next.nativeFingerprint, next.runtime);
     next.nativeFingerprint = result.fingerprint;
   }
   const json = JSON.stringify(config, null, 2) + '\n';
   for (const [file, before, after] of [
     [host, old, code],
+    ...(xcode ? [[xcode.file, xcode.before, xcode.content]] : []),
     [configPath, original, json],
   ]) {
     if (before === after) continue;

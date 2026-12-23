@@ -23,7 +23,9 @@ Nutzen Sie das [SDK](/de/docs/sdk/) über HTTPS. Der Deployment-Schlüssel kennz
 ```
 
 - `values` enthält Einstellungen. Ohne passendes Release ist `update` gleich `null`. Split-Clients senden zusätzlich `moduleContract`.
-- `GET /device/chunks/{hash}` liefert einen Block. Prüfen Sie vor der Bereitstellung Signatur, Geltungsbereich, Ablauf, Sequenz und alle Datei- und Block-Hashes.
+- `GET /device/chunks/{hash}` liefert einen Block oder einen unveränderlichen Binärpatch. Prüfen Sie vor der Bereitstellung Signatur, Geltungsbereich, Ablauf, Sequenz und alle Datei- und Block-Hashes.
+- Bei signierten Hermes-Bundles helfen `files[].sizes` und `patchHashes` bei der Auswahl. Vertrauen Sie nur `ota.bsdiff` aus der geprüften Signatur. Bis zu vier Einträge enthalten `base` (SHA-256 der Basis), `size` und entweder `hash` (SHA-256 des Patches) oder `inline` (ein Base64-Patch bis 192 Byte). Prüfen Sie Basis, Patch und Zieldatei. Falls der Patch nicht anwendbar ist, verwenden Sie `chunks`.
+- Behalten Sie beim Upload `packageInfo.bsdiff` mit den Base64-Patches in Signaturreihenfolge bei. Überspringen Sie den eingebetteten Patch. Pro externem Patch gilt 1 MiB, für das gesamte JSON-Feld 6 MiB. Erlauben Sie am Verwaltungsproxy 257 MiB für ein ZIP bis 250 MiB, das JSON-Feld und die Multipart-Kopfzeilen.
 - `POST /device/events` erfasst Starts, Downloads und Experimente. Meldungen belegen keine Identität.
 
 ## Signierte Antwort [#signed-resolve]

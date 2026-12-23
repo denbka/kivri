@@ -65,6 +65,7 @@ profiles, select -p, use -i to choose, or inspect both with --plan.
       --preview                Check signed metadata on the server, no upload
       --json                   Machine-readable output for CI
 
+With a local Hermes base, --dry-run --json includes available patchBytes.
 Keep private keys outside the app. Link once with kivri link Wallet -p ios -k FILE.
 For prepared bundles, pins, signing and ZIP export see kivri push --help.
 Use long options there. The short flags -m and -d differ on push.

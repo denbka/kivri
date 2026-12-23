@@ -23,7 +23,9 @@ Use the [SDK](/docs/sdk/) over HTTPS. A deployment key identifies the environmen
 ```
 
 - `values` contains settings. `update` is empty when there is no eligible release. Split clients also send `moduleContract`.
-- `GET /device/chunks/{hash}` returns a block. Verify the release proof, scope, expiry, sequence and all file and block hashes before staging.
+- `GET /device/chunks/{hash}` returns a block or an immutable binary patch. Verify the release proof, scope, expiry, sequence and all file and block hashes before staging.
+- For a signed Hermes bundle, `files[].sizes` and `patchHashes` are optional transfer hints. Trust only `ota.bsdiff` in the verified proof. Each of up to four entries binds `base` (bundle SHA-256), `size` and either `hash` (patch SHA-256) or `inline` (one Base64 patch of up to 192 bytes). Verify the base, the patch and the final file. If the patch cannot be applied, use `chunks`.
+- On upload preserve `packageInfo.bsdiff`, the Base64 patches in proof order without the inline entry. Each external patch is limited to 1 MiB and the JSON field to 6 MiB. Allow 257 MiB on the management proxy for a 250 MiB ZIP, the JSON field and multipart framing.
 - `POST /device/events` records launch, download and experiment reports. Reports cannot prove identity.
 
 ## Signed resolve

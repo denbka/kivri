@@ -8,8 +8,9 @@ Pod::Spec.new do |s|
   s.source = { :http => "#{s.homepage}/releases/download/v#{s.version}/kivri-react-native-sdk-#{s.version}.tgz" }
   s.platform = :ios, '15.1'
   s.source_files = 'ios/*.{h,m}'
-  s.private_header_files = 'ios/NowPushAssembly.h', 'ios/NowPushLaunch.h'
+  s.private_header_files = 'ios/NowPushAssembly.h', 'ios/NowPushLaunch.h', 'ios/NowPushPatch.h'
   s.dependency 'React-Core'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   s.frameworks = 'Security'
+  s.libraries = 'bz2'
 end

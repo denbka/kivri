@@ -1,5 +1,5 @@
 ---
-import { examples, cached, delta, size } from '../landing-content';
+import { examples, bundleSize, delta, size } from '../landing-content';
 import { docsFor } from '../docs';
 import { agent } from '../i18n/agent';
 import { landing } from '../i18n/landing';
@@ -71,13 +71,13 @@ const docs = docsFor(lang);
       {t.sample} <span aria-hidden="true">↗</span>
     </span>
     <span>
-      {t.cache} <strong>{size(lang, cached, 'megabyte')}</strong>
+      {t.bundleSize} <strong>{size(lang, bundleSize, 'megabyte')}</strong>
     </span>
     <span>
       {t.delta} <strong>{size(lang, delta, 'kilobyte')}</strong>
     </span>
     <span class="meter" aria-hidden="true">
-      <span style={'width:' + (100 * delta) / (cached + delta) + '%'}></span>
+      <span style={'width:' + (100 * delta) / bundleSize + '%'}></span>
     </span>
   </a>
 </div>

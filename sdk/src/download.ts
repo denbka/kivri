@@ -1,3 +1,4 @@
+import type { HermesOffer } from './hermes';
 import { nativeDownload } from './native-download';
 import { toByteArray, fromByteArray } from 'base64-js';
 import type { Store, FileInfo } from './types';
@@ -10,10 +11,12 @@ export async function downloadFiles(
   files: FileInfo[],
   sequence: number,
   concurrency: number,
-  request: (path: string) => Promise<Uint8Array>,
+  request: (path: string, patchSize?: number) => Promise<Uint8Array>,
+  hermes?: HermesOffer,
+  signal?: AbortSignal,
 ) {
   if (store.cached && store.join)
-    return nativeDownload(store, files, sequence, concurrency, request);
+    return nativeDownload(store, files, sequence, concurrency, request, hermes, signal);
   let bytes = 0;
   let saved = 0;
   const keep = new Set<string>();
@@ -35,6 +38,7 @@ export async function downloadFiles(
       }
     }
     const block: Uint8Array = await request('chunks/' + id);
+    assert(!signal?.aborted, 'delivery cancelled');
     assert(block.length <= 131072 && hash(block) === id, 'chunk mismatch');
     await store.write(key, fromByteArray(block));
     bytes += block.length;
@@ -45,6 +49,7 @@ export async function downloadFiles(
     let offset = 0;
     // Bound memory and network fan-out. Wait for writes even on a failed batch.
     for (let i = 0; i < f.chunks.length; i += concurrency) {
+      assert(!signal?.aborted, 'delivery cancelled');
       const ids = f.chunks.slice(i, i + concurrency);
       const unique = [...new Set(ids)];
       const batch = await Promise.allSettled(unique.map(readBlock));
@@ -58,6 +63,7 @@ export async function downloadFiles(
         offset += r.value.length;
       }
     }
+    assert(!signal?.aborted, 'delivery cancelled');
     assert(offset === f.size && hash(buf) === f.hash, 'file mismatch');
     await store.write('versions/' + sequence + '/' + f.path, fromByteArray(buf));
   }

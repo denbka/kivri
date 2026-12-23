@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import {
+  accessSync,
+  constants,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -16,6 +18,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { stockApp } from './stock.mjs';
+import { hermesCompiler } from '../../../cli/src/hermes.mjs';
 import { deviceStore } from '../../../src/sandbox.mjs';
 
 const exec = promisify(execFile);
@@ -167,8 +170,19 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
     pkg,
   );
   assert(!existsSync(join(root, 'node_modules/@kivri/react-native-sdk')));
-  assert.equal((await run('init', '--dry-run')).name, 'CodePushExample');
+  // E2E HBC-04
+  const project = 'ios/CodePushExample.xcodeproj/project.pbxproj';
+  const original = read(join(root, project));
+  const setup = await run('init', '--dry-run');
+  assert.equal(setup.name, 'CodePushExample');
+  assert(setup.changes.includes(project));
+  assert.equal(read(join(root, project)), original);
   const deployed = await run('init');
+  assert.match(read(join(root, project)), /KIVRI_XCODE/);
+  const scripts = join(root, 'node_modules/@kivri/react-native-sdk/scripts');
+  accessSync(join(scripts, 'bundle-ios.sh'), constants.X_OK);
+  const compiler = hermesCompiler(root, true);
+  assert(compiler, 'Install the app Hermes compiler');
   assert(deployed.ok && deployed.adminDir.startsWith(home + '/'));
   assert.equal((await run('init', '--check')).ok, true);
   const plan = await run('deploy', '--plan');
@@ -308,11 +322,25 @@ test('the release CLI connects a stock RN app through npx and serves signed Metr
     assert.equal(success.recovered, 1);
     assert.equal(success.rows[0].installation, failed.rows[0].installation);
     assert.equal(success.rows[0].version, 'v2');
+
+    // Feed the packaged capture hook actual Hermes bytecode. A plain deploy
+    // must find it without a new flag or a separate registration request.
+    const name = platform === 'ios' ? 'main.jsbundle' : 'index.android.bundle';
+    const file = 'versions/' + store.journal().good.sequence + '/CodePush/' + name;
+    const sourcePath = join(home, platform + '.js');
+    const base = join(home, platform + '.hbc');
+    writeFileSync(sourcePath, Buffer.from(await store.read(file), 'base64'));
+    await command(compiler, '-O', '-emit-binary', '-out', base, sourcePath);
+    await command(process.execPath, join(scripts, 'capture.mjs'), platform, root, base);
+    const dry = await run('deploy', '-p', platform, '--dry-run');
+    assert(dry.ok && !dry.uploaded);
+    assert(dry.patchBytes[0] > 0 && dry.patchBytes[0] < readFileSync(base).length);
   }
 
   await run('init', '--stop');
   assert.equal((await run('init')).deviceUrl, deployed.deviceUrl);
   await run('init', '--undo');
+  assert.equal(read(join(root, project)), original);
   assert(!existsSync(join(root, 'nowpush.config.json')));
   assert(read(appFile).includes('Signed update'));
 });

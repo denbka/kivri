@@ -11,6 +11,7 @@ In this checkout, [preview a signed update](site/src/content/docs/docs/cli.md#de
 
 - [**Staged rollouts**](https://madreir.github.io/kivri/docs/rollout/) — start with 1% of devices and pause automatically if launch failures rise.
 - [**Launch recovery**](https://madreir.github.io/kivri/docs/sdk/#launch-recovery) — roll back on the device if an update fails to start.
+- [**Hermes patches**](site/src/content/docs/docs/cli.md#hermes-patches) — the source build can send a signed binary patch from the first OTA. The app can fall back to verified blocks.
 - [**Module releases**](https://madreir.github.io/kivri/docs/modules/) — roll back the cart while keeping the new catalog.
 - [**Feature flags and A/B tests**](https://madreir.github.io/kivri/docs/flags/) — target audiences and compare conversions.
 - [**Kivri Console and CLI**](https://madreir.github.io/kivri/docs/admin/) — review releases, check which installations recovered after a failure and automate delivery in CI. The recovery report is available in the source build.

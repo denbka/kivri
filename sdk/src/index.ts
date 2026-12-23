@@ -1,5 +1,12 @@
 import { createDelivery, type Transfer } from './delivery';
-import { createReports, failureReason, missed, watchDelay, type Receipt } from './recovery';
+import {
+  createReports,
+  failureReason,
+  missed,
+  takeStartupDownload,
+  watchDelay,
+  type Receipt,
+} from './recovery';
 export type { Delivery, LaunchResult, AppVisibility } from './delivery';
 import { createModuleHost, type ModuleSignal } from './modules';
 export { createModuleHost, type ModuleHost, type ModuleSignal } from './modules';
@@ -8,6 +15,7 @@ import { foregroundRefresh, type RefreshOptions } from './refresh';
 export type { RefreshOptions } from './refresh';
 import { trustProfile } from './trust';
 import { bytesToHex } from '@noble/hashes/utils';
+import { hermesOffer } from './hermes';
 import { downloadFiles } from './download';
 import type { Options, Store, Attributes, Setting, Journal, Update } from './types';
 import {
@@ -18,6 +26,7 @@ import {
   encodeState,
   assert,
   signatureOK,
+  VerificationError,
 } from './verification';
 
 export type { Options, Store } from './types';
@@ -135,7 +144,12 @@ export function createClient(options: Options) {
     (expiry as any).unref?.();
   }
 
-  async function request(path: string, body?: object, transfer?: Transfer): Promise<any> {
+  async function request(
+    path: string,
+    body?: object,
+    transfer?: Transfer,
+    patchSize?: number,
+  ): Promise<any> {
     const signal = transfer?.signal;
     assert(!signal?.aborted, 'delivery cancelled');
     const controller = new AbortController();
@@ -155,9 +169,21 @@ export function createClient(options: Options) {
           : {}),
       });
       if (!response.ok) throw new HttpError(response.status);
-      return body ? await response.json() : new Uint8Array(await response.arrayBuffer());
+      if (body) return await response.json();
+      const limit = patchSize ?? 131072;
+      const length = response.headers?.get?.('content-length');
+      if (length != null && Number(length) > limit) {
+        controller.abort();
+        assert(false, 'invalid transfer size');
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      assert(bytes.length <= limit, 'invalid transfer size');
+      return bytes;
     } catch (error) {
-      if (transfer) transfer.networkError = controller.signal.aborted ? 'timeout' : 'network';
+      // A missed optional patch can still complete via the block path. Only
+      // the required request may classify a delivery error.
+      if (transfer && !patchSize && !(error instanceof VerificationError))
+        transfer.networkError = controller.signal.aborted ? 'timeout' : 'network';
       throw error;
     } finally {
       signal?.removeEventListener('abort', cancel);
@@ -431,6 +457,8 @@ export function createClient(options: Options) {
       delete s.trial;
       delete s.failed;
       const completed: Receipt[] = [];
+      const download = o.delivery && takeStartupDownload(s, (trial ?? failed!).label);
+      if (download) completed.push(download);
       if (failed) completed.push({ type: 'crash', subject: failed.label });
       if (trial) completed.push({ type: 'ready', subject: trial.label });
       // If the previous failure was offline, replay it before confirmation.
@@ -467,7 +495,9 @@ export function createClient(options: Options) {
         }
         return { status: 'current' as const };
       }
-      const { entry, expires } = await authenticate(o, u, s);
+      const { entry, expires, bundle, patches } = await authenticate(o, u, s);
+      const hermes =
+        store.applyHermes && !o.moduleContract ? hermesOffer(bundle, patches, s.good) : undefined;
       phase = 'preparation';
       if (transfer && o.delivery?.startup)
         closeDelay = watchDelay(transfer, s, entry.label, save, o.onError);
@@ -476,7 +506,9 @@ export function createClient(options: Options) {
         u.files,
         entry.sequence,
         concurrency,
-        (path) => request(path, undefined, transfer),
+        (path, patchSize) => request(path, undefined, transfer, patchSize),
+        hermes,
+        signal,
       );
 
       assert(!signal?.aborted, 'delivery cancelled');
@@ -491,7 +523,8 @@ export function createClient(options: Options) {
       assert(Date.now() < deadline, 'expired config proof');
       phase = 'storage';
       const receipt: Receipt = { type: 'download', subject: entry.label, bytes, saved };
-      const queued = o.delivery && s.reports?.length;
+      // Avoid starting a request in a host which is about to be retired.
+      const queued = o.delivery && (s.reports?.length || (transfer?.opening && !transfer.late));
       if (queued) reports.add(s, receipt);
       await save({ ...s, retry: undefined, pending: pendingEntry, floor: entry.sequence });
       // A slow analytics endpoint must not hold the launch screen.
@@ -631,14 +664,22 @@ export function createClient(options: Options) {
 
 // Pass React Native's NativeModules.NowPush. Other hosts can supply a Store.
 export function nativeStore(
-  module: { call(op: string, key: string, data: string): Promise<any> },
+  module: { call(op: string, key: string, data: string): Promise<any>; bsdiff?: string },
   runtime: string,
   accelerated = false,
 ): Store {
   if (!module) throw new Error('NowPush native module missing. Rebuild the app.');
   const call = (op: string, key: string, data = '') => module.call(op, runtime + '/' + key, data);
   return {
-    ...(accelerated
+    ...(module.bsdiff === 'ENDSLEY/BSDIFF43'
+      ? {
+          embeddedHash: () => call('embeddedHash', 'cache'),
+          applyHermes: (plan: import('./types').PatchPlan) =>
+            call('applyHermes', 'cache', JSON.stringify(plan)),
+          reuseBlocks: (ids: string[]) => call('reuseBlocks', 'cache', JSON.stringify(ids)),
+        }
+      : {}),
+    ...(accelerated || module.bsdiff === 'ENDSLEY/BSDIFF43'
       ? {
           putBlock: (id: string, base64: string) => call('putBlock', 'cache/' + id, base64),
           cached: (ids: string[]) => call('cached', 'cache', JSON.stringify(ids)),

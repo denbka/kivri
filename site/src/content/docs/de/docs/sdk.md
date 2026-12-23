@@ -128,7 +128,7 @@ export async function onPushData(data: unknown) {
 
 Platzieren Sie die Navigation in `App` und implementieren Sie `recordLocalError` lokal. Rufen Sie `onUsable` erst bei nutzbarem Bildschirm auf. Mit `delivery` bestätigt `useOTA` den Start ohne automatischen Pflichtdownload. `--delivery none` deaktiviert automatische Abrufe und behält den Loader. Ohne Angabe bleiben die Einstellungen erhalten.
 
-Nach einem automatischen Download im selben JavaScript-Client meldet `useOTA` den Status `staged`. Unter `result.label`, `result.bytes` und `result.saved` finden Sie die Release-Kennung, die übertragenen Bytes und die Bytes aus dem Cache. Die aktuelle Ansicht bleibt geöffnet. Außerhalb von React registrieren Sie mit `const stop = client.onStaged(listener)` einen Listener für geprüfte automatische Downloads. Wenn bereits ein Ergebnis vorliegt, erhält der Listener es sofort. Mit `stop()` beenden Sie das Abonnement. Die Meldung bestätigt nur die lokale Vorbereitung. Ein manueller Aufruf von `sync()` liefert ein eigenes Ergebnis.
+Nach einem automatischen Download im selben JavaScript-Client meldet `useOTA` den Status `staged`. Unter `result.label`, `result.bytes` und `result.saved` finden Sie die Release-Kennung, die übertragenen und die eingesparten Bytes. Die aktuelle Ansicht bleibt geöffnet. Außerhalb von React registrieren Sie mit `const stop = client.onStaged(listener)` einen Listener für geprüfte automatische Downloads. Wenn bereits ein Ergebnis vorliegt, erhält der Listener es sofort. Mit `stop()` beenden Sie das Abonnement. Die Meldung bestätigt nur die lokale Vorbereitung. Ein manueller Aufruf von `sync()` liefert ein eigenes Ergebnis.
 
 ### Stille Push-Nachrichten [#connect-a-silent-push]
 
@@ -136,7 +136,7 @@ Warten Sie im [Push-Handler](/de/docs/notifications/#silent-update-hints) auf `o
 
 ### Zustellergebnis [#delivery-outcomes]
 
-Der aktuelle Build aus dem Quellcode erfasst automatische Versuche bei aktivem `startup`. Eine fehlende Push-Nachricht verursacht keine zusätzliche Wartezeit. Das SDK nutzt eine laufende Übertragung und lädt nur fehlende Blöcke. Nach zwei Sekunden kann die App öffnen, während der Download weiterläuft. Ein später fertiggestellter und geprüfter Patch startet beim nächsten sichtbaren Kaltstart.
+Der aktuelle Build aus dem Quellcode erfasst automatische Versuche bei aktivem `startup`. Eine fehlende Push-Nachricht verursacht keine zusätzliche Wartezeit. Das SDK nutzt die laufende Übertragung eines Patches oder einzelner Blöcke. Nach zwei Sekunden kann die App öffnen, während der Download weiterläuft. Ein später fertiggestellter und geprüfter Patch startet beim nächsten sichtbaren Kaltstart.
 
 Ein Zustellfehler setzt ein bekanntes Angebot und zwei erfolglose Versuche bei verschiedenen App-Starts voraus. Wiederholte Push-Signale, Hintergrundprüfungen, der Ablauf von zwei Sekunden oder ausbleibende Meldungen reichen dafür nicht aus. Ein neues Angebot beginnt von vorn. Ein fehlgeschlagener Teststart zählt separat und löst weiterhin ein Rollback aus.
 
@@ -167,8 +167,12 @@ await client.flush()
 
 ## Hermes und Kaltstarts [#hermes-and-cold-starts]
 
-Verwenden Sie für ein vollständiges Bundle dieselbe Hermes-Compilerversion wie im Ziel-Build. Ein [Split-Host](/de/docs/modules/) benötigt unverändertes JavaScript von Metro.
+Mit einem neuen nativen Build und [CLI und SDK aus demselben Quellstand](/de/docs/cli/#hermes-patches) ist schon beim ersten OTA ein Binärpatch möglich. Das SDK verwendet das integrierte oder das zuletzt bestätigte Bundle nur bei passender SHA-256-Prüfsumme. Ein [Split-Host](/de/docs/modules/) benötigt unverändertes JavaScript von Metro.
 
 ## Wiederverwendung von Blöcken [#block-reuse]
 
-Nach der Änderung einer Beschriftung im iOS-Simulator verwendete das SDK 4.502.467 von 4.544.384 Byte erneut und lud 41.917 Byte (0,92 %) herunter. Metadaten und Protokollaufwand sind ausgenommen. Bei leerem Cache kann das gesamte Paket erforderlich sein.
+Das SDK vergleicht die Patchgröße mit der Größe der fehlenden Blöcke im Cache. Fehlt der Patch, ist er beschädigt oder inkompatibel, lädt das SDK im selben Versuch geprüfte Blöcke. Assets werden weiter blockweise übertragen. Ohne wiederverwendbare Daten kann das gesamte Paket erforderlich sein.
+
+Bei einem schnellen Start-Update meldet der neue Host den Download nach dem Neustart von JavaScript. Erst `ready` bestätigt den erfolgreichen Start. `bytes` zählt die Nutzdaten der Patches und Blöcke einschließlich eingebetteter Patches. `saved` ist die Größe der fertigen Dateien abzüglich dieser Bytes, mindestens null. Protokolldaten sind ausgenommen.
+
+Beim ersten lokalen Update änderten wir den Beispiel-Timer von 25 auf 26 Minuten. Im iOS-Simulator ergab der **6.035 Byte große Patch** ein Hermes-Bundle mit 1.468.892 Byte. Im Android-Emulator genügten **4.866 Byte** für 1.175.260 Byte. Die separate Update-Abfrage lieferte zusätzlich 3.696 bzw. 3.354 Byte. Die Größen hängen von App und Build ab.

@@ -5,6 +5,7 @@
     "localInit": true,
     "deviceApi": true,
     "delivery": true,
+    "bsdiff": true,
     "split": true,
     "configKeyOverlap": true
   },
@@ -19,6 +20,7 @@
     "ios",
     "android/src",
     "android/build.gradle",
+    "scripts",
     "*.podspec",
     "react-native.config.js",
     "tsconfig.json"

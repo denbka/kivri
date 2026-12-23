@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { check, containsSecret } from '../checks.mjs';
+import { xcodeCapture } from '../xcode.mjs';
 import { findHosts, nativeVersions, patchHost } from '../init.mjs';
 import { platforms, releaseProfiles } from '../profiles.mjs';
 import { inside, read, stat, validPort } from './state.mjs';
@@ -277,7 +278,9 @@ export function planApp({ root, dir, adminDir, saved }, flags) {
   const adminPort = port(flags.port, saved?.adminPort);
   const devicePort = port(flags['device-port'], saved?.devicePort);
   check(!adminPort || adminPort !== devicePort, 'Use different ports for admin and devices.');
+  const xcode = selected.includes('ios') && xcodeCapture(root, true);
   const changes = [
+    ...(xcode ? [relative(root, xcode.file).replaceAll('\\', '/')] : []),
     ...(!exists ? ['package.json', 'package-lock.json', archive] : []),
     ...Object.keys(edits),
     ...targets.map((t) => t.host),

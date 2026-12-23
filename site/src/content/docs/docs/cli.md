@@ -122,6 +122,14 @@ Check with `kivri push Wallet --offline` locally or `kivri push Wallet --preview
 
 In a protected CI job, `PROJECT=Wallet-iOS PROJECT_DIR=./mobile bash scripts/publish.sh` uses the app profile. Supply the HTTPS management URL, scoped access key and PEM path or KMS ARN in the environment. The script retains its own 10% default. Change it with `ROLLOUT`. Existing jobs using `APP` and the full target still work.
 
+## Hermes patches
+
+With the matching server, CLI and SDK built from source, run `init` for a new runtime and rebuild the native app once. The standard React Native Release task on Android and the standard Xcode bundling phase on iOS save the embedded Hermes bundle locally. Keep using `kivri deploy -p ios` or `kivri push Wallet`. Preview with `--dry-run --json`. When available, `patchBytes` lists candidate sizes in bytes.
+
+The CLI compiles with the project's Hermes compiler when it finds the embedded base. `--input` preserves your files. No base is uploaded. Protect `~/.kivri/bundles` like your build outputs. In CI, share only this directory between trusted jobs for the same project. It holds the native base and up to three recent submissions per profile. Keep the ZIP and its JSON sidecar together for `upload`.
+
+Without a matching base, delivery can use [verified blocks](/docs/sdk/#block-reuse). For a custom build, run `node node_modules/@kivri/react-native-sdk/scripts/capture.mjs ios . path/to/main.jsbundle` from the app directory after bundling. For Android use `android` and the final `index.android.bundle`. Set `KIVRI_DELTA=0` in build and release jobs to skip capture and patch generation.
+
 ## Signing keys
 
 For a new app, `kivri keygen Wallet-iOS` creates a pair under `~/.kivri/keys/Wallet-iOS/`. Register the public key [on the server](/docs/signed-ota/#server-and-keys). On the same machine `init` can read it automatically. Plain `keygen` writes to `~/.kivri/keys/`. Use `--out DIR` for a custom location. Back up the private key securely.

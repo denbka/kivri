@@ -19,7 +19,24 @@ export type Journal = {
   retry?: Retry;
   reports?: Receipt[];
 };
-export type FileInfo = { path: string; hash: string; size: number; chunks: string[] };
+export type FileInfo = {
+  path: string;
+  hash: string;
+  size: number;
+  chunks: string[];
+  sizes?: number[];
+  patchHashes?: string[];
+};
+
+export type PatchPlan = {
+  base: string;
+  from?: number;
+  target: string;
+  size: number;
+  sequence: number;
+  hash?: string;
+  data?: string;
+};
 export type Update = {
   proof: string;
   files: FileInfo[];
@@ -47,6 +64,12 @@ export type Store = {
   /** Persist a cache block only after comparing its SHA-256 with the requested digest. */
   putBlock?(digest: string, base64: string): Promise<void>;
   cached?(ids: string[]): Promise<Record<string, boolean>>;
+  /** Read the embedded digest only when a compatible update may reuse it. */
+  embeddedHash?(): Promise<string | null>;
+  /** Atomically write the verified target and return its SHA-256. */
+  applyHermes?(plan: PatchPlan): Promise<string | null>;
+  /** Recover missing cache entries on demand from the confirmed or embedded file. */
+  reuseBlocks?(ids: string[]): Promise<string[]>;
   join?(path: string, parts: AssemblyPart[], size: number): Promise<string>;
   read(path: string): Promise<string | null>;
   write(path: string, base64: string): Promise<void>;

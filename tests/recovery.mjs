@@ -288,4 +288,24 @@ test('recovery follows a signed patch across cold launches, an offline report an
   ])
     await assert.rejects(cli(...args), /errors/);
   assert.deepEqual(await run('ls', 'Wallet', 'Prod'), history);
+
+  // E2E HBC-09
+  // The new host sends both receipts after a fast reload. Either request can arrive first.
+  const clientUniqueId = 'private-reordered';
+  await post({ clientUniqueId, delivery: 'exhausted', reason: 'network' });
+  await post({ ...ack, clientUniqueId });
+  assert.equal((await get()).recovered, 3);
+
+  await post({ ...delivered, clientUniqueId });
+  const reordered = await get();
+  assert.equal(reordered.recovered, 3);
+  assert.equal(reordered.same, 2);
+  assert.equal(reordered.staged, 0);
+  assert.deepEqual((await get('&group=staged')).rows, []);
+  const sessions = reordered.rows.filter((session) => session.status === 'same');
+  assert.equal(sessions.length, 2);
+  for (const session of sessions) {
+    assert.equal(session.version, 'v1');
+    assert(session.timeline.some((event) => event.type === 'ready'));
+  }
 });

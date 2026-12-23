@@ -155,7 +155,8 @@ function compute(root, platform, edit) {
       stat(file)?.isFile(),
       'Use regular files for native inputs. Linked sources cannot be verified.',
     );
-    let content = edit?.file === file ? Buffer.from(edit.content) : readFileSync(file);
+    const planned = Array.isArray(edit) ? edit.find((change) => change.file === file) : edit;
+    let content = planned?.file === file ? Buffer.from(planned.content) : readFileSync(file);
     if (!binary[platform].test(file)) {
       let text = content.toString('utf8').replace(/\r\n/g, '\n');
       // init writes the runtime into the host. A new runtime is an output,

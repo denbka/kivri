@@ -31,6 +31,8 @@ kivri deployment add Wallet-iOS Production
 
 [Connect the SDK](/docs/sdk/) with the Staging deployment key, the public PEM and runtime `ios-42`. Use a [separate key for configuration](/docs/access/#pin-configuration-responses). Ship a native Release build before sending updates.
 
+With the current source build, the standard native build also saves the [local Hermes base](/docs/cli/#hermes-patches) for the first update.
+
 ## Release and rollback
 
 From the app root, link the project once. The CLI uses the key created for `Wallet-iOS`. For an existing PEM, [include its path when linking](/docs/cli/#push-a-signed-update).
@@ -48,7 +50,7 @@ kivri ls Wallet-iOS Staging --json
 
 With the default SDK, open the healthy app to download the update, then restart it. Check the label in [analytics](/docs/admin/). If the trial never confirms, the next start restores the previous working build.
 
-Use an operator key to stop new offers. Set `LABEL` to the affected release. A signed rollback creates a new release with a higher sequence.
+Use an operator key to stop new offers. Set `LABEL` to the affected release. A signed rollback creates a new release with a higher sequence. With the same key the CLI retains the verified patch descriptors of the target release. When rotating keys with `--source-public-key`, the SDK uses blocks.
 
 ```sh
 kivri patch Wallet-iOS Staging "$LABEL" --disabled

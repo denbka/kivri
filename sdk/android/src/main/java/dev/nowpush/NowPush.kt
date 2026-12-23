@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AtomicFile
 import android.util.Base64
 import com.facebook.react.ReactPackage
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -12,6 +13,7 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.common.LifecycleState
 import com.facebook.react.uimanager.ViewManager
 import java.io.File
+import java.io.IOException
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.interfaces.RSAPublicKey
@@ -31,6 +33,27 @@ class NowPushPackage : ReactPackage {
 
 class NowPush(ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
     override fun getName() = "NowPush"
+
+    override fun getConstants(): Map<String, Any> = mapOf("bsdiff" to HermesPatch.format)
+
+    private fun embedded(): HermesPatch.Source {
+        val assets = reactApplicationContext.assets
+        val name = "index.android.bundle"
+        val fd = try {
+            assets.openFd(name)
+        } catch (_: IOException) {
+            // Compressed assets have no seekable descriptor.
+            return assets.open(name).use { HermesPatch.asset(it) }
+        }
+        try {
+            require(fd.length in 128L..HermesPatch.maxBundle.toLong())
+            // The returned stream owns the descriptor until Source.close().
+            return HermesPatch.Source(fd.createInputStream(), fd.startOffset, fd.length.toInt())
+        } catch (error: Throwable) {
+            fd.close()
+            throw error
+        }
+    }
 
     private val afterReload = synchronized(Companion) { launch?.reloaded == true }
 
@@ -151,6 +174,23 @@ class NowPush(ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
                     promise.resolve(null)
                 }
                 "capabilities" -> promise.resolve("split")
+                "embeddedHash" -> promise.resolve(embedded().use { it.digest() })
+                "applyHermes", "reuseBlocks" -> {
+                    require(path == "cache")
+                    val good = launch?.read()?.let { JSONObject(String(it)).optJSONObject("good") }
+                    if (op == "applyHermes") {
+                        promise.resolve(HermesPatch.apply(root, good, JSONObject(data), ::embedded) {
+                            Base64.decode(it, Base64.NO_WRAP)
+                        })
+                    } else {
+                        val items = JSONArray(data)
+                        require(items.length() in 1..2048)
+                        val ids = (0 until items.length()).map { items.getString(it) }.toSet()
+                        val hits = Arguments.createArray()
+                        HermesPatch.reuse(root, good, ids, ::embedded).forEach { hits.pushString(it) }
+                        promise.resolve(hits)
+                    }
+                }
                 "cached" -> promise.resolve(Assembly.cached(root, JSONArray(data)))
                 "join" -> promise.resolve(Assembly.join(root, path, JSONObject(data)))
                 "nonce" -> promise.resolve(UUID.randomUUID().toString())

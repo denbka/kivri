@@ -122,6 +122,14 @@ Prüfen Sie lokal mit `kivri push Wallet --offline` oder auf dem Server mit `kiv
 
 In einem geschützten CI-Job nutzt `PROJECT=Wallet-iOS PROJECT_DIR=./mobile bash scripts/publish.sh` das App-Profil. Übergeben Sie die HTTPS-Verwaltungsadresse, den eingeschränkten Zugriffsschlüssel und den PEM-Pfad oder KMS-ARN über die Umgebung. Das Skript behält seinen Standardwert von 10 %. Ändern Sie ihn mit `ROLLOUT`. Bestehende Jobs mit `APP` und allen Zielparametern funktionieren weiterhin.
 
+## Hermes-Patches [#hermes-patches]
+
+Erstellen Sie Server, CLI und SDK aus demselben Quellstand. Führen Sie `init` für eine neue Runtime aus und bauen Sie die App einmal neu. Der reguläre React-Native-Release-Build in Gradle und die Standard-Bundle-Phase in Xcode speichern das integrierte Hermes-Bundle lokal. Nutzen Sie weiter `kivri deploy -p ios` oder `kivri push Wallet`. Mit `--dry-run --json` zeigt `patchBytes` die verfügbaren Patchgrößen in Byte an.
+
+Bei vorhandener Basis nutzt die CLI den Hermes-Compiler des Projekts. `--input` übernimmt Dateien unverändert. Die Basis bleibt lokal. Schützen Sie `~/.kivri/bundles` wie Ihre Build-Artefakte. Teilen Sie in der CI nur dieses Verzeichnis zwischen vertrauenswürdigen Jobs desselben Projekts. Es enthält die integrierte Basis und bis zu drei zuletzt gesendete Bundles je Profil. Bewahren Sie für `upload` das ZIP und die zugehörige JSON-Datei gemeinsam auf.
+
+Ohne passende Basis stehen [geprüfte Blöcke](/de/docs/sdk/#block-reuse) zur Verfügung. Bei einem eigenen Build führen Sie nach dem Bundling im App-Verzeichnis `node node_modules/@kivri/react-native-sdk/scripts/capture.mjs ios . path/to/main.jsbundle` aus. Für Android verwenden Sie `android` und das fertige `index.android.bundle`. Mit `KIVRI_DELTA=0` im Build und beim Release überspringen Sie das Speichern der Basis und die Patch-Erstellung.
+
 ## Signaturschlüssel [#signing-keys]
 
 Für eine neue App erstellt `kivri keygen Wallet-iOS` ein Schlüsselpaar unter `~/.kivri/keys/Wallet-iOS/`. Registrieren Sie den öffentlichen Schlüssel [auf dem Server](/de/docs/signed-ota/#server-and-keys). Auf demselben Rechner kann ihn `init` automatisch lesen. Ohne App-Namen schreibt `keygen` nach `~/.kivri/keys/`. Wählen Sie mit `--out DIR` ein anderes Verzeichnis. Sichern Sie den privaten Schlüssel an einem geschützten Ort.

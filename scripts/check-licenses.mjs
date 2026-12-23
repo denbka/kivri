@@ -15,8 +15,15 @@ export function checkPackageLicense(project, archive) {
   assert.equal(pkg.version, expected.version, 'Wrong version for ' + project);
   assert.equal(pkg.license, 'MIT', 'Repack ' + project + ' with MIT metadata');
   assert.equal(member('LICENSE'), read(join(project, 'LICENSE')), 'Repack ' + project);
-  if (project === 'sdk')
+  if (project === 'sdk') {
     assert.equal(member('NowPush.podspec'), read('sdk/NowPush.podspec'), 'Repack the SDK');
+    const notice = 'android/src/main/assets/kivri-sdk/NOTICE.txt';
+    assert.equal(
+      member(notice),
+      read(join(project, notice)),
+      'Include Android dependency notices',
+    );
+  }
   if (project === 'cli') {
     assert.equal(member('local/LICENSE'), read('LICENSE'), 'Include the local server license');
     assert.equal(

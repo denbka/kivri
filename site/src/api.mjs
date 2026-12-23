@@ -80,7 +80,7 @@ const operations = [
     },
   ],
   ['POST', '/device/events', 'Report launch or experiment event', events.ready],
-  ['GET', '/device/chunks/{hash}', 'Fetch an immutable block'],
+  ['GET', '/device/chunks/{hash}', 'Fetch a block or Hermes patch by hash'],
   ['GET', '/auth/oidc', 'Check enterprise sign-in availability'],
   ['GET', '/management/me', 'Inspect identity and configuration key'],
   ['GET', '/management/keys', 'List identities'],
@@ -431,7 +431,12 @@ for (const route of routes) {
                   required: ['package', 'packageInfo'],
                   properties: {
                     package: { type: 'string', format: 'binary' },
-                    packageInfo: { type: 'string', example: JSON.stringify(body) },
+                    packageInfo: {
+                      type: 'string',
+                      description:
+                        'JSON field up to 6 MiB. For signed Hermes updates, bsdiff carries Base64 patches in proof order, skipping the inline entry. Preserve the CLI sidecar.',
+                      example: JSON.stringify(body),
+                    },
                   },
                 },
         },

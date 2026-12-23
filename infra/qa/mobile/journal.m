@@ -57,7 +57,7 @@ static void testDeferredLaunch(NSString *dir, NSString *path, NSDictionary *good
       withIntermediateDirectories:YES attributes:nil error:NULL]);
   NSData *bundle = [@"updated" dataUsingEncoding:NSUTF8StringEncoding];
   assert([bundle writeToFile:file atomically:YES]);
-  NSDictionary *pending = @{@"sequence": @2, @"bundleHash": digest(bundle)};
+  NSDictionary *pending = @{@"sequence": @2, @"bundleHash": NowPushDigest(bundle)};
   NSDictionary *staged = @{@"good": good, @"pending": pending, @"floor": @2};
   assert(saveJournal(staged, path));
 
@@ -129,7 +129,7 @@ int main(void) {
     NSData *bundle = [@"good" dataUsingEncoding:NSUTF8StringEncoding];
     assert([bundle writeToFile:file atomically:YES]);
     NSDictionary *journal = @{
-      @"good": @{@"sequence": @1, @"bundleHash": digest(bundle)},
+      @"good": @{@"sequence": @1, @"bundleHash": NowPushDigest(bundle)},
       @"trial": @{@"sequence": @2}, @"floor": @2
     };
     NSData *encoded = [NSJSONSerialization dataWithJSONObject:journal options:0 error:NULL];
