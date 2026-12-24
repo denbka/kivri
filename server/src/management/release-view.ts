@@ -1,4 +1,5 @@
 import type { Deployment, Release } from '@prisma/client';
+import { schedule } from '../control/rollout';
 import { guardState } from '../control/guard';
 
 // Limit the history query to response fields. In particular, never load block manifests.
@@ -47,7 +48,7 @@ export function releaseView(
     requestedBy: release.requestedBy,
     reviewedBy: release.reviewedBy,
     revision: release.revision,
-    automation: JSON.parse(release.automation ?? 'null'),
+    automation: release.automation ? schedule(JSON.parse(release.automation)) : null,
     stageStartedAt: release.stageStartedAt,
     guardState: guardState(release.guardState),
     proof: release.proof,

@@ -3,11 +3,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { sha256Hex } from '../packages/hash.util';
 import { ensure } from './rules';
 import { evaluateStop } from './monitor';
+import { rangeSatisfied } from '../acquisition/acquisition.service';
 
 const statuses = {
   download: 'Downloaded',
   ready: 'DeploymentSucceeded',
   crash: 'DeploymentFailed',
+  runtimeFailure: 'DeploymentFailed',
   rejected: 'Rejected',
 } as const;
 const reasons = ['network', 'timeout', 'storage', 'verification', 'preparation', 'expired'];
@@ -23,6 +25,14 @@ export async function recordReceipt(db: PrismaService, dep: Deployment, device: 
     'Invalid event',
   );
   const status = statuses[type as keyof typeof statuses];
+  const fallback = b.fallbackLabel;
+  ensure(
+    fallback === undefined ||
+      (type === 'crash' &&
+        typeof fallback === 'string' &&
+        /^(?:binary|v[1-9][0-9]{0,12})$/.test(fallback)),
+    'Invalid fallback label',
+  );
   const diagnostic = delivery !== undefined || reason !== undefined;
   ensure(once === undefined || typeof once === 'boolean', 'Invalid event');
   if (diagnostic)
@@ -38,28 +48,42 @@ export async function recordReceipt(db: PrismaService, dep: Deployment, device: 
     'Invalid counters',
   );
 
+  const late = type === 'runtimeFailure';
   const deploymentId = dep.id;
   const r = await db.release.findUnique({
     where: { deploymentId_label: { deploymentId, label: subject } },
-    select: { runtime: true },
+    select: { runtime: true, signed: true, approval: true, appVersion: true },
   });
   ensure(r?.runtime && r.runtime === b.runtime, 'Invalid release');
+
+  // A queued failure can arrive before ready, or after the release was
+  // stopped. Only accept it for a reviewed, compatible OTA release.
+  if (late)
+    ensure(
+      r.signed &&
+        ['none', 'approved'].includes(r.approval) &&
+        rangeSatisfied(b.appVersion, r.appVersion),
+      'Invalid release',
+    );
 
   const kind = !diagnostic ? type : delivery === 'waiting' ? 'deliveryWaiting' : 'deliveryFailed';
   // A response can be lost after the transaction commits. The same receipt
   // must not increase byte totals, launch counts or policy inputs twice.
   const id =
-    once || diagnostic
+    once || diagnostic || late
       ? 'receipt-' + sha256Hex(JSON.stringify([deploymentId, device, subject, kind]))
       : undefined;
+  // Keep the stage window identical for both halves of a receipt.
+  const createdAt = new Date();
   const event = db.event.create({
     data: {
       id,
+      createdAt,
       deploymentId,
       device,
       type: kind,
       subject,
-      variant: diagnostic ? reason : null,
+      variant: diagnostic ? reason : (fallback ?? null),
       bytes,
       saved,
     },
@@ -72,6 +96,7 @@ export async function recordReceipt(db: PrismaService, dep: Deployment, device: 
         db.statusReport.create({
           data: {
             deploymentId,
+            createdAt,
             clientUniqueId: device,
             label: subject,
             appVersion: b.appVersion,
@@ -84,5 +109,5 @@ export async function recordReceipt(db: PrismaService, dep: Deployment, device: 
       return;
     throw error;
   }
-  if (type === 'crash' || type === 'ready') await evaluateStop(db, dep, subject);
+  if (type === 'crash' || type === 'ready' || late) await evaluateStop(db, dep, subject);
 }

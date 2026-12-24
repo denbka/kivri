@@ -265,6 +265,7 @@ test('signed Hermes deploy, approved delivery, legacy CDC, inline follow-up and 
   const resign = join(dir, 'rollback.jwt');
   await run(...restore, '--source-public-key', appKey.pem, '--out', resign);
   assert.equal(claims(read(resign)).bsdiff, undefined);
+  env.CODEPUSH_ACCESS_KEY = await project.scoped('rollback', 'operator');
   const rollback = await run(...restore);
   assert.equal(rollback.approval, 'pending');
   assert.equal(rollback.originalLabel, 'v1');

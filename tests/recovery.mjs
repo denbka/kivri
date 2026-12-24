@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { appProject } from './fixtures/app-project.mjs';
 import { deviceStore } from './fixtures/isolated.mjs';
 import { createClient } from '../sdk/dist/index.js';
+import { progress } from '../server/dist/control/rollout.js';
+import { bucket } from '../server/dist/device/rules.js';
 
 const root = 'apps/Wallet/deployments/Prod/';
 const sha = (value) => createHash('sha256').update(value).digest('hex');
@@ -140,6 +142,8 @@ test('recovery follows a signed patch across cold launches, an offline report an
     { once: 'yes' },
     { runtime: 'wrong' },
     { type: '__proto__' },
+    { type: 'crash', fallbackLabel: 'not-a-label' },
+    { type: 'ready', fallbackLabel: 'v1' },
   ])
     await post(bad, 400);
 
@@ -220,6 +224,9 @@ test('recovery follows a signed patch across cold launches, an offline report an
   await fallback.flush();
   assert.equal((await get()).launch, 1);
   assert.equal((await get()).recovered, 1);
+  const restored = await get();
+  assert.equal(restored.previous, 1);
+  assert.equal(restored.rows.find((r) => r.reason === 'launch').version, 'binary');
   const previous = q.open();
   assert.equal(await previous.launch(), 'current');
   assert.equal((await get()).previous, 1);
@@ -308,4 +315,280 @@ test('recovery follows a signed patch across cold launches, an offline report an
     assert.equal(session.version, 'v1');
     assert(session.timeline.some((event) => event.type === 'ready'));
   }
+
+  // E2E REC-07
+  // The fallback and failed launch arrive together, without a second resolve.
+  const failed = { type: 'crash', subject: 'v2', once: true };
+  await post({ ...failed, clientUniqueId: 'previous-ota', fallbackLabel: 'v1' });
+  await post({ ...failed, clientUniqueId: 'previous-ota', fallbackLabel: 'v1' });
+  await post({ ...failed, clientUniqueId: 'same-label', fallbackLabel: 'v2' });
+  await post({ ...failed, clientUniqueId: 'unknown-label', fallbackLabel: 'v99' });
+  await post({ ...failed, clientUniqueId: 'old-sdk' });
+  const result = await cli('v2');
+  assert.equal(result.affected, 4);
+  assert.equal(result.previous, 1);
+  assert.equal(result.recovered, 0);
+  assert.equal(result.rows.find((row) => row.status === 'previous').version, 'v1');
+  assert.equal(result.rows.filter((row) => row.status === 'unknown').length, 3);
+});
+
+// E2E REC-08
+test('a late failure can stop a later stage, but only a newer signed launch confirms recovery', async (t) => {
+  const box = await appProject(t);
+  const { db, run, manage, env, scoped, cli, app, appKey, server, options } = box;
+  const dep = ['Wallet', 'Prod'];
+  const approve = cli(await scoped('review', 'approver'));
+  const review = (r) =>
+    approve('review', ...dep, r.label, 'approve', '--revision', String(r.revision));
+  const publish = async (...flags) => {
+    env.CODEPUSH_PRIVATE_KEY_PATH = appKey.key;
+    const r = await run('deploy', '--input', 'build', ...flags);
+    delete env.CODEPUSH_PRIVATE_KEY_PATH;
+    return r;
+  };
+  const current = async () => (await manage('project', 'ls')).apps[0].deployments[0];
+  const recovery = async () => (await run('bundle', 'recovery', 'v2')).recovery;
+  const source = await publish('--sequence', '1');
+  await review(source);
+  let id = 0;
+  while (bucket('late-' + id, 'v2') >= 5) id++;
+  const clientUniqueId = 'late-' + id;
+  const p = phone(box, clientUniqueId);
+  async function launch(result, label) {
+    const client = p.open();
+    assert.equal(await client.launch(), result);
+    assert.equal(await client.reportRuntimeFailure(), false);
+    await client.ready();
+    await client.flush();
+    assert.equal(p.store.journal().good.label, label);
+    return client;
+  }
+  await launch('reloading', 'v1');
+  app('build/main.jsbundle', 'global.late=true');
+  const second = await publish('--sequence', '2', '--disabled', '--rollout', '5');
+  const post = async (data, expected = 200) => {
+    const response = await fetch(server + '/device/events', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        deploymentKey: options.deploymentKey,
+        clientUniqueId,
+        appVersion: options.appVersion,
+        runtime: 'ios-1',
+        subject: 'v2',
+        type: 'runtimeFailure',
+        ...data,
+      }),
+    });
+    assert.equal(response.status, expected);
+  };
+  await post({}, 400);
+  const plan = {
+    enabled: true,
+    steps: [5, 25, 100],
+    autoLimit: 25,
+    minDevices: 1,
+    intervalMinutes: 1,
+    failurePercent: 25,
+  };
+  const started = await manage(
+    'rollout',
+    ...dep,
+    'v2',
+    'start',
+    '--set',
+    JSON.stringify(plan),
+    '--revision',
+    String(second.revision),
+  );
+  await review(started);
+  for (const bad of [
+    { runtime: 'bad' },
+    { appVersion: '2.0.0' },
+    { fallbackLabel: 'v1' },
+    { reason: 'network' },
+    { bytes: 10 },
+  ])
+    await post(bad, 400);
+  const client = await launch('reloading', 'v2');
+  const release = await db.release.findFirstOrThrow({ where: { label: 'v2' } });
+  const where = { id: release.id };
+  await db.release.update({ where, data: { stageStartedAt: new Date(Date.now() - 120000) } });
+  await progress(db);
+  // A plan can sit idle for hours. The first report starts the watch, not an immediate expansion.
+  assert.equal((await db.release.findUniqueOrThrow({ where })).rollout, 5);
+  await db.statusReport.updateMany({
+    where: { label: 'v2', status: 'DeploymentSucceeded' },
+    data: { createdAt: new Date(Date.now() - 65000) },
+  });
+  await progress(db);
+  assert.equal((await db.release.findUniqueOrThrow({ where })).rollout, 25);
+  assert.equal((await recovery()).affected, 0);
+
+  // The host can only report what it observed. A disconnected device
+  // cannot stop the server until it reconnects and drains its outbox.
+  p.state.offline = true;
+  assert.equal(await client.reportRuntimeFailure(), true);
+  await client.flush();
+  assert.equal((await recovery()).affected, 0);
+  p.state.offline = false;
+  await launch('current', 'v2');
+  const incident = { label: 'v2', state: 'incident', rollout: 25, runtimeFailures: 1 };
+  assert.deepEqual((await current()).rolloutStatus, incident);
+  await Promise.all([post({ once: false }), post({}), post({ once: true })]);
+  const signals = { deploymentId: release.deploymentId, subject: 'v2' };
+  assert.equal(await db.event.count({ where: { ...signals, type: 'runtimeFailure' } }), 1);
+  assert.equal(
+    await db.statusReport.count({ where: { label: 'v2', status: 'DeploymentFailed' } }),
+    1,
+  );
+  await progress(db);
+  await progress(db);
+  assert.deepEqual((await current()).rolloutStatus, { ...incident, state: 'stopped' });
+  const stops = await db.event.findMany({ where: { ...signals, type: 'autoStop' } });
+  assert.deepEqual(
+    stops.map((r) => r.variant),
+    ['1/1'],
+  );
+  await launch('current', 'v2');
+  await post({ type: 'ready' });
+  const stopped = await recovery();
+  assert.equal(stopped.affected, 1);
+  assert.equal(stopped.previous, 0);
+  assert.equal(stopped.launch, 0);
+  assert.equal(stopped.runtime, 1);
+  assert.equal(stopped.runtimeRecovered, 0);
+  assert.equal(stopped.recovered, 0);
+  assert.equal(stopped.rows[0].reason, 'runtime');
+  assert.equal(stopped.rows[0].status, 'unknown');
+  assert(stopped.rows[0].timeline.some((s) => s.type === 'runtimeFailure'));
+  assert.match(await box.terminal('bundle', 'recovery', 'v2'), /0\/1 confirmed a newer release/);
+
+  // E2E REC-09
+  const rollback = [
+    'rollback',
+    ...dep,
+    '--target',
+    'v1',
+    '--expected-label',
+    'v2',
+    '--expected-hash',
+    source.packageHash,
+    '--sequence',
+    '3',
+    '-k',
+    appKey.key,
+  ];
+  await assert.rejects(run(...rollback), /403/);
+  env.CODEPUSH_ACCESS_KEY = await scoped('fix', 'operator');
+  const third = await run(...rollback);
+  assert.equal(third.approval, 'pending');
+  assert.equal(third.originalLabel, 'v1');
+  assert.equal(third.packageHash, source.packageHash);
+  assert.equal(third.isMandatory, true);
+  assert.equal(third.signed, true);
+  await launch('current', 'v2');
+  assert.deepEqual((await current()).recoveryStatus, { label: 'v2', affected: 1, recovered: 0 });
+  assert.equal((await recovery()).runtimeRecovered, 0);
+  await review(third);
+  assert.equal((await recovery()).runtimeRecovered, 0);
+  await launch('reloading', 'v3');
+  const recovered = await recovery();
+  assert.equal(recovered.runtimeRecovered, 1);
+  assert.equal(recovered.newer, 1);
+  assert.equal(recovered.rows[0].version, 'v3');
+  assert.equal(recovered.rows[0].timeline.at(-1).type, 'ready');
+  assert.equal(await db.event.count({ where: { type: 'crash' } }), 0);
+
+  // After reconnect, the failure may arrive after the newer confirmation.
+  await post({ type: 'ready', subject: 'v3', clientUniqueId: 'reordered' });
+  await post({ clientUniqueId: 'reordered' });
+  const reordered = await recovery();
+  assert.equal(reordered.runtime, 2);
+  assert.equal(reordered.runtimeRecovered, 2);
+  assert.deepEqual((await current()).recoveryStatus, { label: 'v2', affected: 2, recovered: 2 });
+  const viewer = cli(await scoped('incident-reader', 'viewer'));
+  const scopedApps = (await viewer('project', 'ls')).apps;
+  assert.equal(scopedApps.length, 1);
+  assert.deepEqual(scopedApps[0].deployments[0].recoveryStatus, {
+    label: 'v2',
+    affected: 2,
+    recovered: 2,
+  });
+});
+
+// E2E REC-10
+test('a late incident at full manual rollout uses only an enabled deployment policy', async (t) => {
+  const box = await appProject(t);
+  const { db, manage, run, env, appKey, options } = box;
+  env.CODEPUSH_PRIVATE_KEY_PATH = appKey.key;
+  const release = await run('deploy', '--input', 'build');
+  delete env.CODEPUSH_PRIVATE_KEY_PATH;
+  await manage(
+    'review',
+    'Wallet',
+    'Prod',
+    release.label,
+    'approve',
+    '--revision',
+    String(release.revision),
+  );
+  const read = () => db.release.findFirstOrThrow({ where: { label: 'v1' } });
+  const stopCount = () => db.event.count({ where: { type: 'autoStop' } });
+  const init = async (id) => {
+    const client = phone(box, id).open();
+    assert.equal(await client.launch(), 'reloading');
+    await client.ready();
+    await client.flush();
+    return client;
+  };
+  const fail = async (client) => {
+    assert.equal(await client.reportRuntimeFailure(), true);
+    await client.flush();
+  };
+
+  const a = await init('first');
+  await fail(a);
+  await progress(db);
+  assert.equal((await read()).isDisabled, false);
+  const status = (await manage('project', 'ls')).apps[0].deployments[0].rolloutStatus;
+  assert.deepEqual(status, { state: 'incident', label: 'v1', rollout: 100, runtimeFailures: 1 });
+
+  await manage(
+    'policy',
+    'Wallet',
+    'Prod',
+    '--set',
+    JSON.stringify({ enabled: true, minDevices: 3, windowHours: 24, failurePercent: 50 }),
+  );
+  const second = await init('second');
+  assert.equal(await stopCount(), 0);
+  const third = await init('third');
+  assert.equal(await stopCount(), 0);
+  await fail(second);
+  const stopped = await read();
+  assert(stopped.isDisabled && stopped.stoppedAt);
+  assert.equal((await db.event.findFirstOrThrow({ where: { type: 'autoStop' } })).variant, '2/3');
+  await fail(third);
+  assert.equal(await stopCount(), 1);
+  assert.equal(await db.release.count(), 1);
+  assert.equal(await db.statusReport.count({ where: { status: 'DeploymentFailed' } }), 3);
+  const noOffer = phone(box, 'another').open();
+  assert.equal(await noOffer.launch(), 'current');
+  await noOffer.flush();
+  const report = (await run('bundle', 'recovery', 'v1')).recovery;
+  const viewer = await box.scoped('health-reader', 'viewer');
+  const metrics = async (q = '') => box.request(viewer, root + 'analytics?days=1' + q);
+  assert.equal((await metrics('&health=2')).status, 400);
+  assert.equal('health' in (await (await metrics()).json()), false);
+  const response = await metrics('&health=1');
+  assert.equal(response.status, 200);
+  const { health, reports } = await response.json();
+  assert.deepEqual(health, [{ label: 'v1', devices: 3, failed: 3 }]);
+  for (const status of ['DeploymentFailed', 'DeploymentSucceeded']) {
+    assert.equal(reports.find((r) => r.status === status && r.label === 'v1').count, 3);
+  }
+  assert.equal(report.runtime, 3);
+  assert.equal(report.runtimeRecovered, 0);
+  assert(!JSON.stringify(report).includes(options.deploymentKey));
 });

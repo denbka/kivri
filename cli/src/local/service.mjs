@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { check, CheckError } from '../checks.mjs';
 import { writePrivateJson } from '../config.mjs';
 import { environment, installationDigest } from './install.mjs';
-import { readState, url, validPort } from './state.mjs';
+import { checkLocalDatabase, readState, url, validPort } from './state.mjs';
 
 const stopped = 'The local console is stopped. Run npx --no-install kivri init in the app.';
 const mismatch = 'Another service owns the local port. Stop it before running init.';
@@ -42,7 +42,10 @@ export async function running(dir, project) {
   );
   let response;
   try {
+    // Synchronous Metro builds can outlast the local server's idle timeout.
+    // Always probe a fresh connection, including immediately before an upload.
     response = await fetch(url(project.adminPort) + '/_local', {
+      headers: { connection: 'close' },
       signal: AbortSignal.timeout(2500),
       redirect: 'error',
     });
@@ -88,6 +91,7 @@ export async function stopService(dir, project) {
 }
 
 export async function startService({ dir, adminDir }, project, fresh) {
+  checkLocalDatabase(dir, fresh);
   check(
     installationDigest(adminDir) === project.installation,
     'Local Console files changed. Restore the original installation before restarting.',

@@ -25,6 +25,7 @@ const success = 'DeploymentSucceeded',
 const rule = { maxFailurePp: 50, sustainMinutes: 2, windowHours: 1 };
 const plan = {
   enabled: true,
+  autoLimit: 100,
   intervalMinutes: 1,
   minDevices: 2,
   failurePercent: 100,
@@ -113,6 +114,7 @@ test('guard staged delivery against sustained failure regressions', async (t) =>
       data: {
         appId,
         name,
+        protected: false,
         key: secret(),
         integrations: name === 'Stage' ? JSON.stringify({ webhook: since, sentry: since }) : null,
       },

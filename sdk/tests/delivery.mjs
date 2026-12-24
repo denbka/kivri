@@ -148,8 +148,11 @@ test('push stages only, ignores injected routing and opens the local patch exact
   assert.equal(await next.launch(), 'current');
   await next.handlePush(hint);
   assert.deepEqual(events, ['download']);
+  assert.equal(client.getConfirmedLabel(), undefined);
+  assert.equal(next.getConfirmedLabel(), undefined);
   await next.ready();
   await next.flush();
+  assert.equal(next.getConfirmedLabel(), read().good.label);
   assert.equal(read().good.sequence, 2);
   assert.deepEqual(events, ['download', 'ready']);
   assert.equal(calls.filter((v) => v === 'activate').length, 1);
@@ -280,6 +283,10 @@ test('the retiring host makes no analytics request during startup reload', async
     await next.ready();
     await next.flush();
     assert.deepEqual(f.events, ['download', crash ? 'crash' : 'ready']);
+    assert.equal(
+      f.messages[1].fallbackLabel,
+      crash ? (state.good?.label ?? 'binary') : undefined,
+    );
     assert(f.messages.every((m) => m.once === true && m.subject === 'v2'));
     assert.equal(f.messages[0].bytes, patch.length);
     assert.equal(f.read().reports, undefined);
@@ -958,4 +965,112 @@ test('unverified offers never touch the journal, even after the launch budget an
   assert.equal(writes, 0);
   assert(!client.messages.some((r) => r.delivery === 'exhausted'));
   assert(!client.calls.includes('activate'));
+});
+
+test('runtime failures require a confirmed OTA, ignore pending code and keep the sequence floor', async () => {
+  const f = fixture(all);
+  assert.equal(await f.client.reportRuntimeFailure(), false);
+  await f.client.ready();
+  assert.equal(await f.client.reportRuntimeFailure(), false);
+  assert.deepEqual(f.events, []);
+  assert.deepEqual(f.read(), {});
+
+  f.write({ floor: 2, trial: { label: 'v2', sequence: 2 } });
+  const launched = f.reopen();
+  assert.equal(await launched.reportRuntimeFailure(), false);
+  await launched.ready();
+  await launched.flush();
+  const next = { ...f.read(), floor: 3, pending: { label: 'v3', sequence: 3 } };
+  f.write(next);
+  assert.deepEqual(
+    await Promise.all([launched.reportRuntimeFailure(), launched.reportRuntimeFailure()]),
+    [true, false],
+  );
+  await launched.flush();
+  assert.deepEqual(f.events, ['ready', 'runtimeFailure']);
+  assert.equal(f.messages.at(-1).subject, 'v2');
+  assert.equal(f.messages.at(-1).once, true);
+  assert.deepEqual(f.read(), next);
+
+  f.write({ floor: 3, good: next.pending });
+  assert.equal(await launched.reportRuntimeFailure(), false);
+  assert.equal(launched.getConfirmedLabel(), 'v2');
+});
+
+test('a late failure survives offline until a foreground ready, with no error payload or profile leak', async () => {
+  for (const delivery of [all, undefined]) {
+    const control = {
+      report: () => {
+        throw Error('offline');
+      },
+    };
+    const f = fixture(delivery, control);
+    f.write({ floor: 2, good: { label: 'v2', sequence: 2 } });
+    await f.client.ready();
+    assert.equal(await f.client.reportRuntimeFailure(), true);
+    await f.client.flush();
+    const queued = f.read();
+    assert.deepEqual(queued.reports, [{ type: 'runtimeFailure', subject: 'v2' }]);
+    control.report = undefined;
+    const other = createClient({ ...f.options, clientUniqueId: 'other' });
+    await other.ready();
+    await other.flush();
+    assert.equal(f.messages.length, 1);
+    queued.reports[0].reason = 'private';
+    f.write(queued);
+    const back = f.reopen();
+    assert.equal(await back.reportRuntimeFailure(), false);
+    await back.ready();
+    await back.flush();
+    assert.deepEqual(f.events, ['runtimeFailure', 'runtimeFailure']);
+    assert(!JSON.stringify(f.messages).includes('private'));
+    assert.equal(f.read().reports, undefined);
+    assert.equal(f.read().good.label, 'v2');
+  }
+});
+
+test('a late failure racing an offline replay follows it without waiting for another open', async () => {
+  let resume;
+  const control = {
+    report: () => {
+      throw Error('offline');
+    },
+  };
+  const f = fixture(all, control);
+  f.write({ floor: 2, trial: { label: 'v2', sequence: 2 } });
+  await f.client.ready();
+  await f.client.flush();
+  assert.equal(f.read().reports[0].type, 'ready');
+
+  control.report = (r) =>
+    r.type === 'ready'
+      ? new Promise((resolve) => {
+          resume = resolve;
+        })
+      : undefined;
+  const next = f.reopen();
+  await next.ready();
+  assert.equal(await next.reportRuntimeFailure(), true);
+  resume();
+  await next.flush();
+  assert.deepEqual(f.events, ['ready', 'ready', 'runtimeFailure']);
+  assert.equal(f.read().reports, undefined);
+});
+
+test('a failure reporter cannot change a different trial or throw from a failing store', async () => {
+  const f = fixture(all);
+  const old = { floor: 2, good: { label: 'v2', sequence: 2 } };
+  f.write(old);
+  await f.client.ready();
+  f.write({ ...old, floor: 3, trial: { label: 'v3', sequence: 3 } });
+  assert.equal(await f.client.reportRuntimeFailure(), false);
+
+  f.write(old);
+  f.store.write = async () => {
+    throw Error('read only');
+  };
+  assert.equal(await f.client.reportRuntimeFailure(), false);
+  assert.deepEqual(f.events, []);
+  assert.equal(f.read().good.label, 'v2');
+  assert.equal(f.errors.at(-1).message, 'read only');
 });

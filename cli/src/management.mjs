@@ -182,6 +182,32 @@ export async function management(args, flags, cmd) {
       await api(base + '/deliveries/' + enc(decision) + '/retry', { method: 'POST', json: {} }),
     );
   }
+  if (cmd === 'rollout' && decision === 'start') {
+    if (args.length !== 4 || !label || !flags.set || !/^[1-9]\d*$/.test(flags.revision))
+      throw Error('Expected rollout <app> <deployment> <label> start --set <plan> --revision N');
+    const automation = parseJson(flags.set);
+    if (automation?.enabled !== true) throw Error('An enabled rollout plan is required');
+    const revision = Number(flags.revision);
+    const [head] = await api(base + '/history');
+    if (
+      !head ||
+      head.label !== label ||
+      head.revision !== revision ||
+      !head.isDisabled ||
+      head.automation ||
+      head.stoppedAt ||
+      head.composition ||
+      head.approval === 'rejected'
+    )
+      throw Error('Expected the latest paused upload at this revision. Refresh release history.');
+    return output(
+      await api(base + '/release/' + enc(label), {
+        method: 'PATCH',
+        json: { automation, revision, isDisabled: false },
+      }),
+    );
+  }
+
   if (cmd === 'rollout' && decision) {
     if (decision !== 'confirm' || !label || !flags.revision || flags.set)
       throw Error('Expected rollout <app> <deployment> <label> confirm --revision N');

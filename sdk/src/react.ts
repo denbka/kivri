@@ -1,6 +1,8 @@
 import {
   Component,
   createElement,
+  createContext,
+  useContext,
   type ComponentType,
   useEffect,
   useState,
@@ -273,6 +275,14 @@ type NativeHost = {
   View: ComponentType<{ style: { flex: number }; onLayout(): void }>;
 };
 
+const ignoreFailure = async () => false;
+const FailureReporter = createContext<Client['reportRuntimeFailure']>(ignoreFailure);
+
+/** Use inside withNowPush. Call only for a critical failure after the first working screen. */
+export function useReportRuntimeFailure() {
+  return useContext(FailureReporter);
+}
+
 /** Entry point for the standard AppRegistry template. Mount custom health gates with useOTA. */
 export function withNowPush<P extends object>(
   Root: ComponentType<P>,
@@ -325,7 +335,11 @@ export function withNowPush<P extends object>(
     return createElement(
       View,
       { style: { flex: 1 }, onLayout: () => setLaidOut(true) },
-      createElement(Root, props),
+      createElement(
+        FailureReporter.Provider,
+        { value: client?.reportRuntimeFailure ?? ignoreFailure },
+        createElement(Root, props),
+      ),
     );
   };
 }

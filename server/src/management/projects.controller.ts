@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -18,6 +19,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { serializable } from '../prisma/transaction';
 import { ensure, object } from '../device/rules';
 import { generateKey, requireName } from './management.service';
+import { bindKey } from '../modules/keys';
+import { keyFingerprint, normalizePublicKeyPem, parsePublicKey } from '../packages/signing.util';
 import { dashboard } from './projects';
 
 const collision = 'Project, platform or app already exists. Refresh and check the names.';
@@ -107,6 +110,60 @@ export class ProjectsController {
       },
       collision,
     );
+  }
+
+  // A stale onboarding command must never rotate a key or change a live app.
+  @Post(':id/signing')
+  registerProjectKeys(@Param('id') id: string, @Body() body: unknown) {
+    ensure(object(body), 'Expected project signing keys');
+    const { revision, keys } = body;
+    ensure(
+      Array.isArray(keys) && keys.length >= 1 && keys.length <= 2,
+      'Expected one key per platform',
+    );
+    const entries = keys.map((item) => {
+      ensure(
+        object(item) && typeof item.appId === 'string' && typeof item.publicKey === 'string',
+        'Expected appId and publicKey',
+      );
+      try {
+        const key = parsePublicKey(item.publicKey);
+        return { appId: item.appId, keyId: keyFingerprint(key), pem: normalizePublicKeyPem(key) };
+      } catch {
+        throw new BadRequestException('Expected an RSA public key of at least 2048 bits');
+      }
+    });
+    return serializable(this.db, async (tx) => {
+      await edit(tx, id, revision);
+      const members = await tx.projectPlatform.findMany({
+        where: { projectId: id },
+        select: { appId: true, app: { select: { signingKeyId: true, previousKeyId: true } } },
+      });
+      const used = new Set(members.flatMap(({ app }) => [app.signingKeyId, app.previousKeyId]));
+      for (const { appId, keyId, pem } of entries) {
+        ensure(
+          members.some((m) => m.appId === appId),
+          'Check project membership',
+        );
+        ensure(!used.has(keyId), 'Use different keys for each platform');
+        used.add(keyId);
+        await bindKey(tx, keyId, 'release');
+        const result = await tx.app.updateMany({
+          where: {
+            id: appId,
+            signingKeyId: null,
+            previousKeyId: null,
+            deployments: { some: { name: 'Staging' }, none: { releases: { some: {} } } },
+          },
+          data: { signingKeyId: keyId, signingPublicKey: pem },
+        });
+        if (!result.count)
+          throw new ConflictException(
+            'First setup requires an unsigned app with Staging and no releases.',
+          );
+      }
+      return { registered: entries.length };
+    });
   }
 
   @Patch(':id')

@@ -42,7 +42,8 @@ export function schedule(input: unknown) {
     'Automatic limit must cover the first stage and be at most 100',
   );
   return {
-    autoLimit: autoLimit as number | undefined,
+    // Device reports alone must never expand a plan without an explicit ceiling.
+    autoLimit: (autoLimit ?? stages[0]) as number,
     steps: stages as number[],
     intervalMinutes,
     minDevices,
@@ -53,7 +54,8 @@ export function schedule(input: unknown) {
 }
 
 export function protectedByDefault(name: string) {
-  return /^(prod|production)$/i.test(name.trim());
+  // Only the two conventional staging names are unprotected by default.
+  return !/^(stage|staging)$/i.test(name.trim());
 }
 
 export function withProtection<T extends Deployment>(d: T) {
@@ -147,7 +149,10 @@ async function tick(tx: Prisma.TransactionClient, r: Scheduled, now: Date) {
           ),
         )
       : undefined;
-  const [sample] = await outcomes(tx, deploymentId, [label], stageStartedAt, now, after);
+  const [sample] = await outcomes(tx, deploymentId, [label], stageStartedAt, now, {
+    previous: after,
+    intervalMinutes: plan.intervalMinutes,
+  });
   const devices = sample?.devices ?? 0;
   const failures = sample?.failed ?? 0;
   // Compare rates directly. Multiplying 8.8 by 375 rounds above 3300.
@@ -156,11 +161,7 @@ async function tick(tx: Prisma.TransactionClient, r: Scheduled, now: Date) {
   if (!absolute && prior && Date.parse(prior.checkedAt ?? prior.since) > now.getTime()) return;
   const stage = plan.steps.indexOf(r.rollout ?? 100);
   const next = plan.steps[stage + 1];
-  const due =
-    stage >= 0 &&
-    !!next &&
-    devices >= plan.minDevices &&
-    now.getTime() - stageStartedAt.getTime() >= 60000 * plan.intervalMinutes;
+  const due = stage >= 0 && !!next && (sample?.observed ?? 0) >= plan.minDevices;
   if (!absolute && !plan.regression && !due) return;
 
   const dep = await tx.deployment.findUnique({
@@ -216,7 +217,7 @@ async function tick(tx: Prisma.TransactionClient, r: Scheduled, now: Date) {
   }
   // A control-plane confirmation only opens the next step. It cannot
   // override failure thresholds, the baseline, elapsed time or review.
-  if (advance && next > (plan.autoLimit ?? 100)) {
+  if (advance && next > plan.autoLimit) {
     const confirmation = await tx.event.findFirst({
       where: {
         deploymentId,

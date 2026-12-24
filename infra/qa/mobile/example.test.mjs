@@ -7,6 +7,28 @@ import { createSandbox, deviceStore } from '../../../src/sandbox.mjs';
 import { createClient } from '../../../sdk/dist/index.js';
 import { prepare } from './prepare.mjs';
 import { provisionExample } from './example.mjs';
+import { singleTarget, timerDevices } from './timer-devices.mjs';
+
+// E2E SAMPLE-03
+test('the timer requires a connected profile and an unambiguous virtual target', async () => {
+  const targets = ['emulator-5554', 'emulator-5556'];
+  assert.equal(singleTarget(targets, targets[1], 'ANDROID_SERIAL'), targets[1]);
+  assert.equal(singleTarget(targets.slice(0, 1), undefined, 'ANDROID_SERIAL'), targets[0]);
+  for (const [list, selected] of [
+    [[], undefined],
+    [targets, undefined],
+    [targets, 'phone'],
+  ])
+    assert.throws(() => singleTarget(list, selected, 'ANDROID_SERIAL'), /ANDROID_SERIAL/);
+  const dir = mkdtempSync(join(tmpdir(), 'timer-target-'));
+  try {
+    const devices = timerDevices(dir, dir, ['ios', 'android'], 'http://127.0.0.1:1234');
+    await assert.rejects(devices.build(), /Connect the SDK/);
+    await assert.rejects(devices.open(), /build first/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 // E2E SAMPLE-01 SAMPLE-02
 test('the sample keeps native builds isolated and rolls back through a new signed release', async (t) => {

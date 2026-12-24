@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomBytes, verify } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,14 @@ const exec = promisify(execFile);
 const token = () => randomBytes(32).toString('hex');
 
 // Local-only service for tests and guided demos. Give each run its own process.
-export async function createSandbox({ replica = false, consoleUI = false } = {}) {
+export async function createSandbox({
+  replica = false,
+  consoleUI = false,
+  empty = false,
+  timer = false,
+  recovery = false,
+  afterReady = false,
+} = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'now-modules-'));
   const env = {
     PATH: process.env.PATH,
@@ -73,7 +80,7 @@ export async function createSandbox({ replica = false, consoleUI = false } = {})
       PUBLIC_BASE_URL: 'https://test.invalid',
       CONFIG_SIGNING_KEY_FILE: config.key,
       STORAGE_ENCRYPTION_KEY: token(),
-      AUTOMATION_INTERVAL_MS: '3600000',
+      AUTOMATION_INTERVAL_MS: timer ? '2000' : '3600000',
     };
     if (replica)
       Object.assign(process.env, {
@@ -102,6 +109,13 @@ export async function createSandbox({ replica = false, consoleUI = false } = {})
       instance = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
       if (consoleUI) {
         const express = requireServer('express');
+        // Only the disposable project demo has a terminal with build/update/open.
+        const index =
+          timer &&
+          readFileSync(new URL('admin/dist/index.html', root), 'utf8').replace(
+            '<head>',
+            `<head><meta name="kivri-sample" content="timer"${recovery ? ' data-recovery' : ''}${afterReady ? ' data-after-ready' : ''}>`,
+          );
         const assets = express.static(fileURLToPath(new URL('admin/dist/', root)), {
           index: 'index.html',
           dotfiles: 'deny',
@@ -122,6 +136,8 @@ export async function createSandbox({ replica = false, consoleUI = false } = {})
             req.url = req.url.slice(4);
             return next();
           }
+          if (index && req.method === 'GET' && ['/', '/index.html'].includes(req.path))
+            return res.type('html').send(index);
           return assets(req, res, next);
         });
       }
@@ -168,9 +184,12 @@ export async function createSandbox({ replica = false, consoleUI = false } = {})
           JSON.stringify({ app: 'Wallet', deployments, teams }),
         )
       ).token;
-    await manage('app', 'add', 'Wallet');
-    await manage('app', 'signing', 'Wallet', '--public-key', appKey.pem);
-    const { key: deploymentKey } = await manage('deployment', 'add', 'Wallet', 'Prod');
+    let deploymentKey;
+    if (!empty) {
+      await manage('app', 'add', 'Wallet');
+      await manage('app', 'signing', 'Wallet', '--public-key', appKey.pem);
+      deploymentKey = (await manage('deployment', 'add', 'Wallet', 'Prod')).key;
+    }
     const options = {
       app: 'Wallet',
       deployment: 'Prod',

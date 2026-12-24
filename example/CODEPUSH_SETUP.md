@@ -2,6 +2,12 @@
 
 For a disposable local server and automatic signing, use the [interactive demo](README.md#try-a-signed-update). The steps below are for a separate, isolated Staging environment. Work in a fresh copy of the repository. Keep private keys and management credentials outside the checkout.
 
+## Start in Console
+
+Use matching builds of the server, Console and CLI from this checkout, a signed configuration and the correct HTTPS `PUBLIC_BASE_URL`. Create **Timer** with iOS and Android in **Projects**. In the disposable `example/` folder run the commands shown in **Project overview**. The local CLI is also available through `npm run cp --` in place of `npx --no-install kivri`.
+
+Confirm the device URL and configuration key ID in the plan. The admin setup registers only the first public keys for empty apps. Protect the private backup of `~/.kivri/keys`. Build both Release targets and change `src/session.json` as described below. Once the SDK checks appear, use the per-platform deploy commands. Confirm Staging in the terminal. The V1 label appears as `v1` after the app confirms its first usable screen. To run without an existing server use [the empty Console demo](README.md#from-an-empty-console).
+
 ## Create the target
 
 Install the dependencies in the [sample README](README.md#try-a-signed-update). Follow [server and keys](../site/src/content/docs/docs/signed-ota.md#server-and-keys) to prepare a strict server, a signing key and a Staging deployment. Use `Timer-iOS` as the app name. Configure [signed settings](../site/src/content/docs/docs/access.md#pin-configuration-responses) with a different key. Use separate authorized CLI credentials for setup, release and review.

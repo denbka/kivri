@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { sqlTimestamp } from '../prisma/timestamp';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ensure } from '../device/rules';
@@ -17,11 +18,13 @@ type Row = {
   failure_reason: string | null;
   staged_at: Time;
   crashed: Time;
+  runtime_at: Time;
   ready_at: Time;
   newer_at: Time;
   newer_label: string | null;
   previous_at: Time;
   previous_label: string | null;
+  fallback_label: string | null;
   outcome: 'waiting' | 'staged' | 'unknown' | 'same' | 'newer' | 'previous';
 };
 const counters = [
@@ -29,6 +32,8 @@ const counters = [
   'affected',
   'delivery',
   'launch',
+  'runtime',
+  'runtimeRecovered',
   'same',
   'newer',
   'previous',
@@ -57,11 +62,15 @@ function installation(row: Row, label: string, deploymentId: string) {
   step(row.staged_at, 'staged');
   step(row.crashed, 'launchFailed');
   step(row.ready_at, 'ready');
+  step(row.runtime_at, 'runtimeFailure');
   let version: string | null = null;
   if (row.outcome === 'same') version = label;
-  if (row.outcome === 'previous' && row.previous_label) {
-    version = row.previous_label;
-    step(row.previous_at, 'running', version);
+  if (row.outcome === 'previous') {
+    // Older SDKs need a later observation. A fallback reported by ready()
+    // is part of the failure receipt and therefore has the same timestamp.
+    const direct = row.fallback_label && Number(row.previous_at) <= Number(row.crashed);
+    version = direct ? row.fallback_label : row.previous_label;
+    if (version) step(direct ? row.crashed : row.previous_at, 'running', version);
   }
   if (row.outcome === 'newer' && row.newer_label) {
     version = row.newer_label;
@@ -71,7 +80,11 @@ function installation(row: Row, label: string, deploymentId: string) {
 
   return {
     installation: sha256Hex(JSON.stringify([deploymentId, label, row.device])).slice(0, 12),
-    reason: row.crashed ? 'launch' : (row.failure_reason ?? row.waiting_reason),
+    reason: row.runtime_at
+      ? 'runtime'
+      : row.crashed
+        ? 'launch'
+        : (row.failure_reason ?? row.waiting_reason),
     status: row.outcome,
     version,
     timeline,
@@ -126,13 +139,14 @@ export async function recovery(
              WHEN type<>'running' AND subject=${label} THEN type END AS action,
         CASE WHEN type='ready' AND subject IN (SELECT label FROM compatible WHERE sequence>${target.sequence})
                THEN 'newer'
+             WHEN type='crash' AND subject=${label} THEN 'trial'
              WHEN type='running' AND (subject='binary' OR subject IN
                (SELECT label FROM compatible WHERE sequence<${target.sequence})) THEN 'previous' END AS witness
       FROM "Event"
-      WHERE "deploymentId"=${deploymentId} AND "createdAt" BETWEEN ${since} AND ${until}
+      WHERE "deploymentId"=${deploymentId} AND "createdAt" BETWEEN ${sqlTimestamp(since)} AND ${sqlTimestamp(until)}
         AND device IS NOT NULL AND device<>''
         AND (type IN ('running','ready') OR (subject=${label}
-          AND type IN ('deliveryWaiting','deliveryFailed','download','rejected','crash')))
+          AND type IN ('deliveryWaiting','deliveryFailed','download','rejected','crash','runtimeFailure')))
     ), ranked AS (
       SELECT *, row_number() OVER (PARTITION BY device,witness ORDER BY at_time DESC,id DESC) AS position
       FROM signals WHERE action IS NOT NULL OR witness IS NOT NULL
@@ -146,6 +160,9 @@ export async function recovery(
         max(CASE WHEN action='deliveryFailed' THEN variant END) AS failure_reason,
         min(CASE WHEN action='download' THEN at_time END) AS staged_at,
         max(CASE WHEN action='crash' THEN at_time END) AS crashed,
+        max(CASE WHEN action='runtimeFailure' THEN at_time END) AS runtime_at,
+        max(CASE WHEN witness='trial' AND position=1 AND (variant='binary' OR variant IN
+          (SELECT label FROM compatible WHERE sequence<${target.sequence})) THEN variant END) AS fallback_label,
         max(CASE WHEN action='ready' THEN at_time END) AS ready_at,
         max(CASE WHEN witness='newer' AND position=1 THEN at_time END) AS newer_at,
         max(CASE WHEN witness='newer' AND position=1 THEN subject END) AS newer_label,
@@ -154,15 +171,20 @@ export async function recovery(
       FROM ranked GROUP BY device HAVING count(action)>0
     ), outcomes AS (
       SELECT *,
-        CASE WHEN crashed IS NOT NULL OR missed IS NOT NULL THEN 'affected'
+        CASE WHEN runtime_at IS NOT NULL OR crashed IS NOT NULL OR missed IS NOT NULL THEN 'affected'
              WHEN ready_at IS NOT NULL THEN 'confirmed'
              WHEN staged_at IS NOT NULL THEN 'staged'
              WHEN rejected IS NOT NULL THEN 'unknown' ELSE 'waiting' END AS cohort,
-        CASE WHEN ready_at IS NOT NULL AND (crashed IS NULL OR ready_at>crashed)
+        -- A delayed ready for this same build cannot repair a later failure.
+        -- Require confirmation of a compatible signed successor. Sequence
+        -- establishes order even when offline receipts arrive out of order.
+        CASE WHEN runtime_at IS NOT NULL AND newer_at IS NOT NULL THEN 'newer'
+             WHEN runtime_at IS NOT NULL THEN 'unknown'
+             WHEN ready_at IS NOT NULL AND (crashed IS NULL OR ready_at>crashed)
                   AND (missed IS NULL OR ready_at>=missed) THEN 'same'
              WHEN newer_at>=coalesce(crashed,missed) THEN 'newer'
              WHEN staged_at IS NOT NULL AND crashed IS NULL AND (missed IS NULL OR staged_at>=missed) THEN 'staged'
-             WHEN previous_at>coalesce(crashed,missed) THEN 'previous'
+             WHEN fallback_label IS NOT NULL OR previous_at>coalesce(crashed,missed) THEN 'previous'
              WHEN crashed IS NOT NULL OR missed IS NOT NULL OR rejected IS NOT NULL THEN 'unknown'
              ELSE 'waiting' END AS outcome
       FROM attempts
@@ -170,6 +192,8 @@ export async function recovery(
       SELECT count(*) AS total,
         count(CASE WHEN cohort='affected' THEN 1 END) AS affected,
         count(missed) AS delivery, count(crashed) AS launch,
+        count(runtime_at) AS runtime,
+        count(CASE WHEN runtime_at IS NOT NULL AND outcome='newer' THEN 1 END) AS "runtimeRecovered",
         count(CASE WHEN cohort='affected' AND outcome='same' THEN 1 END) AS same,
         count(CASE WHEN outcome='newer' THEN 1 END) AS newer,
         count(CASE WHEN outcome='previous' THEN 1 END) AS previous,
@@ -181,7 +205,7 @@ export async function recovery(
     )
     SELECT totals.*, details.* FROM totals LEFT JOIN (
       SELECT * FROM outcomes WHERE ${group === 'staged' ? Prisma.sql`outcome='staged'` : Prisma.sql`cohort=${group}`}
-      ORDER BY coalesce(crashed,missed,staged_at,rejected,waiting_at,offered) DESC,device
+      ORDER BY coalesce(runtime_at,crashed,missed,staged_at,rejected,waiting_at,offered) DESC,device
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
     ) AS details ON true`;
 

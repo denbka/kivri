@@ -43,7 +43,7 @@ function appName(root, pkg, explicit) {
   return name;
 }
 
-function mobile(root, platform, name, version, previous) {
+function mobile(root, platform, name, version, previous, prepared) {
   const ios = platform === 'ios';
   const base = join(root, ios ? 'ios' : androidDir);
   check(
@@ -61,7 +61,7 @@ function mobile(root, platform, name, version, previous) {
     previous || !/nowPushRuntime:\s*String\?\s*=\s*"/.test(code),
     'A native loader is already active. Check the existing profile before connecting a local server.',
   );
-  const patched = patchHost(code, ios, previous?.runtime ?? 'local-check', false);
+  const patched = patchHost(code, ios, previous?.runtime ?? 'local-check', prepared);
   if (previous)
     check(patched === code, 'The native loader changed. Check your local profile and runtime.');
   const found = nativeVersions(root, ios);
@@ -199,10 +199,6 @@ function port(value, previous) {
 
 export function planApp({ root, dir, adminDir, saved }, flags) {
   const pkg = JSON.parse(appFile(root, 'package.json'));
-  check(
-    pkg?.dependencies?.['react-native'],
-    'Run init inside a React Native app, or supply <admin-dir> <app-dir>.',
-  );
   const name = appName(root, pkg, flags.name ?? saved?.name);
   check(!saved || name === saved.name, 'Use the original project name for this app.');
   const config = releaseProfiles(root) ?? {};
@@ -223,6 +219,29 @@ export function planApp({ root, dir, adminDir, saved }, flags) {
     selected.length && (!flags.platform || selected.includes(flags.platform)),
     'Check the native platforms or choose -p ios or -p android.',
   );
+  check(
+    !inside(dir, adminDir) || adminDir === join(dir, 'admin'),
+    'Choose a separate admin directory.',
+  );
+  if (!saved && stat(adminDir))
+    check(
+      stat(adminDir).isDirectory() && !readdirSync(adminDir).length,
+      'Choose a new or empty admin directory. Existing files are left untouched.',
+    );
+  const adminPort = port(flags.port, saved?.adminPort);
+  const devicePort = port(flags['device-port'], saved?.devicePort);
+  check(!adminPort || adminPort !== devicePort, 'Use different ports for admin and devices.');
+  const plan = planMobile({ root, selected, name, saved, loopback: true }, flags);
+  return { name, adminPort, devicePort, ...plan };
+}
+
+export function planMobile(
+  { root, selected, name, saved, loopback, existingEntry = saved?.connected },
+  flags,
+) {
+  const pkg = JSON.parse(appFile(root, 'package.json'));
+  check(pkg?.dependencies?.['react-native'], 'Run this command inside a React Native app.');
+  const connected = saved?.connected;
   const targets = selected.map((p) =>
     mobile(
       root,
@@ -230,16 +249,17 @@ export function planApp({ root, dir, adminDir, saved }, flags) {
       name,
       flags['target-binary-version'],
       connected && saved.platforms.find((t) => t.platform === p),
+      flags.delivery !== undefined,
     ),
   );
   const edits = {};
-  if (selected.includes('android')) androidNetwork(root, edits);
+  if (loopback && selected.includes('android')) androidNetwork(root, edits);
   check(
     !pkg.dependencies['@now-codepush/sdk'] && !pkg.dependencies['react-native-rovi'],
     'Replace the old SDK with @kivri/react-native-sdk before running init.',
   );
   const exists = !!pkg.dependencies[sdkName];
-  const entry = entryPoint(root, connected, exists);
+  const entry = entryPoint(root, existingEntry, exists);
   if (entry) edits['index.js'] = entry;
   if (exists) {
     const installed = join(root, 'node_modules', sdkName, 'package.json');
@@ -266,18 +286,6 @@ export function planApp({ root, dir, adminDir, saved }, flags) {
     );
     appFile(root, 'package-lock.json', true);
   }
-  check(
-    !inside(dir, adminDir) || adminDir === join(dir, 'admin'),
-    'Choose a separate admin directory.',
-  );
-  if (!saved && stat(adminDir))
-    check(
-      stat(adminDir).isDirectory() && !readdirSync(adminDir).length,
-      'Choose a new or empty admin directory. Existing files are left untouched.',
-    );
-  const adminPort = port(flags.port, saved?.adminPort);
-  const devicePort = port(flags['device-port'], saved?.devicePort);
-  check(!adminPort || adminPort !== devicePort, 'Use different ports for admin and devices.');
   const xcode = selected.includes('ios') && xcodeCapture(root, true);
   const changes = [
     ...(xcode ? [relative(root, xcode.file).replaceAll('\\', '/')] : []),
@@ -286,13 +294,5 @@ export function planApp({ root, dir, adminDir, saved }, flags) {
     ...targets.map((t) => t.host),
     profileFile,
   ];
-  return {
-    name,
-    platforms: targets,
-    adminPort,
-    devicePort,
-    install: !exists,
-    edits,
-    changes: connected ? [] : changes,
-  };
+  return { platforms: targets, install: !exists, edits, changes: connected ? [] : changes };
 }

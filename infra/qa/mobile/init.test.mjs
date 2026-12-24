@@ -44,7 +44,8 @@ async function checkCommands(page, adminUrl, { targets, run }) {
     await page.goto(
       adminUrl + '/#/' + encodeURIComponent(app) + '/' + encodeURIComponent(channel),
     );
-    await page.getByRole('heading', { name: app, exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'CodePushExample', exact: true }).waitFor();
+    assert.equal(await page.locator('.app-identity').innerText(), app);
     await first.waitFor();
     assert.equal(await first.getByRole('combobox').count(), 0);
     assert.equal(await first.locator('code:visible').count(), 1);

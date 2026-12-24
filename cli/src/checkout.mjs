@@ -33,9 +33,14 @@ export function targetFor({ root, profiles, selected }, flags, platform = select
     'Channel differs from the app profile. Check nowpush.config.json before retrying.',
   );
   const saved = checkoutLink(root, platform);
-  // A local Staging profile must never fall back to a global management login.
+  // A Console setup on loopback must pin its own management URL.
+  // Never infer that URL from an app profile or a global login.
   check(
-    new URL(profile.server).protocol === 'https:' || saved?.local,
+    new URL(profile.server).protocol === 'https:' ||
+      saved?.local ||
+      (saved?.projectId &&
+        new URL(saved.server).protocol === 'http:' &&
+        saved.deviceServer === profile.server),
     'Missing local Staging link. Run kivri init --check in the original app.',
   );
   return { root, profiles, platform, profile, saved };

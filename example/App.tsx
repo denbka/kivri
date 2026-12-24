@@ -48,6 +48,7 @@ export default function App({ installationId }: Props) {
   if (!opened) return null;
 
   const result = 'result' in updates ? updates.result : null;
+  const running = client?.getConfirmedLabel();
   const staged = result?.status === 'staged' || result?.status === 'pending';
   const checking = updates.status === 'checking' || updates.status === 'idle';
 
@@ -57,7 +58,8 @@ export default function App({ installationId }: Props) {
     if (updates.status === 'error') return text.failed;
     if (staged) return result.label + ' · ' + text.staged;
     if (checking) return text.checking;
-    return updates.status === 'current' ? text.current : text.ready;
+    if (updates.status === 'current') return text.current;
+    return running ? text.confirmed : text.ready;
   }
 
   return (
@@ -94,7 +96,8 @@ export default function App({ installationId }: Props) {
                 {text.updates}
               </Text>
               <Text style={s.tag}>
-                {session.edition ? text.revision + ' ' + session.edition : text.bundled}
+                {running ??
+                  (session.edition ? text.revision + ' ' + session.edition : text.bundled)}
               </Text>
             </View>
             <Text
@@ -130,7 +133,8 @@ export default function App({ installationId }: Props) {
           </View>
           <Text style={s.footer}>
             {Platform.OS === 'ios' ? 'iOS' : 'Android'} · {__DEV__ ? 'Debug' : 'Release'}
-            {profile && ` · ${profile.appVersion} · ${profile.runtime}`}
+            {profile &&
+              ` · ${profile.appVersion}\n${profile.app} / ${profile.deployment} · ${profile.runtime}`}
           </Text>
         </ScrollView>
       </SafeAreaView>

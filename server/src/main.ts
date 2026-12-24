@@ -5,6 +5,10 @@ import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
+  // Compose and direct Node launches share the same fail-closed defaults.
+  process.env.STRICT_DELIVERY ??= 'true';
+  process.env.REQUIRE_SIGNED_CONFIG ??= 'true';
+  process.env.REQUIRE_SETTING_REVIEW ??= 'true';
   const problems = startupProblems(process.env);
   if (problems.length) throw new Error(problems.join('\n'));
 
@@ -17,7 +21,7 @@ async function bootstrap() {
   });
 
   const port = parseInt(process.env.PORT || '3000', 10);
-  await app.listen(port, process.env.LISTEN_HOST || '0.0.0.0');
+  await app.listen(port, process.env.LISTEN_HOST || '127.0.0.1');
 
   const publicUrl = process.env.PUBLIC_BASE_URL || `http://localhost:${port}`;
   const log = new Logger('Bootstrap');

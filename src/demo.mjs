@@ -111,7 +111,7 @@ try {
   const reviewer = await cli(admin, 'keys', 'create', 'Reviewer', '--role', 'approver');
   const flag = 'quickPay';
   await cli(
-    ci,
+    admin,
     'settings',
     ...target,
     flag,

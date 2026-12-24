@@ -12,10 +12,10 @@ export const available = () => ({
 });
 
 const legacy = ['webhook', 'sentry'] as const;
-const types = [...controlEvents, 'crash', 'rejected', 'deliveryFailed'];
+const types = [...controlEvents, 'crash', 'rejected', 'deliveryFailed', 'runtimeFailure'];
 // Existing subscriptions must not start exporting new device events.
 const sentryDefaults = ['autoStop', 'crash', 'rejected'];
-const sentryEvents = [...sentryDefaults, 'deliveryFailed'];
+const sentryEvents = [...sentryDefaults, 'deliveryFailed', 'runtimeFailure'];
 type Deployment = {
   id: string;
   name: string;

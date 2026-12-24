@@ -11,7 +11,8 @@ const path = 'apps/Wallet/deployments/Prod/';
 // E2E GOVERN-01 GOVERN-02 GOVERN-03 GOVERN-04 GOVERN-05 GOVERN-06 GOVERN-07 GOVERN-08
 test('protected flags and config, history, atomic review, fallback, restoration and scoped CI', async (t) => {
   const { manage, admin, scoped, cli, request, options, db } = await isolated(t);
-  const publisher = await scoped('pipeline', 'ci');
+  const pipeline = await scoped('pipeline', 'ci');
+  const publisher = await scoped('editor', 'operator');
   const op = cli(publisher);
   const approve = cli(await scoped('independent', 'approver'));
   const viewer = await scoped('observer', 'viewer');
@@ -23,6 +24,11 @@ test('protected flags and config, history, atomic review, fallback, restoration 
   const decide = (row, decision = 'approve', as = approve) =>
     as('setting-decide', ...target, row.id, decision, '--revision', String(row.revision));
   const flag = { kind: 'flag', value: true, fallback: false };
+  assert.equal(
+    (await request(pipeline, path + 'settings/pay', 'PUT', { ...flag, revision: 0 })).status,
+    403,
+  );
+  assert.equal((await request(pipeline, path + 'settings', 'GET')).status, 200);
   const client = createClient({
     ...options,
     store: deviceStore(),

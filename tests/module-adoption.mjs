@@ -141,7 +141,7 @@ test('an existing whole-bundle client adopts owner review then returns to built-
       ...target,
       managed.label,
       '--set',
-      JSON.stringify({ enabled: true, steps, intervalMinutes: 1, minDevices: 1 }),
+      JSON.stringify({ enabled: true, steps, autoLimit: 100, intervalMinutes: 1, minDevices: 1 }),
     );
   for (const steps of [[12, 5, 100], [5, 5, 100], [0, 100], [50], [1, 1.5, 100], [2, 50]])
     await assert.rejects(plan(steps), /increasing/);

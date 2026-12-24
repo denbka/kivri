@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { isAbsolute, join, resolve } from 'node:path';
 import { percent } from './arguments.mjs';
 import { check, CheckError, containsSecret, validName } from './checks.mjs';
-import { resolveAuth, withLocalAuth, writePrivateJson } from './config.mjs';
+import { api, resolveAuth, withLocalAuth, writePrivateJson } from './config.mjs';
 import { readState, readSecret, stateDirectory, url } from './local/state.mjs';
 import { home, managedKey, privatePath, privateDirectory } from './local-files.mjs';
 import { kmsRegion } from './kms.mjs';
@@ -28,6 +28,14 @@ function validLink(item) {
     !validName(item.app) ||
     !validName(item.deployment) ||
     typeof item.deviceServer !== 'string'
+  )
+    return false;
+  if (
+    item.projectId !== undefined &&
+    (!/^[\w-]+$/.test(item.projectId) ||
+      !item.server ||
+      item.local ||
+      item.deployment !== 'Staging')
   )
     return false;
   if (item.server !== undefined && (typeof item.server !== 'string' || !item.server))
@@ -122,6 +130,31 @@ function projectLink(name, flags, localServer) {
   return item;
 }
 
+// Remember both platforms in one write. A Console login and a private
+// local installation have different credentials, even when both use loopback.
+export function consoleLinks({ root, project, server }, targets, save = false) {
+  const links = readLinks();
+  check(projectName(project.name), 'Check the project name before linking.');
+  for (const item of links) {
+    if (item.name !== project.name && item.root !== root) continue;
+    check(
+      item.projectId === project.id &&
+        item.server === server &&
+        item.name === project.name &&
+        item.root === root &&
+        !targets.some((t) => t.platform === item.platform),
+      'Existing project link. Check kivri link and the current checkout.',
+    );
+  }
+  if (!save) return;
+  const entries = targets.map(({ platform, keyPath }) => ({
+    ...projectLink(project.name, { platform, 'project-dir': root, 'private-key-path': keyPath }),
+    projectId: project.id,
+    server,
+  }));
+  saveLinks([...links, ...entries]);
+}
+
 // Reserve the whole project name so two checkouts cannot become an accidental
 // pair of platforms. Commit both links with a single registry replacement.
 export function localLinks({ root, name, platforms, adminPort }, action = 'check') {
@@ -175,7 +208,27 @@ export async function withProjectAuth(item, flags, task) {
   const { requireRunning } = await import('./local/service.mjs');
   const verify = () => requireRunning(dir, project);
   await verify();
-  return withLocalAuth(item.server, readSecret(dir, item.platform + '.ci'), verify, task);
+  const role = flags.edit ? 'operator' : 'ci';
+  const file = item.platform + '.' + role;
+  check(
+    privatePath(join(dir, file), false),
+    'Missing ' +
+      file +
+      '. Issue a local ' +
+      role +
+      ' key for this app in Staging only. See Local Staging in the CLI guide.',
+  );
+  return withLocalAuth(item.server, readSecret(dir, file), verify, async () => {
+    const me = await api('management/me', { expectedServer: item.server });
+    check(
+      me.role === role &&
+        me.scope?.app === item.app &&
+        isDeepStrictEqual(me.scope.deployments, ['Staging']) &&
+        !me.scope.teams,
+      'Check the local ' + role + ' key and its Staging scope.',
+    );
+    return task();
+  });
 }
 
 export function link([name], flags, command) {

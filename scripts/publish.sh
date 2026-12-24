@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run in a protected CI job. PROJECT selects a linked name or an initialized app.
 set -euo pipefail
+# Do not run project build tools in the process with access to the release signer.
+export KIVRI_REQUIRE_PREPARED=1
 : "${CODEPUSH_SERVER_URL:?}" "${CODEPUSH_ACCESS_KEY:?}"
 [[ "$CODEPUSH_SERVER_URL" == https://* ]] || { echo "CI requires HTTPS" >&2; exit 1; }
 if [[ -z "${CODEPUSH_PRIVATE_KEY_PATH:-}" && -z "${CODEPUSH_KMS_KEY_ID:-}" ]]; then

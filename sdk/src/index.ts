@@ -447,6 +447,7 @@ export function createClient(options: Options) {
     return event(type, subject, extra);
   }
 
+  let confirmedLabel: string | undefined;
   let visibleReady = false;
   async function ready() {
     if (!store) return;
@@ -459,7 +460,14 @@ export function createClient(options: Options) {
       const completed: Receipt[] = [];
       const download = o.delivery && takeStartupDownload(s, (trial ?? failed!).label);
       if (download) completed.push(download);
-      if (failed) completed.push({ type: 'crash', subject: failed.label });
+      // A resolve can race this receipt. Carry the version that actually
+      // reached ready() so recovery doesn't depend on network arrival order.
+      if (failed)
+        completed.push({
+          type: 'crash',
+          subject: failed.label,
+          ...(trial ? {} : { fallbackLabel: s.good?.label ?? 'binary' }),
+        });
       if (trial) completed.push({ type: 'ready', subject: trial.label });
       // If the previous failure was offline, replay it before confirmation.
       const queued = o.delivery && s.reports?.length;
@@ -467,8 +475,35 @@ export function createClient(options: Options) {
       await save(s);
       if (!queued) for (const r of completed) void report(r);
     }
+    confirmedLabel = s.good?.label;
     visibleReady = true;
-    if (o.delivery && s.reports) reports.retry(s);
+    if (s.reports) reports.retry(s);
+  }
+
+  // A handled failure after ready() does not undo confirmation. Keep it
+  // separate from the trial journal and never accept a label or error payload.
+  let reportedFailure: string | undefined;
+  async function reportRuntimeFailure(): Promise<boolean> {
+    const subject = confirmedLabel;
+    if (!store || !visibleReady || !subject || !/^v[1-9]\d{0,12}$/.test(subject)) return false;
+
+    try {
+      return await enqueue(async () => {
+        if (reportedFailure === subject) return false;
+        const s = await state();
+        if (s.trial || s.failed || s.good?.label !== subject) return false;
+
+        // Persist before sending. The host may be about to exit.
+        reports.add(s, { type: 'runtimeFailure', subject });
+        await save(s);
+        reportedFailure = subject;
+        reports.retry(s);
+        return true;
+      });
+    } catch (error) {
+      o.onError?.(error);
+      return false;
+    }
   }
 
   async function sync(attributes = o.attributes, transfer?: Transfer) {
@@ -488,7 +523,7 @@ export function createClient(options: Options) {
       const { update: u, deadline } = await resolve(attributes, false, s, transfer);
       offer = u;
       if (!u) {
-        if (visibleReady && o.delivery) reports.retry(s);
+        if (visibleReady) reports.retry(s);
         if (s.retry) {
           delete s.retry;
           rememberRetry(s);
@@ -612,6 +647,10 @@ export function createClient(options: Options) {
         stagedListeners.delete(listener);
       };
     },
+    /** Last OTA label confirmed by ready() on this client. Pending downloads never change it. */
+    getConfirmedLabel: () => confirmedLabel,
+    /** Queue one critical failure of the confirmed OTA. True means saved locally, not delivered. */
+    reportRuntimeFailure,
     getSnapshot: () => version,
     modules: (shared?: Record<string, unknown>) =>
       createModuleHost(shared, reportModule, o.onError),

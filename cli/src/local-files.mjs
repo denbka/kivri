@@ -9,9 +9,9 @@ export function privatePath(path, directory) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (!stat) return false;
   check(
-    (directory ? stat.isDirectory() : stat.isFile()) &&
+    (directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1) &&
       (!process.getuid || (stat.uid === process.getuid() && !(stat.mode & 0o077))),
-    'Use private directories (700) and regular owner-only files (600) under ~/.kivri.',
+    'Use private directories (700) and unlinked regular owner-only files (600) under ~/.kivri.',
   );
   return true;
 }

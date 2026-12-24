@@ -54,7 +54,26 @@ export function undoApp({ dir, root }) {
 // Keep the original application sources and npm manifests until the new
 // connection has passed the same checks available with init --check.
 export async function connectApp(locations, project, plan, verify) {
-  const { root, adminDir, dir } = locations;
+  return applyMobile(
+    locations,
+    plan,
+    async () => {
+      for (const target of project.platforms)
+        await init([target.app, 'Staging'], initFlags(locations, project, target), {
+          quiet: true,
+        });
+    },
+    async (files) => {
+      const { dir, root } = locations;
+      const checks = await verify();
+      for (const file of files) file.after = digest(readFileSync(join(root, file.name)));
+      writePrivateJson(join(dir, 'backup.json'), files);
+      return checks;
+    },
+  );
+}
+
+export async function applyMobile({ root, adminDir }, plan, configure, finish) {
   const files = snapshot(root, plan.changes);
   try {
     if (plan.install) {
@@ -67,17 +86,13 @@ export async function connectApp(locations, project, plan, verify) {
         'the React Native SDK',
       );
     }
-    for (const target of project.platforms)
-      await init([target.app, 'Staging'], initFlags(locations, project, target), { quiet: true });
+    await configure();
     for (const [name, value] of Object.entries(plan.edits)) {
       const file = join(root, name);
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, value);
     }
-    const checks = await verify();
-    for (const file of files) file.after = digest(readFileSync(join(root, file.name)));
-    writePrivateJson(join(dir, 'backup.json'), files);
-    return checks;
+    return await finish(files);
   } catch (error) {
     restore(root, files);
     throw error;

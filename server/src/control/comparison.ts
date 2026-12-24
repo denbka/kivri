@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Deployment, Prisma } from '@prisma/client';
+import { sqlTimestamp } from '../prisma/timestamp';
 import { PrismaService } from '../prisma/prisma.service';
 import { defaults, ensure, policy } from '../device/rules';
 
@@ -12,6 +13,7 @@ export type Counts = {
   failed: number;
   downloads: number;
   fresh: number;
+  observed?: number;
 };
 type Status = 'insufficient' | 'regression' | 'improved' | 'stable' | 'threshold';
 
@@ -68,20 +70,30 @@ function difference(a: number | null | undefined, b: number | null | undefined) 
 export async function outcomes(
   db: Prisma.TransactionClient,
   deploymentId: string,
-  labels: string[],
+  labels: string[] | null,
   since: Date,
   until: Date,
-  previous?: Date,
+  { previous, intervalMinutes }: { previous?: Date; intervalMinutes?: number } = {},
 ): Promise<Counts[]> {
-  const after = previous ?? until;
+  const after = sqlTimestamp(previous ?? until);
+  // A quiet stage can have no users for hours. Start the observation
+  // interval when the minimum number of distinct installations has reported.
+  // Keep new failures in the stop sample, even during this interval.
+  const observed = intervalMinutes
+    ? Prisma.sql`,cast(count(CASE WHEN first_outcome <= ${sqlTimestamp(new Date(+until - intervalMinutes * 60000))} THEN 1 END) AS double precision) AS observed`
+    : Prisma.empty;
   // Aggregate on the database. Per-device identifiers never leave this subquery.
-  return labels.length
-    ? await db.$queryRaw<Counts[]>`
+  if (labels?.length === 0) return [];
+  const filter = labels
+    ? Prisma.sql`label IN (${Prisma.join(labels)})`
+    : Prisma.sql`label IS NOT NULL`;
+  return db.$queryRaw<Counts[]>`
         SELECT label,
           cast(sum(CASE WHEN outcome > 0 THEN 1 ELSE 0 END) AS double precision) AS devices,
           cast(sum(CASE WHEN outcome = 2 THEN 1 ELSE 0 END) AS double precision) AS failed,
           cast(sum(downloads) AS double precision) AS downloads,
           cast(max(CASE WHEN first_outcome > ${after} OR first_failure > ${after} THEN 1 ELSE 0 END) AS double precision) AS fresh
+          ${observed}
         FROM (
           SELECT label,
             min(CASE WHEN status <> 'Downloaded' THEN "createdAt" END) AS first_outcome,
@@ -90,13 +102,12 @@ export async function outcomes(
                      WHEN status = 'DeploymentSucceeded' THEN 1 ELSE 0 END) AS outcome,
             sum(CASE WHEN status = 'Downloaded' THEN 1 ELSE 0 END) AS downloads
           FROM "StatusReport"
-          WHERE "deploymentId" = ${deploymentId} AND label IN (${Prisma.join(labels)})
-            AND "createdAt" >= ${since} AND "createdAt" <= ${until}
+          WHERE "deploymentId" = ${deploymentId} AND ${filter}
+            AND "createdAt" >= ${sqlTimestamp(since)} AND "createdAt" <= ${sqlTimestamp(until)}
             AND (status = 'Downloaded' OR ("clientUniqueId" IS NOT NULL AND "clientUniqueId" <> ''
                  AND status IN ('DeploymentSucceeded', 'DeploymentFailed')))
           GROUP BY label, "clientUniqueId"
-        ) AS per_device GROUP BY label`
-    : [];
+        ) AS per_device GROUP BY label`;
 }
 
 export async function comparison(db: PrismaService, dep: Deployment, query: Query = {}) {

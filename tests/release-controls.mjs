@@ -225,7 +225,13 @@ test('signed settings, principals, gated release, worker, outbox and rotation', 
     automation: { enabled: true, intervalMinutes: 0 },
   });
   // E2E CTRL-08
-  const plan = { enabled: true, intervalMinutes: 1, minDevices: 2, failurePercent: 25 };
+  const plan = {
+    enabled: true,
+    autoLimit: 100,
+    intervalMinutes: 1,
+    minDevices: 2,
+    failurePercent: 25,
+  };
   const started = await cli(
     op.token,
     'rollout',

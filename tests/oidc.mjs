@@ -98,6 +98,11 @@ test('OIDC authorization, role changes and cookie isolation with a loopback issu
     assert.equal(response.headers.get('location'), adminOrigin + '/#sso');
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
     assert.equal(cookie(response, '__Host-now-flow'), '__Host-now-flow=');
+    const sessionCookie = response.headers
+      .getSetCookie()
+      .find((value) => value.startsWith(sessionName + '='));
+    const maxAge = Number(/Max-Age=(\d+)/i.exec(sessionCookie)?.[1]);
+    assert.ok(maxAge > 0 && maxAge <= 300);
     const session = cookie(response, sessionName);
     assert.ok(session.length > sessionName.length + 20);
     return session;

@@ -8,12 +8,15 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  linkSync,
+  truncateSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { packageHashOfDir } from '../cli/src/hash.mjs';
 import { copyBundleInput } from '../cli/src/release.mjs';
 
 const swift = `import React
@@ -250,6 +253,15 @@ test('release input preserves Metro dependency assets while refusing sources, se
     rmSync(file);
   }
   const link = join(source, assets, 'linked.png');
+  linkSync(icon, link);
+  assert.throws(() => copyBundleInput(source, output, null), blocked);
+  assert.throws(() => packageHashOfDir(source, { forRelease: true }), blocked);
+  rmSync(link);
+  writeFileSync(link, '');
+  truncateSync(link, 301 * 1024 * 1024);
+  assert.throws(() => copyBundleInput(source, output, null), /300 MiB/);
+  assert.throws(() => packageHashOfDir(source, { forRelease: true }), /300 MiB/);
+  rmSync(link);
   symlinkSync(icon, link);
   assert.throws(() => copyBundleInput(source, output, null), blocked);
   rmSync(link);
@@ -290,7 +302,7 @@ test('installed CLI version and module help are local and do not require a login
   const overview = cli('--help');
   assert(overview.split('\n').length <= 25);
   assert(overview.trim().split(/\s+/).length <= 70);
-  for (const topic of ['deploy', 'bundle', 'console']) {
+  for (const topic of ['deploy', 'bundle', 'console', 'connect']) {
     assert(overview.includes('kivri ' + topic));
     assert.equal(cli(topic, '--help'), cli('help', topic));
     assert(cli('help', 'all').includes(cli(topic, '--help').trim()));

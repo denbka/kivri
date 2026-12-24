@@ -8,6 +8,55 @@ A React Native 0.87.1 app for iOS and Android using [@kivri/react-native-sdk](..
 | --- | --- | --- |
 | <img src="screenshots/embedded.png" width="220" alt="Blue 25 minute timer in English"> | <img src="screenshots/staged.png" width="220" alt="Running timer with a verified release waiting for restart in Russian"> | <img src="screenshots/cache.png" width="220" alt="Green 15 minute timer showing downloaded and cached bytes in German"> |
 
+## From an empty Console
+
+With Node 24, CocoaPods and the Android tools in the next section, run these commands from the repository root. Use disposable simulator and emulator instances. For one platform append `-- ios` or `-- android` to the last command.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix sdk
+npm ci --ignore-scripts --prefix example
+npm run demo:project
+```
+
+1. Open the printed **Console** URL. Use the temporary key from the indicated file. Create **Timer** with iOS and Android. Keep this terminal open.
+2. In another terminal change to **Release project**. Its temporary CLI wrapper reads the disposable key file for each command under an isolated home. From **Project overview** run the **Plan** command, then **Connect the SDK**. Keep the startup option selected.
+3. In the first terminal, type `build`. Use one booted iOS simulator and one running Android emulator with no previous timer fixture installed. With multiple targets, export `KIVRI_IOS_SIMULATOR` (UDID) and `ANDROID_SERIAL` (e.g. `emulator-5554`) before starting the demo. The helper installs CocoaPods dependencies, builds and opens the Release apps and forwards the local Android port. Wait for blue **25:00** and both SDK checks in Console.
+4. Type `update` in the first terminal to change the temporary session file. In **Release project**, run the two deploy commands from the overview. Confirm each Staging target separately.
+5. After publication type `open` in the first terminal. Look for green **15:00**, **v1** and two confirmed launches in Console. A transfer that exceeds the startup budget needs another `open`.
+6. To try the second bundle, type `second` after both v1 confirmations. In **New bundle** choose Staging, 5% and **Submit**. Run the command from **Release project** once per platform. Check that the CLI shows 5% and the right app before confirming.
+7. Run `open` and `stats` after publication and after each change. In **Project overview → Expand rollout** check v2 reports, then increase to 25%, 50%, 75% and 100% separately for each platform. These are shares of eligible installations. Either device can stay on v1 until 100%. Expect **45:00** and **v2** on both at the end.
+8. In each Staging environment choose **Roll back to v1**. Copy the command for the connected app, verify the target and source hash, then confirm in the terminal. Refresh Console. Run `open` and check for **15:00** and **v3**. The `stats` output should include `v3 ← v1` with a launch for each platform.
+9. Type `stats` to check the totals or `quit` to delete the demo, its keys, sources, database and automatic port mapping. Remove the test apps separately.
+
+**Manual alternative**. Instead of `build`, use the commands in **Build manually**. In the release project run `(cd ios && pod install) && npm run ios:release` for iOS. For Android run the printed `adb reverse` and `npm run android:release`. Fully close and reopen manual builds yourself. Remove manual mappings with `adb reverse --remove tcp:PORT` using the printed port.
+
+For a separate management server see [connect the timer](CODEPUSH_SETUP.md). For a timer with preconfigured targets and rollback use the demo below.
+
+## Failed launch drill
+
+Follow [From an empty Console](#from-an-empty-console) with a fresh project. Start the sandbox with `npm run demo:project -- both --recovery`. Use the same connection and `build` steps. Keep the CLI and the demo in separate terminals.
+
+1. Type `update`. Submit each **Staging** build with the suggested 5% and `--disabled`. A paused bundle stays unavailable until you start its plan.
+2. Open **Start with a plan** for each v1. Confirm 5% → 100%. Type `open` in the demo terminal. Check the green **15:00** timer and wait for both stages to reach 100% after a minute.
+3. Type `broken`. In **New bundle** keep **Prepare automatic rollout** selected. Check and run **Submit** for each platform. Start the two v2 plans at 5% with steps to 25% and 100%, an automatic limit of 25% and a 25% failure threshold.
+4. Type `open` to see **Timer failed to open**. This temporary test screen deliberately skips `ready()`. A slow download may need another launch before the test screen appears. Reopen with `open`. Both loaders should return to **15:00 · v1**.
+5. Check `stats` and **Releases**. Expect v2 stopped at 5%, one failed trial and a previous-version report for each app. The worker can stop as soon as the failure arrives. The device does not need a new release to leave an unconfirmed trial. For devices that already confirmed v2, send a fix or a signed rollback.
+6. Type `quit` to remove the sandbox. Reopen the test apps offline, then remove them.
+
+This drill selects fresh test installation IDs in the first 5% of both releases and uses a one-device sample in each Staging environment. Keep those settings local. [Русское руководство](../site/src/content/docs/ru/docs/sdk.md#failed-launch-drill).
+
+## Failure after ready
+
+Run `npm run demo:project -- both --after-ready` on clean devices. Follow [From an empty Console](#from-an-empty-console) through the Release build, then follow the [failed launch drill](#failed-launch-drill) through starting both v2 plans. The same `broken` command now changes only the temporary app to exercise an error boundary.
+
+1. Type `open` and check **45:00 · v2** on both platforms. A slow transfer may need another open. The first screen calls `ready()`. After 15 seconds the timer throws a render error. The boundary shows **Timer stopped** and calls `client.reportRuntimeFailure()`. Update controls remain usable.
+2. Check `stats` and **Releases**. Each platform should show one confirmed v2 launch, one failure after ready and zero failed trials. At 1/1 the next worker check stops new offers. Expansion waits a full minute after the first reporting installation in this drill. Production needs a representative sample.
+3. Type `open` again. The device keeps v2. In each Staging environment choose **Roll back to v1**. Copy the command and review the platform, target and hash in the temporary Release project before confirming. This publishes a signed, mandatory v3 containing v1 code. Keep the two signing operations separate.
+4. **Recovery for v2** should show 0 of 1 until the device receives and confirms a newer release. Type `open`, verify **15:00 · v3** and check for 1 of 1. Compare `npx --no-install kivri bundle recovery v2 -p ios` and `npx --no-install kivri bundle recovery v2 -p android`. Type `quit`, check both apps offline and remove the test builds.
+
+This exercises a handled React failure. A killed process cannot send a report. See the [integration and its limits](../site/src/content/docs/docs/sdk.md#after-ready).
+
 ## Try a signed update
 
 Use Node 24.3+ in the 24.x line and the [React Native build tools](https://reactnative.dev/docs/set-up-your-environment) for your platform. iOS requires Xcode and CocoaPods. Android requires JDK 17 with keytool, Android SDK and adb. Start a dedicated test simulator or emulator. Keep enough free space for a native build.

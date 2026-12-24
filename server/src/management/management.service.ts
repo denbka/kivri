@@ -8,6 +8,7 @@ import type { Scope } from '../common/scope';
 import { requestReview, schedule, withProtection, protectedByDefault } from '../control/rollout';
 import { bindKey } from '../modules/keys';
 import { ConfigSigner } from '../control/config-signer';
+import { outcomes } from '../control/comparison';
 import { historyFields, releaseView } from './release-view';
 import { recordDecision } from '../control/release-review';
 import { audience, ensure, requireRange, normalizeRollout } from '../device/rules';
@@ -582,6 +583,7 @@ export class ManagementService {
     targetLabel: string | undefined,
     proof: string | undefined,
     actor: string,
+    expectedLabel?: string,
   ) {
     const deployment = await this.findDeploymentOrThrow(appName, deploymentName);
     const deploymentId = deployment.id;
@@ -643,6 +645,16 @@ export class ManagementService {
     }
     const metadata = reusable(target, deployment.app, deployment.name, target.appVersion);
     const rolled = await serializable(this.prisma, async (tx) => {
+      // Check in the write transaction too. Another release can land while signing.
+      if (expectedLabel !== undefined) {
+        const head = await tx.release.findFirst({
+          where: { deploymentId },
+          orderBy: [{ releasedAt: 'desc' }, { id: 'desc' }],
+          select: { label: true },
+        });
+        if (head?.label !== expectedLabel)
+          throw new ConflictException('Release changed, refresh history');
+      }
       await this.assertSigningKey(tx, deployment.app);
       await this.assertSource(tx, target);
       await assertPlainRelease(tx, deployment.id, target);
@@ -721,7 +733,7 @@ export class ManagementService {
       const plan = schedule(JSON.parse(r.automation));
       const next = plan.steps.find((n) => n > (r.rollout ?? 100));
       ensure(
-        plan.enabled && next && next > (plan.autoLimit ?? 100),
+        plan.enabled && next && next > plan.autoLimit,
         'This stage does not need confirmation',
       );
       const createdAt = new Date();
@@ -791,14 +803,56 @@ export class ManagementService {
     });
   }
 
-  async history(appName: string, deploymentName: string) {
+  async history(appName: string, deploymentName: string, includeStage = false) {
     const deployment = await this.findDeploymentOrThrow(appName, deploymentName);
     const releases = await this.prisma.release.findMany({
       where: { deploymentId: deployment.id },
       orderBy: [{ releasedAt: 'desc' }, { id: 'desc' }],
       select: historyFields,
     });
-    return releases.map((r) => releaseView(r, deployment));
+    // One idempotent runtimeFailure event per installation and release.
+    // Avoid loading installation IDs or querying once per row of history.
+    const incidents =
+      includeStage && releases.length
+        ? await this.prisma.event.groupBy({
+            by: ['subject'],
+            where: { deploymentId: deployment.id, type: 'runtimeFailure' },
+            _count: { _all: true },
+          })
+        : [];
+    const counts = new Map(incidents.map((r) => [r.subject, r._count._all]));
+    const history = releases.map((r) => ({
+      ...releaseView(r, deployment),
+      ...(counts.has(r.label) && { runtimeFailures: counts.get(r.label) }),
+    }));
+    const head = history[0];
+    // Match the worker's distinct-device window, not the dashboard's reporting period.
+    // Only the latest release screen requests it. Freeze the window at an automatic stop.
+    if (
+      !includeStage ||
+      !head?.automation?.enabled ||
+      !head.stageStartedAt ||
+      (head.isDisabled && !head.stoppedAt) ||
+      !['approved', 'none'].includes(head.approval)
+    )
+      return history;
+    const until = head.stoppedAt ?? new Date();
+    const [sample] = await outcomes(
+      this.prisma,
+      deployment.id,
+      [head.label],
+      head.stageStartedAt,
+      until,
+      { intervalMinutes: head.automation.intervalMinutes },
+    );
+    const stageReport = {
+      until,
+      devices: sample?.devices ?? 0,
+      observed: sample?.observed ?? 0,
+      failed: sample?.failed ?? 0,
+      downloads: sample?.downloads ?? 0,
+    };
+    return [{ ...head, stageReport }, ...history.slice(1)];
   }
 
   async metrics(appName: string, deploymentName: string) {

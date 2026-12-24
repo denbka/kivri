@@ -32,27 +32,27 @@ import { checkCompatibility } from './fingerprint.mjs';
 import { appPlatform, checkConfigPin, releasePins, releaseProfiles } from './profiles.mjs';
 import { linkedSigner } from './links.mjs';
 import { signingPath, signingSource } from './signing.mjs';
-import { packageHashOfDir, inspectZip, modulePlan } from './hash.mjs';
+import { packageHashOfDir, releaseBudget, inspectZip, modulePlan } from './hash.mjs';
 import { checkTarget, inspectRelease, prepareArchive, verifyReleaseProof } from './preflight.mjs';
-import { check, CheckError, publicKey, runtimeId, sensitiveName } from './checks.mjs';
+import { check, CheckError, publicKey, runtimeId } from './checks.mjs';
 
 const BUNDLE_NAME = { ios: 'main.jsbundle', android: 'index.android.bundle' };
 
 // Metro puts dependency images under assets/node_modules on iOS. Never copy a
 // dependency tree or arbitrary sources from that subtree into a signed archive.
 export function copyBundleInput(dir, staging, signingPath) {
+  const count = releaseBudget();
   cpSync(dir, staging, {
     recursive: true,
 
     filter(path) {
       const file = lstatSync(path);
+      count(path, file);
       const [assets, modules] = relative(dir, path).split(sep);
       const metro = assets === 'assets' && modules === 'node_modules';
       const name = basename(path);
       if (
-        (!file.isFile() && !file.isDirectory()) ||
         realpathSync(path) === signingPath ||
-        sensitiveName(name) ||
         (!metro && /^node_modules$/i.test(name)) ||
         (metro &&
           file.isFile() &&
@@ -124,6 +124,10 @@ export async function releaseReact(
     throw new Error('--platform must be "ios" or "android"');
   }
 
+  check(
+    flags.input || process.env.KIVRI_REQUIRE_PREPARED !== '1',
+    'Protected signing requires --input <bundle-dir> from a separate build job.',
+  );
   if (!flags.input && !existsSync(join(projectDir, 'package.json'))) {
     throw new Error(`no package.json in ${projectDir} (pass --project-dir)`);
   }
@@ -197,12 +201,13 @@ export async function releaseReact(
       ];
       const compiler = hermesCompiler(projectDir, cache?.embedded);
       if (compiler) args.push('--minify', 'false');
+      // Build tools only need the local runtime, paths and locale. A project
+      // needing custom build variables must prepare its bundle separately.
       const env = Object.fromEntries(
-        Object.entries(process.env).filter(
-          ([name]) =>
-            !/^(?:AWS_|CODEPUSH_|OIDC_|WEBHOOK_|CONFIG_SIGNING_|BACKUP_|S3_|DATABASE_URL|SENTRY_DSN|STORAGE_ENCRYPTION_KEY)|(?:ACCESS_KEY|PRIVATE_KEY|SECRET|TOKEN|PASSWORD)$/i.test(
-              name,
-            ),
+        Object.entries(process.env).filter(([name]) =>
+          /^(PATH|HOME|USERPROFILE|TMP|TEMP|TMPDIR|LANG|LC_ALL|LC_CTYPE|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE)$/i.test(
+            name,
+          ),
         ),
       );
       try {
@@ -240,7 +245,7 @@ export async function releaseReact(
         { release: true },
       );
     if (server) checkServer(server, releaseServer(flags));
-    const localHash = packageHashOfDir(root);
+    const localHash = packageHashOfDir(root, { forRelease: true });
     requireExpectedHash(flags['expected-hash'], localHash);
     let audience;
     try {

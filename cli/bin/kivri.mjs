@@ -29,6 +29,7 @@ import {
 
 const COMMANDS = {
   deploy,
+  connect: async (pos, flags) => (await import('../src/connect.mjs')).connect(pos, flags),
   bundle,
   console: async (pos, flags, _cmd, json) =>
     (await import('../src/local/init.mjs')).initLocal(pos, flags, json, true),
@@ -126,6 +127,7 @@ async function main() {
     if (
       Object.hasOwn(flags, 'dry-run') &&
       handler !== init &&
+      cmd !== 'connect' &&
       handler !== bundle &&
       (!release || !flags['dry-run'])
     )
@@ -161,7 +163,7 @@ async function main() {
       throw new CheckError('Use --previous-policy or --previous-config-public-key with init.');
     if (flags['module-contract'] && handler !== init && handler !== doctor)
       throw new CheckError('Use --module-contract with init or doctor.');
-    if (flags.delivery && (handler !== init || flags.disabled))
+    if (flags.delivery && cmd !== 'connect' && (handler !== init || flags.disabled))
       throw new CheckError('Use --delivery only with init on an enabled platform.');
     if (flags.policy && ![moduleCommand, init, doctor].includes(handler))
       throw new CheckError('Use --policy with init, doctor or a module command.');

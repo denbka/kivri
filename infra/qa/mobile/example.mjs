@@ -27,6 +27,7 @@ async function connect(sandbox, { cli, app }, platform) {
   }
 
   const release = await actor('ci');
+  const operator = await actor('operator');
   const review = await actor('approver');
   const project = ['-p', platform, '--project-dir', app];
   // On a reused simulator, never boot a bundle signed by an earlier sandbox.
@@ -58,7 +59,7 @@ async function connect(sandbox, { cli, app }, platform) {
     const original = releases[0];
     let candidate;
     if (edition === 3) {
-      candidate = await release(
+      candidate = await operator(
         'rollback',
         ...target,
         '--target',

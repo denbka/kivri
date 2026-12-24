@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Put,
   UploadedFile,
   UseGuards,
@@ -190,8 +191,9 @@ export class ManagementController {
     @Param('dep') dep: string,
     @Body('targetLabel') targetLabel?: string,
     @Body('proof') proof?: string,
+    @Body('expectedLabel') expectedLabel?: string,
   ) {
-    return this.mgmt.rollback(app, dep, targetLabel || undefined, proof, actor.id);
+    return this.mgmt.rollback(app, dep, targetLabel || undefined, proof, actor.id, expectedLabel);
   }
 
   @Post('apps/:app/deployments/:dep/release/:label/confirm')
@@ -210,8 +212,8 @@ export class ManagementController {
   }
 
   @Get('apps/:app/deployments/:dep/history')
-  history(@Param('app') app: string, @Param('dep') dep: string) {
-    return this.mgmt.history(app, dep);
+  history(@Param('app') app: string, @Param('dep') dep: string, @Query('stage') stage?: string) {
+    return this.mgmt.history(app, dep, stage === '1');
   }
 
   @Get('apps/:app/deployments/:dep/metrics')

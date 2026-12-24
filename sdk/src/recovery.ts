@@ -6,7 +6,8 @@ export type Retry = { label: string; opened: boolean; exhausted: boolean };
 type Reason = 'verification' | 'storage' | 'network' | 'timeout' | 'expired' | 'preparation';
 export type Receipt =
   | { type: 'download'; subject: string; bytes: number; saved: number }
-  | { type: 'ready' | 'crash'; subject: string }
+  | { type: 'ready' | 'runtimeFailure'; subject: string }
+  | { type: 'crash'; subject: string; fallbackLabel?: string }
   | { type: 'rejected'; subject: string; delivery: 'waiting' | 'exhausted'; reason: Reason };
 
 export function failureReason(error: unknown, transfer: Transfer, fallback: Reason): Reason {
@@ -71,7 +72,15 @@ function receipts(s: Journal): Receipt[] {
   for (const r of s.reports.slice(-6)) {
     if (typeof r?.subject !== 'string' || !/^v[1-9][0-9]{0,12}$/.test(r.subject)) continue;
     const { type, subject } = r;
-    if (type === 'ready' || type === 'crash') result.push({ type, subject });
+    if (type === 'ready' || type === 'runtimeFailure') result.push({ type, subject });
+    if (type === 'crash') {
+      const fallbackLabel = r.fallbackLabel;
+      result.push(
+        typeof fallbackLabel === 'string' && /^(?:binary|v[1-9][0-9]{0,12})$/.test(fallbackLabel)
+          ? { type, subject, fallbackLabel }
+          : { type, subject },
+      );
+    }
     if (type === 'download' && Number.isSafeInteger(r.bytes) && Number.isSafeInteger(r.saved))
       result.push({ type, subject, bytes: r.bytes, saved: r.saved });
     if (
@@ -139,17 +148,26 @@ export function createReports(hooks: ReportHooks) {
     // At most one background request at a time. A single write removes the
     // acknowledged prefix without dropping concurrent journal changes.
     async function drain() {
-      const sent = new Set<string>();
-      for (const report of receipts(s)) {
-        if (!(await hooks.send(report))) break;
-        sent.add(key(report));
-      }
-      if (sent.size)
+      let batch = receipts(s);
+      while (batch.length) {
+        const sent = new Set<string>();
+        for (const report of batch) {
+          if (!(await hooks.send(report))) break;
+          sent.add(key(report));
+        }
+        if (!sent.size) break;
+
+        const complete = batch.every((r) => sent.has(key(r)));
+        batch = [];
         await hooks.update((current) => {
           const remaining = receipts(current).filter((r) => !sent.has(key(r)));
           if (remaining.length) current.reports = remaining;
           else delete current.reports;
+          // Pick up a failure queued while ready was in flight. Never
+          // retry a failed request in a tight loop.
+          if (complete) batch = remaining;
         });
+      }
       return true;
     }
     void hooks.track(

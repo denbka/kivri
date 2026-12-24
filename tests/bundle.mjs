@@ -37,6 +37,9 @@ test('bundle edits preview, require consent, keep a revision guard and preserve 
   assert.match(stdout, /No changes saved/);
   assert.deepEqual(await show(), before);
 
+  await assert.rejects(run(...update, '-y'), /403/);
+  assert.deepEqual(await show(), before);
+  env.CODEPUSH_ACCESS_KEY = await scoped('editor', 'operator');
   const changed = await run(...update, '-y');
   assert(changed.applied && changed.bundle.isMandatory);
   assert.equal(changed.bundle.rollout, 25);
@@ -151,10 +154,11 @@ test('bundle search filters before limiting and invalid changes never touch a re
 
 // E2E CLI-38
 test('bundle edits keep a concurrent operator’s change between history and submission', async (t) => {
-  const { run, appKey, server, env } = await appProject(t);
+  const { run, appKey, server, env, scoped } = await appProject(t);
   env.CODEPUSH_PRIVATE_KEY_PATH = appKey.key;
   const { label } = await run('deploy', '-r', '5');
   const { bundle } = await run('bundle', 'show', label);
+  env.CODEPUSH_ACCESS_KEY = await scoped('editor', 'operator');
   const updated = await run('bundle', 'update', label, '-m', 'Another operator', '-y');
   assert.equal(updated.bundle.revision, bundle.revision + 1);
 

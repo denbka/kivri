@@ -1,10 +1,14 @@
 import test from 'node:test';
+import { isolated } from './fixtures/isolated.mjs';
+import { checkLocalDatabase } from '../cli/src/local/state.mjs';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -112,6 +116,102 @@ class MainApplication {
   return { root, home, app, read, put, run, env };
 }
 
+// E2E PROJECT-11
+test('connect configures both Staging hosts with independent keys, one plan and a pinned login', async (t) => {
+  const { put, read, home, run, env, app } = fixture(t);
+  const { server, admin, db, manage, config } = await isolated(t, { empty: true });
+  process.env.PUBLIC_BASE_URL = server;
+  env.CODEPUSH_SERVER_URL = server;
+  env.CODEPUSH_ACCESS_KEY = admin;
+  const project = await manage(
+    'project',
+    'add',
+    'Timer',
+    '--set',
+    JSON.stringify([
+      { platform: 'ios', name: 'Timer-iOS' },
+      { platform: 'android', name: 'Timer-Android' },
+    ]),
+  );
+  const pkg = JSON.parse(read('package.json'));
+  pkg.dependencies['@kivri/react-native-sdk'] = 'test';
+  put('package.json', pkg);
+  put('node_modules/@kivri/react-native-sdk/package.json', {
+    name: '@kivri/react-native-sdk',
+    nowPush: { deviceApi: true, localInit: true, delivery: true },
+  });
+  const args = ['connect', project.id, '--allow-local-http', '--delivery', 'startup,foreground'];
+  await assert.rejects(run('connect', project.id, '--dry-run'), /HTTPS/);
+  await assert.rejects(run(...args, '--dry-run=false'), /Omit/);
+  await assert.rejects(run(...args, '--register', '--revision', '2'), /Project changed/);
+  await assert.rejects(
+    run(...args, '--register', '--deployment', 'Production'),
+    /Unexpected option/,
+  );
+  await assert.rejects(run(...args), /--register/);
+  const plan = await run(...args, '--register', '--revision', '1', '--dry-run');
+  assert.equal(plan.targets.length, 2);
+  assert(!existsSync(join(home, '.kivri')));
+  assert.equal(read('index.js'), entry);
+  assert(!existsSync(app('nowpush.config.json')));
+  assert.equal(await db.event.count(), 0);
+  assert.equal(await db.app.count({ where: { signingKeyId: { not: null } } }), 0);
+  await assert.rejects(run(...args, '--register', '--revision', '1'), /--device-server/);
+  const pins = [
+    '--revision',
+    String(plan.revision),
+    '--server',
+    plan.server,
+    '--device-server',
+    plan.deviceServer,
+    '--config-key-id',
+    plan.configKeyId,
+  ];
+  for (const [index, value, error] of [
+    [3, server + '/other', /Management server/],
+    [5, server + '/other', /Device URL/],
+    [7, 'other', /Configuration key/],
+  ]) {
+    await assert.rejects(run(...args, '--register', ...pins.with(index, value)), error);
+  }
+  assert(!existsSync(join(home, '.kivri')));
+  assert.equal(await db.app.count({ where: { signingKeyId: { not: null } } }), 0);
+  const result = await run(...args, '--register', ...pins);
+  const profiles = JSON.parse(read('nowpush.config.json'));
+  assert.equal(profiles.ios.appVersion, '1.2.3');
+  assert.equal(profiles.android.appVersion, '2.0.0');
+  assert.notEqual(profiles.ios.publicKey, profiles.android.publicKey);
+  assert.notEqual(profiles.ios.runtime, profiles.android.runtime);
+  const log = JSON.stringify([plan, result]);
+  for (const p of ['ios', 'android']) {
+    const profile = profiles[p];
+    assert.equal(profile.deployment, 'Staging');
+    assert.equal(profile.server, server);
+    assert.deepEqual(profile.delivery, { startup: true, foreground: true });
+    assert.equal(profile.configPublicKey.trim(), config.publicKey);
+    const target = await db.deployment.findUniqueOrThrow({
+      where: { key: profile.deploymentKey },
+      include: { app: true },
+    });
+    assert.equal(target.name, 'Staging');
+    assert.equal(target.app.name, profile.app);
+    assert.equal(target.app.signingPublicKey.trim(), profile.publicKey.trim());
+    assert(!log.includes(profile.deploymentKey));
+  }
+  assert(!log.includes(admin));
+  assert(!read('nowpush.config.json').includes('PRIVATE KEY'));
+  assert(!read('nowpush.config.json').includes(admin));
+  assert.match(read(swift), /NowPush.prepareBundleURL/);
+  assert.match(read(kotlin), /NowPushReactHost.create/);
+  assert.match(read('index.js'), /withNowPush/);
+  assert.equal((await run('deploy', '--plan')).targets.length, 2);
+  await assert.rejects(run(...args, '--register', ...pins), /Project changed/);
+  await assert.rejects(run(...args, '--dry-run'), /Already connected/);
+  env.CODEPUSH_SERVER_URL = server + '/other';
+  await assert.rejects(run('deploy', '-p', 'ios'), /management server changed/);
+  assert.equal(await db.release.count(), 0);
+});
+
 // E2E LOCAL-01
 test('init plans the local console and two native profiles without touching the app or HOME', async (t) => {
   const { home, app, read, put, run } = fixture(t);
@@ -180,6 +280,32 @@ test('a busy port leaves a clean first installation for retry', async (t) => {
   assert.equal(read('index.js'), entry);
 });
 
+// E2E LOCAL-14
+test('local database and journals must remain private on restart', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'kivri-sqlite-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = join(dir, 'local.db');
+  checkLocalDatabase(dir, true);
+  assert.throws(() => checkLocalDatabase(dir, false), /database state/);
+  writeFileSync(db + '-wal', 'retained', { mode: 0o600 });
+  assert.throws(() => checkLocalDatabase(dir, true), /journal/);
+  writeFileSync(db, 'fixture', { mode: 0o600 });
+  checkLocalDatabase(dir, false);
+  assert.throws(() => checkLocalDatabase(dir, true), /database state/);
+  if (process.getuid) {
+    chmodSync(db + '-wal', 0o640);
+    assert.throws(() => checkLocalDatabase(dir, false), /owner-only/);
+    chmodSync(db + '-wal', 0o600);
+  }
+  linkSync(db + '-wal', db + '-journal');
+  assert.throws(() => checkLocalDatabase(dir, false), /unlinked/);
+  rmSync(db + '-journal');
+  symlinkSync(db, db + '-shm');
+  assert.throws(() => checkLocalDatabase(dir, false), /unlinked/);
+  assert.equal(readFileSync(db + '-wal', 'utf8'), 'retained');
+  assert.equal(readFileSync(db, 'utf8'), 'fixture');
+});
+
 // E2E LOCAL-02 LOCAL-03 LOCAL-08
 test('two paths install and check a console, SDK, signed push and a reusable scoped service', async (t) => {
   const { root, home, app, put, read, run } = fixture(t);
@@ -222,6 +348,16 @@ test('two paths install and check a console, SDK, signed push and a reusable sco
     );
   }
   const get = async (path, options = {}) => fetch(result.adminUrl + path, options);
+  for (const role of ['ci', 'operator']) {
+    const file = join(result.adminKeyFile, '..', 'ios.' + role);
+    const key = readFileSync(file, 'utf8').trim();
+    assert(!config.includes(key) && !JSON.stringify(result).includes(key));
+    const me = await (
+      await get('/api/management/me', { headers: { authorization: 'Bearer ' + key } })
+    ).json();
+    assert.equal(me.role, role);
+    assert.deepEqual(me.scope, { app: profiles.ios.app, deployments: ['Staging'] });
+  }
   assert.equal((await get('/')).status, 200);
   assert.equal((await get('/api/management/apps')).status, 401);
   assert.equal((await get('/', { headers: { origin: 'https://other.invalid' } })).status, 403);
@@ -253,6 +389,13 @@ test('two paths install and check a console, SDK, signed push and a reusable sco
   await run('init', '--stop');
   await assert.rejects(run('init', '--check'), /stopped|running/);
   await assert.rejects(push(), /stopped|running/);
+  const journal = join(dirname(result.adminKeyFile), 'local.db-journal');
+  const marker = join(home, 'unrelated-file');
+  writeFileSync(marker, 'unrelated', { mode: 0o600 });
+  symlinkSync(marker, journal);
+  await assert.rejects(run('init', '../console', '.'), /unlinked/);
+  assert.equal(readFileSync(marker, 'utf8'), 'unrelated');
+  rmSync(journal);
   const restart = await run('init', '../console', '.');
   assert.equal(restart.adminUrl, result.adminUrl);
   assert.equal(restart.deviceUrl, result.deviceUrl);

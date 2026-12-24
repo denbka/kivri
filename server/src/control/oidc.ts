@@ -21,6 +21,7 @@ import type { Principal } from '../common/auth.guard';
 
 const flowName = '__Host-now-flow';
 const sessionName = '__Host-now-session';
+const sessionLimit = 5 * 60 * 1000;
 const cookieOpts = { httpOnly: true, secure: true, sameSite: 'lax' as const, path: '/' };
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 const cookie = (req: Request, name: string) => {
@@ -92,8 +93,9 @@ function configuration() {
     !Object.entries(groups).every(([key, grant]) => key.trim() && roles.has(grant.role))
   )
     throw new Error('Set OIDC_GROUP_ROLES to a JSON object mapping groups to roles');
+  // Include session policy so a shorter lifetime also retires older cookies.
   const realm = createHmac('sha256', secret)
-    .update(JSON.stringify([issuer, id, admin, groups]))
+    .update(JSON.stringify([issuer, id, admin, groups, sessionLimit]))
     .digest('hex');
   return {
     provider,
@@ -274,7 +276,7 @@ export class Oidc {
     const role = grant.role;
     const scope = grant.scope ? JSON.stringify(grant.scope) : null;
     const token = randomBytes(32).toString('base64url');
-    const maxAge = Math.min(15 * 60 * 1000, claims.exp * 1000 - Date.now());
+    const maxAge = Math.min(sessionLimit, claims.exp * 1000 - Date.now());
     if (maxAge <= 0) throw new UnauthorizedException('Expired identity');
     const old = cookie(req, sessionName);
     await this.db.$transaction(async (tx) => {

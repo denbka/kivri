@@ -41,7 +41,10 @@ const operations = [
   'retryDelivery',
 ];
 const ciActions = [
-  ...operations,
+  // CI can submit signed artifacts, never edit a live rollout or its safeguards.
+  'preview',
+  'publishModule',
+  'release',
   'history',
   'metrics',
   'list',
@@ -62,6 +65,7 @@ const ciActions = [
 ];
 const adminOnly = [
   'createProject',
+  'registerProjectKeys',
   'renameProject',
   'addPlatform',
   'detachPlatform',
@@ -83,11 +87,13 @@ export class AdminAuthGuard implements CanActivate {
   private async identify(req: Request): Promise<Principal | null> {
     if (req.header('X-Now-Session')) return this.oidc.identify(req);
     const token = /^Bearer\s+([^\s]+)$/i.exec(req.header('authorization')?.trim() ?? '')?.[1];
-    if (!token || !process.env.ADMIN_ACCESS_KEY) return null;
+    const bootstrap = process.env.ADMIN_ACCESS_KEY;
+    const disabled = process.env.DISABLE_BOOTSTRAP_KEY === 'true';
+    if (!token || (!disabled && !bootstrap)) return null;
     const hash = tokenHash(token);
     const matches = (value: string) =>
       timingSafeEqual(Buffer.from(hash), Buffer.from(tokenHash(value)));
-    if (matches(process.env.ADMIN_ACCESS_KEY))
+    if (!disabled && bootstrap && matches(bootstrap))
       return { id: 'bootstrap', name: 'Bootstrap', role: 'admin' };
     if (process.env.CI_ACCESS_KEY && matches(process.env.CI_ACCESS_KEY))
       return { id: 'ci', name: 'CI', role: 'ci' };

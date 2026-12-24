@@ -18,12 +18,12 @@ async function request(server, path, options = {}) {
     if (res.ok) return path === '/' ? await res.text() : await res.json();
   } catch {}
   throw new CheckError(
-    'Local check failed for ' + path + '. Check the running service and local keys.',
+    'Connection check failed for ' + path + '. Check the device URL, server and keys.',
   );
 }
 
 // Probe only the settings route. No release, download, trial or ready event.
-async function signedConfig(profile, platform) {
+export async function signedConfig(profile, platform) {
   const query = {
     deploymentKey: profile.deploymentKey,
     clientUniqueId: 'kivri-init',

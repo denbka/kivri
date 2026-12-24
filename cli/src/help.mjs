@@ -30,9 +30,10 @@ For offline signing, fetch artifacts first and supply --artifacts with --out.
 export const HELP = `Kivri — signed React Native updates
 
   kivri init --dry-run        Preview local setup
-  kivri init                  Connect this app to Staging
+  kivri init                  Create local Staging
+  kivri connect ID --dry-run  Preview Console setup
   kivri deploy --plan         Inspect targets without building
-  kivri deploy -p ios         Sign and submit an update
+  kivri deploy -p ios         Sign and submit
   kivri bundle list -p ios    Check releases
   kivri console               Start the local Console
 
@@ -172,13 +173,21 @@ ${CONSOLE_HELP}
 ${PUSH_HELP}
 
   kivri --version [--json]
-  kivri login --server <url> --key-stdin  (or --key <token>)
+  kivri login --server <url> [--key-stdin]
+      Verify the key via a hidden prompt or --key-stdin. Save only the server URL.
   kivri whoami
   kivri doctor [app deployment] [-p ios|android] [--runtime id] [-t version]
       [--project-dir .] [--public-key PEM] [--config-public-key PEM] [--policy @policy.json] [-k PEM] [--strict] [--json]
   kivri fingerprint -p ios|android [--project-dir .] [--record] [--json]
       Pin a binary digest in CI with --expected-fingerprint SHA256 for fingerprint, doctor or release.
   kivri compare <app> <deployment> [--label v42] [--baseline v41] [--days 7]
+  kivri connect <project-id> [-p ios|android] [--revision N] [--register] [--dry-run]
+      [--project-dir .] [-t <version>] [--delivery startup,foreground] [--allow-local-http]
+      Apply with --server URL --device-server URL --config-key-id ID --revision N from Console.
+      Selects Staging for the visible project platforms. Verify the device URL and
+      config key before applying. --register lets an admin set the first signing
+      keys for empty apps. Keep ~/.kivri/keys private and backed up.
+      Use --allow-local-http only with a loopback test server. Rebuild in Release.
   kivri init [<admin-dir> <app-dir>] [-p ios|android] [-t <version>] [--name Wallet]
       [--admin-dir <dir>] [--project-dir <dir>] [--port <admin>] [--device-port <devices>]
       [--dry-run | --check | --stop | --undo]
@@ -207,6 +216,8 @@ ${moduleUsage}
   kivri protection <app> <deployment> [--set true|false]
   kivri review <app> <deployment> <label> approve|reject --revision N
   kivri rollout <app> <deployment> <label> --set '<json|@file|null>'
+  kivri rollout <app> <deployment> <label> start --set '<json|@file>' --revision N
+      Activate a paused upload with an enabled plan in one reviewed change.
   kivri integrations <app> <deployment> [--set <json|@file>]
   kivri integrations <app> <deployment> test <channel>
   kivri deliveries <app> <deployment> [retry <id>]
@@ -237,9 +248,11 @@ ${releaseHelp}
 
   kivri promote <app> <source> <target> [--expected-hash SHA256] [--expected-label vN] [--rollout N] [--mandatory] [--description "..."]
   kivri rollback <app> <deployment> [--target vN] [--expected-hash SHA256]
+      [--expected-label CURRENT] [--interactive]
       [-k <pem> | --kms-key-id ARN] [--project-dir .] [-p ios|android]
       [--sequence N] [--ttl-hours N] [--out proof.jwt] [--source-public-key prior.pem]
       For signed releases, use the app checkout to reuse its key. Verify the source hash first.
+      --interactive confirms a signed rollback with --expected-label and --expected-hash.
   kivri patch <app> <deployment> <label> [--disabled|--enabled] [--mandatory|--optional] [--rollout N]
 
   kivri upload <app> <deployment> <zip> [--info @package.json] [--expected-hash SHA256]
@@ -253,7 +266,7 @@ ${releaseHelp}
   kivri metrics <app> <deployment>
 
 Use --json for machine-readable management responses.
-Config is read from ~/.kivri.json or the CODEPUSH_SERVER_URL and CODEPUSH_ACCESS_KEY pair.
+Commands prompt for a key for the server in ~/.kivri.json. CI sets CODEPUSH_SERVER_URL and CODEPUSH_ACCESS_KEY together.
 `;
 
 export function helpFor(topic) {

@@ -38,6 +38,7 @@ const BUNDLE_LONG = {
   message: 'description',
 };
 const BOOLEAN = new Set([
+  'register',
   'yes',
   'plan',
   'interactive',
@@ -169,6 +170,22 @@ const commands = {
       'undo',
     ],
   ],
+  connect: [
+    1,
+    [
+      'platform',
+      'project-dir',
+      'target-binary-version',
+      'delivery',
+      'dry-run',
+      'allow-local-http',
+      'register',
+      'revision',
+      'server',
+      'device-server',
+      'config-key-id',
+    ],
+  ],
   push: [2, [...releaseOptions, 'deployment']],
   deploy: [0, [...releaseOptions, 'deployment', 'app', 'plan', 'interactive']],
   bundle: [2, selection],
@@ -203,6 +220,8 @@ const commands = {
     [
       'target',
       'expected-hash',
+      'expected-label',
+      'interactive',
       'source-public-key',
       'private-key-path',
       'kms-key-id',
@@ -259,6 +278,7 @@ const otherOptions = new Set([
   'label',
   'baseline',
 ]);
+otherOptions.delete('register');
 otherOptions.delete('yes');
 otherOptions.delete('stop');
 otherOptions.delete('check');
@@ -301,7 +321,7 @@ export function validateArgs(cmd, { positionals, flags, duplicate }) {
       throw new CheckError('Invalid boolean --' + option);
     flags[option] = value === true || value === 'true' || value === '1';
     if (
-      ['deploy', 'console', 'bundle'].includes(cmd) &&
+      ['deploy', 'console', 'bundle', 'connect'].includes(cmd) &&
       !flags[option] &&
       ['dry-run', 'plan', 'interactive', 'offline', 'preview', 'stop', 'check', 'yes'].includes(
         option,

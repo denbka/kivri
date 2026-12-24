@@ -3,6 +3,45 @@ import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { isolated } from './fixtures/isolated.mjs';
 
+// E2E PROJECT-12
+test('initial project key registration is admin-only and atomic across apps', async (t) => {
+  const { db, manage, request, admin, config, signer } = await isolated(t, { empty: true });
+  const project = await manage(
+    'project',
+    'add',
+    'Example',
+    '--set',
+    JSON.stringify([
+      { platform: 'ios', name: 'Timer-iOS' },
+      { platform: 'android', name: 'Timer-Android' },
+    ]),
+  );
+  const [a, b] = await db.app.findMany({ orderBy: { name: 'asc' } });
+  const first = { appId: a.id, publicKey: signer('a').publicKey };
+  const second = { appId: b.id, publicKey: signer('b').publicKey };
+  const register = async (keys, revision = 1, token = admin) =>
+    (await request(token, 'projects/' + project.id + '/signing', 'POST', { revision, keys }))
+      .status;
+  const operator = (await manage('keys', 'create', 'test', '--role', 'operator')).token;
+  assert.equal(await register([first], 1, operator), 403);
+  assert.equal(await register([first], 2), 409);
+  assert.equal(await register([first, { ...second, appId: 'wrong' }]), 400);
+  assert.equal(await register([first, { ...second, publicKey: first.publicKey }]), 400);
+  assert.equal(await register([first, { ...second, publicKey: config.publicKey }]), 400);
+  assert.equal(await db.app.count({ where: { signingKeyId: { not: null } } }), 0);
+  assert.equal(await register([second]), 201);
+  assert.equal(
+    await register([first, { ...second, publicKey: signer('new').publicKey }], 2),
+    409,
+  );
+  assert.equal(await db.app.count({ where: { signingKeyId: { not: null } } }), 1);
+  assert.equal(await register([first], 2), 201);
+  assert.equal(
+    (await db.app.findUnique({ where: { id: b.id } })).signingPublicKey.trim(),
+    second.publicKey,
+  );
+});
+
 // E2E PROJECT-01 PROJECT-02 PROJECT-03
 test('project lifecycle, atomic platform provisioning, scoped metrics and safe removal', async (t) => {
   const { db, manage, scoped, cli, options } = await isolated(t);
@@ -86,6 +125,39 @@ test('project lifecycle, atomic platform provisioning, scoped metrics and safe r
       clientUniqueId: 'secret-device',
     },
   });
+  // E2E PROJECT-07
+  for (const [deploymentId, key] of [
+    [dep.id, 'pay'],
+    [hidden.id, 'private-flag'],
+  ]) {
+    await db.settingChange.create({
+      data: {
+        deploymentId,
+        key,
+        author: 'fixture',
+        revision: 1,
+        status: 'pending',
+        after: 'hidden-rule',
+      },
+    });
+  }
+  await db.statusReport.createMany({
+    data: [
+      { deploymentId: hidden.id, label: 'v1', status: 'DeploymentSucceeded' },
+      {
+        deploymentId: dep.id,
+        label: 'v1',
+        status: 'Downloaded',
+        createdAt: new Date(Date.now() - 2 * 86400000),
+      },
+      {
+        deploymentId: dep.id,
+        label: 'v1',
+        status: 'DeploymentSucceeded',
+        createdAt: new Date(Date.now() - 2 * 86400000),
+      },
+    ],
+  });
   const data = await viewer('project', 'ls', '--days', '1');
   assert.equal(data.capacity, null);
   assert.equal(data.projects.length, 1);
@@ -97,7 +169,37 @@ test('project lifecycle, atomic platform provisioning, scoped metrics and safe r
   assert.equal(metrics.devices, 1);
   assert.equal(metrics.failures, 1);
   assert.equal(metrics.stopped, true);
-  for (const text of ['secret-device', 'Hidden', 'Maps', 'Wallet-Android', options.deploymentKey])
+  assert(metrics.protected && metrics.hasReleases && data.apps[0].signingEnabled);
+  assert.equal(metrics.pendingSettings, 1);
+  assert.equal(metrics.series.length, 1);
+  assert.match(metrics.series[0].bucket, /^\d{4}-\d\d-\d\dT\d\d$/);
+  assert.deepEqual(metrics.series[0], {
+    bucket: metrics.series[0].bucket,
+    installs: 0,
+    downloads: 0,
+    failures: 1,
+  });
+  assert.equal(metrics.installs, 0);
+  assert.equal(metrics.downloads, 0);
+  const week = (await viewer('project', 'ls', '--days', '7')).apps[0].deployments[0];
+  assert.equal(week.series.length, 2);
+  assert(week.series.every((row) => /^\d{4}-\d\d-\d\d$/.test(row.bucket)));
+  for (const key of ['downloads', 'installs', 'failures']) {
+    assert.equal(week[key], 1);
+    assert.equal(
+      week.series.reduce((sum, row) => sum + row[key], 0),
+      week[key],
+    );
+  }
+  for (const text of [
+    'private-flag',
+    'hidden-rule',
+    'secret-device',
+    'Hidden',
+    'Maps',
+    'Wallet-Android',
+    options.deploymentKey,
+  ])
     assert(!JSON.stringify(data).includes(text));
   const all = await project('ls');
   assert.equal(
@@ -167,6 +269,7 @@ test('a pending upload keeps the approved signed release visible in the project'
   const dep = result.apps[0].deployments[0];
   assert.deepEqual(dep.active, [{ label: 'v1', runtime: 'ios-1', rollout: 10 }]);
   assert.equal(dep.pending, 1);
+  assert.deepEqual(dep.pendingReleases, [{ label: 'v2', revision: 1 }]);
   assert(result.capacity.totalBytes > 0);
   // Simulate older approval records whose proof has already expired.
   const expired = Buffer.from(JSON.stringify({ ota: { expires: 1 } })).toString('base64url');
@@ -192,4 +295,11 @@ test('a pending upload keeps the approved signed release visible in the project'
   assert.deepEqual((await manage('project', 'ls')).apps[0].deployments[0].active, dep.active);
   await db.release.updateMany({ where: { label: 'v1' }, data: { isDisabled: true } });
   assert.deepEqual((await manage('project', 'ls')).apps[0].deployments[0].active, []);
+});
+
+// E2E PROJECT-10
+test('overview, analytics, comparison and recovery share a UTC day at the reporting boundary', async (t) => {
+  const { db } = await isolated(t);
+  const { checkReportWindow } = await import('./fixtures/report-window.mjs');
+  await checkReportWindow(db, 'TimeWindow');
 });

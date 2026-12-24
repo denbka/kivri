@@ -670,6 +670,9 @@ test('local bundler receives no signing or management variables and has no npx f
   f.env.CODEPUSH_PRIVATE_KEY_PATH = f.key;
   const sensitive = [
     'OIDC_CLIENT_SECRET',
+    'ALERT_DESTINATIONS',
+    'CUSTOM_BUILD_VALUE',
+    'SSH_AUTH_SOCK',
     'AWS_ACCESS_KEY_ID',
     'AWS_SECRET_ACCESS_KEY',
     'AWS_SESSION_TOKEN',
@@ -992,9 +995,10 @@ test('a project build cannot redirect a signed release by replacing a saved logi
   await f.initialize();
   const original = await management(t, f, () => ({}));
   const login = join(f.root, '.kivri.json');
-  write(login, { server: f.env.CODEPUSH_SERVER_URL, key: f.token });
+  write(login, { server: f.env.CODEPUSH_SERVER_URL });
+  chmodSync(login, 0o600);
   const other = await management(t, f, () => ({}));
-  write(join(f.root, 'other.json'), { server: f.env.CODEPUSH_SERVER_URL, key: secret() });
+  write(join(f.root, 'other.json'), { server: f.env.CODEPUSH_SERVER_URL });
   delete f.env.CODEPUSH_SERVER_URL;
   delete f.env.CODEPUSH_ACCESS_KEY;
   write(
@@ -1067,6 +1071,13 @@ test('CI publishing accepts the initialized target and preserves its protected u
     );
     return JSON.parse(stdout);
   };
+  await assert.rejects(
+    promisify(execFile)('bash', ['scripts/publish.sh', '--dry-run', '--offline'], {
+      env: { ...env, PROJECT: 'Wallet' },
+      timeout: 15000,
+    }),
+    (error) => error.code === 1 && /--input/.test(error.stdout),
+  );
   const quick = await publish({ PROJECT: 'Wallet' });
   assert.equal(quick.uploaded, false);
   assert.equal(quick.rollout, 10);

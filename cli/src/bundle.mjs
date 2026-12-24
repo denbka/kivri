@@ -101,7 +101,7 @@ export async function bundle([action, label, baseline], flags, _cmd, json) {
   const scope = { ok: true, app, channel, platform };
   // A bundle dry run reads the same scoped history as an actual change.
   // Never apply the offline build shortcut to these management operations.
-  return withProjectAuth(saved, {}, async () => {
+  return withProjectAuth(saved, { edit: edit && !flags['dry-run'] }, async () => {
     if (saved) checkLink(saved, profile, {});
     const server = resolveAuth().server;
     const path = depPath(app, channel);

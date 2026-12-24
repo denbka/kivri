@@ -18,6 +18,7 @@ import { ensure } from '../device/rules';
 import { ConfigSigner } from './config-signer';
 import { available } from './notifications';
 
+const day = 86400000;
 const fields = {
   id: true,
   name: true,
@@ -43,7 +44,13 @@ export class AccessController {
   @Get('me')
   me(@Actor() actor: Principal) {
     const { configKeyId, configPublicKey } = this.signer;
-    return { ...actor, configKeyId, configPublicKey, integrations: available() };
+    return {
+      ...actor,
+      configKeyId,
+      configPublicKey,
+      deviceServer: process.env.PUBLIC_BASE_URL || null,
+      integrations: available(),
+    };
   }
 
   @Get('audit')
@@ -111,10 +118,13 @@ export class AccessController {
     );
     ensure(['admin', 'operator', 'approver', 'viewer', 'ci'].includes(role), 'Invalid role');
     const scope = parseScope(body.scope, role);
-    const expiry = expiresAt == null ? null : new Date(expiresAt);
+    const now = Date.now();
+    const expiry = expiresAt == null ? new Date(now + 30 * day) : new Date(expiresAt);
     ensure(
-      !expiry || (typeof expiresAt === 'string' && expiry > new Date()),
-      'Expiry must be a future date',
+      (expiresAt == null || typeof expiresAt === 'string') &&
+        expiry.getTime() > now &&
+        expiry.getTime() <= now + 90 * day,
+      'Expiry must be a future date within 90 days',
     );
     const token = issue();
     try {
@@ -139,13 +149,23 @@ export class AccessController {
   async rotateAccessKey(@Param('id') id: string) {
     const token = issue();
     return this.db.$transaction(async (tx) => {
+      const previous = await tx.accessKey.findUnique({
+        where: { id },
+        select: { hash: true, expiresAt: true },
+      });
+      if (!previous) throw new NotFoundException('Active key not found');
+      const now = Date.now();
+      const expiresAt = new Date(
+        Math.min(previous.expiresAt?.getTime() ?? now + 30 * day, now + 90 * day),
+      );
       const changed = await tx.accessKey.updateMany({
         where: {
           id,
+          hash: previous.hash,
           revokedAt: null,
           OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
         },
-        data: { hash: tokenHash(token) },
+        data: { hash: tokenHash(token), expiresAt },
       });
       if (!changed.count) throw new NotFoundException('Active key not found');
       return {

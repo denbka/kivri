@@ -1,3 +1,4 @@
+import { createInterface } from 'node:readline/promises';
 import { verify, createPublicKey } from 'node:crypto';
 import {
   lstatSync,
@@ -9,13 +10,22 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { check, keyDigest, publicDigest } from './checks.mjs';
+import { check, CheckError, keyDigest, publicDigest } from './checks.mjs';
 import { keyDirectory } from './local-files.mjs';
 import { linkedSigner } from './links.mjs';
 import { appPlatform, releasePins, releaseProfiles } from './profiles.mjs';
 import { join, resolve } from 'node:path';
 import { bool, enc, depPath, makeScope, parseJson, percent, showReview } from './arguments.mjs';
-import { api, publicFetch, saveConfig, configPath, resolveAuth } from './config.mjs';
+import {
+  api,
+  publicFetch,
+  saveConfig,
+  withLocalAuth,
+  promptKey,
+  configPath,
+  resolveAuth,
+  endpoint,
+} from './config.mjs';
 import { generateSigningKeys, selectSigner, signContentHash } from './signing.mjs';
 
 function table(rows, columns) {
@@ -34,19 +44,27 @@ function table(rows, columns) {
 
 // ---- auth ------------------------------------------------------------
 
-export async function login(_pos, flags) {
-  const server = flags.server;
+export async function login(pos, flags) {
+  if (pos.length || !flags.server || Object.hasOwn(flags, 'key'))
+    throw new CheckError(
+      'Use kivri login --server <url> with a hidden prompt or --key-stdin. Never pass a key in arguments.',
+    );
+  const server = endpoint(flags.server);
   const stdin = flags['key-stdin'];
-  if (!server || Boolean(stdin) === Boolean(flags.key))
-    throw new Error('usage: kivri login --server <url> (--key-stdin or --key <token>)');
   if (stdin && process.stdin.isTTY)
-    throw new Error('Pipe an access key from your secret manager to --key-stdin');
+    throw new CheckError('Pipe an access key from your secret manager to --key-stdin');
 
-  const key = stdin ? readFileSync(0, 'utf8').replace(/\r?\n$/, '') : flags.key;
-  const path = saveConfig({ server, key });
-  const health = await publicFetch('health', server).catch(() => null);
-  console.log(`saved ${path}`);
-  console.log(`server ${server} → health ${health?.status ?? 'unavailable'}`);
+  const key = stdin ? readFileSync(0, 'utf8').replace(/\r?\n$/, '') : await promptKey(server);
+  const me = await withLocalAuth(server, key, undefined, () => api('management/me'));
+  check(
+    typeof me?.id === 'string' && typeof me?.role === 'string',
+    'Invalid management identity',
+  );
+  const path = saveConfig({ server });
+  console.log(
+    `Verified. Saved only the server URL in ${path}. Commands prompt for a key or use the environment pair.`,
+  );
+  return { ok: true, server };
 }
 
 export async function whoami() {
@@ -165,37 +183,7 @@ export async function keygen([app], flags) {
 
   const dir = flags.out ? resolve(flags.out) : keyDirectory(app, true);
   if (flags.out) mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const privateKeyPath = join(dir, 'codepush-private.pem');
-  const publicKeyPath = join(dir, 'codepush-public.pem');
-  for (const path of [privateKeyPath, publicKeyPath]) {
-    const stat = lstatSync(path, { throwIfNoEntry: false });
-    check(!stat || stat.isFile(), 'Use a directory without linked or special key files.');
-    check(
-      !stat || flags.force,
-      'Key pair already exists. Choose a new location or pass --force to replace it.',
-    );
-  }
-
-  const { publicPem, privatePem } = generateSigningKeys(bits);
-  const signingKeyId = publicDigest(publicPem).slice(0, 16);
-  // Stage both files before replacing either. Never follow a preexisting symlink.
-  const stage = mkdtempSync(join(dir, '.keygen-'));
-  try {
-    const secret = join(stage, 'private.pem');
-    const visible = join(stage, 'public.pem');
-    writeFileSync(secret, privatePem, { flag: 'wx', mode: 0o600 });
-    writeFileSync(visible, publicPem, { flag: 'wx', mode: 0o600 });
-    const install = flags.force ? renameSync : linkSync;
-    install(secret, privateKeyPath);
-    try {
-      install(visible, publicKeyPath);
-    } catch (error) {
-      if (!flags.force) rmSync(privateKeyPath, { force: true });
-      throw error;
-    }
-  } finally {
-    rmSync(stage, { recursive: true, force: true });
-  }
+  const { signingKeyId, publicKeyPath } = writeKeyPair(dir, bits, flags.force);
   console.log(
     'Created RSA-' +
       bits +
@@ -209,6 +197,41 @@ export async function keygen([app], flags) {
       'Use this public key for app signing. init and push can find the pair by app name.',
     );
   else console.log('Use link <project> -k <private-file> to remember the signer after init.');
+  return { signingKeyId, publicKeyPath };
+}
+
+export function writeKeyPair(dir, bits, force = false) {
+  const privateKeyPath = join(dir, 'codepush-private.pem');
+  const publicKeyPath = join(dir, 'codepush-public.pem');
+  for (const path of [privateKeyPath, publicKeyPath]) {
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    check(!stat || stat.isFile(), 'Use a directory without linked or special key files.');
+    check(
+      !stat || force,
+      'Key pair already exists. Choose a new location or pass --force to replace it.',
+    );
+  }
+
+  const { publicPem, privatePem } = generateSigningKeys(bits);
+  const signingKeyId = publicDigest(publicPem).slice(0, 16);
+  // Stage both files before replacing either. Never follow a preexisting symlink.
+  const stage = mkdtempSync(join(dir, '.keygen-'));
+  try {
+    const secret = join(stage, 'private.pem');
+    const visible = join(stage, 'public.pem');
+    writeFileSync(secret, privatePem, { flag: 'wx', mode: 0o600 });
+    writeFileSync(visible, publicPem, { flag: 'wx', mode: 0o600 });
+    const install = force ? renameSync : linkSync;
+    install(secret, privateKeyPath);
+    try {
+      install(visible, publicKeyPath);
+    } catch (error) {
+      if (!force) rmSync(privateKeyPath, { force: true });
+      throw error;
+    }
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
   return { signingKeyId, publicKeyPath };
 }
 
@@ -237,6 +260,21 @@ export async function promote(pos, flags) {
   showReview(rel);
 }
 
+async function confirmRollback(app, dep, current, target) {
+  check(process.stdin.isTTY && process.stdout.isTTY, 'Interactive rollback needs a terminal.');
+  console.log(
+    app + ' / ' + dep + ' · ' + current.label + ' → new mandatory release from ' + target.label,
+  );
+  console.log('100% · ' + target.runtime + ' · ' + target.packageHash);
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await prompt.question('Sign and submit this rollback? [y/N] ');
+    check(/^y(es)?$/i.test(answer.trim()), 'Cancelled. No release created.');
+  } finally {
+    prompt.close();
+  }
+}
+
 export async function rollback(pos, flags) {
   const [appName, depName] = pos;
   if (!appName || !depName) {
@@ -244,6 +282,11 @@ export async function rollback(pos, flags) {
   }
   const path = depPath(appName, depName);
   const releases = await api(path + '/history');
+  const expectedLabel = flags['expected-label'];
+  check(
+    expectedLabel === undefined || releases[0]?.label === expectedLabel,
+    'Latest release changed. Refresh Console and check the rollback target.',
+  );
   const target = flags.target
     ? releases.find((r) => r.label === flags.target)
     : releases
@@ -257,6 +300,16 @@ export async function rollback(pos, flags) {
             r.packageHash !== releases[0].packageHash,
         );
   if (!target) throw new Error('No matching rollback target');
+  if (flags.interactive) {
+    check(
+      !flags.out &&
+        target.runtime &&
+        target !== releases[0] &&
+        expectedLabel &&
+        flags['expected-hash'],
+      'Interactive rollback needs a signed earlier release, --expected-label and --expected-hash. Omit --out.',
+    );
+  }
   if (flags['expected-hash'] !== undefined && flags['expected-hash'] !== target.packageHash)
     throw new Error('Rollback source mismatch');
   if (
@@ -332,6 +385,7 @@ export async function rollback(pos, flags) {
       !pins || pins.includes(keyDigest(signer.publicKey)),
       'The rollback key is not trusted by the local profile.',
     );
+    if (flags.interactive) await confirmRollback(appName, depName, releases[0], target);
     proof = await signContentHash(contentHash, signer, scope);
     if (flags.out) {
       console.log('Signed ' + resolve(flags.out));
@@ -341,7 +395,7 @@ export async function rollback(pos, flags) {
   }
   const rel = await api(path + '/rollback', {
     method: 'POST',
-    json: { targetLabel: target.label, proof },
+    json: { targetLabel: target.label, expectedLabel, proof },
   });
   console.log(`created rollback ${rel.label} for ${depName} from ${rel.originalLabel}`);
   showReview(rel);

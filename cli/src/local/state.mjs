@@ -25,6 +25,21 @@ export function stateDirectory(root, create = false) {
   return dir;
 }
 
+// SQLite may reopen journals left by an interrupted local session. Do not
+// follow links, accept shared files or silently remove recovery data.
+export function checkLocalDatabase(dir, fresh) {
+  const db = join(dir, 'local.db');
+  const present = privatePath(db, false);
+  check(
+    fresh ? !present : present,
+    'Unexpected local database state. Restore the original installation from a trusted backup.',
+  );
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    const journal = privatePath(db + suffix, false);
+    check(!journal || present, 'Unexpected SQLite journal. Restore a trusted local backup.');
+  }
+}
+
 export function readState(dir, filename) {
   const file = join(dir, filename);
   if (!privatePath(file, false)) return;

@@ -121,7 +121,7 @@ test('a named key stays in the user home and signs only for the matching install
 
 // E2E CLI-16
 test('release and signed rollback use the linked key and keep independent approval', async (t) => {
-  const { appKey, run, cli, scoped } = await appProject(t);
+  const { appKey, run, cli, scoped, env } = await appProject(t);
   const review = cli(await scoped('review', 'approver'));
   const target = ['Wallet', 'Prod'];
   await run('link', 'Mobile', '-k', appKey.key);
@@ -140,6 +140,8 @@ test('release and signed rollback use the linked key and keep independent approv
   );
   const rollback = ['rollback', ...target, '--target', first.label, '--sequence', '3'];
   await assert.rejects(run(...rollback, '--expected-hash', second.packageHash), /mismatch/);
+  await assert.rejects(run(...rollback, '--expected-hash', first.packageHash), /403/);
+  env.CODEPUSH_ACCESS_KEY = await scoped('rollback', 'operator');
   const restored = await run(...rollback, '--expected-hash', first.packageHash);
   assert.equal(restored.originalLabel, 'v1');
   assert.equal(restored.packageHash, first.packageHash);

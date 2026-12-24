@@ -44,10 +44,10 @@ async function layout() {
   await act(async () => screen.root.findByProps({ testID: 'timer' }).props.onLayout());
 }
 
-function connected() {
+function connected(label?: string) {
   const ready = jest.fn().mockResolvedValue(undefined);
   const sync = jest.fn().mockResolvedValue({ status: 'current' });
-  start.mockResolvedValue({ ready, sync } as unknown as Client);
+  start.mockResolvedValue({ ready, sync, getConfirmedLabel: () => label } as unknown as Client);
   return { ready, sync };
 }
 
@@ -105,6 +105,16 @@ test('the real SDK hook confirms one usable launch and stages without replacing 
   expect(content()).toContain('25:00');
   expect(ready).toHaveBeenCalledTimes(1);
   expect(start).toHaveBeenCalledWith('private-installation');
+});
+
+test('a pending download keeps the confirmed release label visible', async () => {
+  const { sync } = connected('v6');
+  sync.mockResolvedValueOnce({ status: 'pending', label: 'v7' });
+  await render();
+  await layout();
+  expect(content()).toContain('v6');
+  expect(content()).toContain('v7');
+  expect(content()).not.toContain(words.bundled);
 });
 
 test('background rendering never confirms a trial', async () => {

@@ -1,8 +1,11 @@
+import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
+import { privatePath } from './local-files.mjs';
 import { homedir } from 'node:os';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync, renameSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { check, CheckError } from './checks.mjs';
 
 const CONFIG_PATH = join(homedir(), '.kivri.json');
@@ -15,15 +18,21 @@ export function withLocalAuth(server, key, verify, task) {
 }
 
 export function loadConfig() {
-  if (!existsSync(CONFIG_PATH)) return {};
+  if (!privatePath(CONFIG_PATH, false)) return {};
+  let data;
   try {
-    return JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+    data = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
   } catch {
-    return {};
+    throw new CheckError('Invalid ~/.kivri.json. Run kivri login again.');
   }
+  if (data && Object.hasOwn(data, 'key'))
+    throw new CheckError(
+      'Legacy login contains a stored key. Rotate it and run kivri login again to replace the file.',
+    );
+  return { server: endpoint(data?.server) };
 }
 
-function endpoint(server) {
+export function endpoint(server) {
   const hint = 'Use HTTPS or a loopback URL without credentials, query or fragment';
   if (
     typeof server !== 'string' ||
@@ -48,9 +57,8 @@ function credentials(server, key) {
   return { server: endpoint(server), key };
 }
 
-export function saveConfig({ server, key }) {
-  const next = credentials(server, key);
-  writePrivateJson(CONFIG_PATH, next);
+export function saveConfig({ server }) {
+  writePrivateJson(CONFIG_PATH, { server: endpoint(server) });
   return CONFIG_PATH;
 }
 
@@ -79,12 +87,53 @@ export function resolveAuth({ optional = false } = {}) {
   }
 
   const cfg = loadConfig();
-  if (optional && !cfg.server && !cfg.key) return;
-  if (!cfg.server || !cfg.key)
+  if (optional && !cfg.server) return;
+  if (!cfg.server)
     throw new CheckError(
       'Not configured. Run kivri login or set CODEPUSH_SERVER_URL and CODEPUSH_ACCESS_KEY',
     );
-  return credentials(cfg.server, cfg.key);
+  return cfg;
+}
+
+export async function promptKey(server) {
+  if (!process.stdin.isTTY || !process.stderr.isTTY)
+    throw new CheckError(
+      'Use a terminal or set CODEPUSH_SERVER_URL and CODEPUSH_ACCESS_KEY together.',
+    );
+  // Read through a terminal with echo disabled. Never keep terminal history.
+  const sink = new Writable({
+    write(_chunk, _encoding, done) {
+      done();
+    },
+  });
+  const terminal = createInterface({
+    input: process.stdin,
+    output: sink,
+    terminal: true,
+    historySize: 0,
+  });
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  terminal.once('SIGINT', cancel);
+  terminal.once('close', cancel);
+  try {
+    process.stderr.write('Access key for ' + server + ' (hidden): ');
+    return await terminal.question('', { signal: controller.signal });
+  } catch {
+    throw new Error('Login cancelled.');
+  } finally {
+    terminal.close();
+    process.stderr.write('\n');
+  }
+}
+
+// Concurrent requests in one invocation share one prompt bound to its destination.
+let prompted;
+function interactiveKey(server) {
+  if (!prompted)
+    prompted = { server, key: promptKey(server).then((value) => credentials(server, value).key) };
+  checkServer(prompted.server, server);
+  return prompted.key;
 }
 
 export let lastResult;
@@ -103,10 +152,13 @@ export function checkServer(expected, actual) {
 }
 
 export async function api(path, { method = 'GET', json, form, expectedServer } = {}) {
-  const { server, key, verify } = resolveAuth();
+  const { server, key: suppliedKey, verify } = resolveAuth();
   checkServer(expectedServer, server);
   if (verify) await verify();
-  const headers = { authorization: `Bearer ${key}` };
+  const key = suppliedKey ?? (await interactiveKey(server));
+  // Local Staging checks the instance before every request. Do not retain
+  // a management connection across the synchronous build that follows /me.
+  const headers = { authorization: `Bearer ${key}`, ...(verify ? { connection: 'close' } : {}) };
   let body;
   if (json !== undefined) {
     headers['content-type'] = 'application/json';
@@ -140,7 +192,9 @@ export async function api(path, { method = 'GET', json, form, expectedServer } =
   }
   if (!res.ok) {
     const m = data?.message ?? data?.error ?? data?.raw ?? res.statusText;
-    const message = String(Array.isArray(m) ? m.join(', ') : m).replaceAll(key, '[redacted]');
+    const message = String(Array.isArray(m) ? m.join(', ') : m)
+      .replaceAll(key, '[redacted]')
+      .replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
     throw new Error(`${method} ${path} → ${res.status}: ${message.slice(0, 1000)}`);
   }
   lastResult = data;

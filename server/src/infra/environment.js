@@ -44,7 +44,7 @@ function secretConflicts(env, extraNames = []) {
 function startupProblems(env) {
   const issues = [];
   const strict = env.STRICT_DELIVERY === 'true';
-  if (env.STRICT_DELIVERY && !['true', 'false'].includes(env.STRICT_DELIVERY))
+  if (env.STRICT_DELIVERY !== undefined && !['true', 'false'].includes(env.STRICT_DELIVERY))
     issues.push('STRICT_DELIVERY must be true or false');
 
   if (
@@ -55,14 +55,32 @@ function startupProblems(env) {
       'Use a valid PUBLIC_BASE_URL without credentials, query or fragment. Strict mode requires HTTPS',
     );
 
-  if (strict && (!env.STORAGE_ENCRYPTION_KEY || !/^[!-~]{32,}$/.test(env.ADMIN_ACCESS_KEY ?? '')))
+  const bootstrap = env.DISABLE_BOOTSTRAP_KEY !== 'true';
+  if (
+    strict &&
+    (!env.STORAGE_ENCRYPTION_KEY ||
+      (bootstrap && !/^[!-~]{32,}$/.test(env.ADMIN_ACCESS_KEY ?? '')))
+  )
     issues.push(
       'Strict delivery requires encrypted storage and an admin token of 32+ characters',
     );
 
   if (strict) issues.push(...secretConflicts(env));
-  if (env.REQUIRE_SETTING_REVIEW && !['true', 'false'].includes(env.REQUIRE_SETTING_REVIEW))
-    issues.push('REQUIRE_SETTING_REVIEW must be true or false');
+  for (const flag of [
+    'REQUIRE_SETTING_REVIEW',
+    'REQUIRE_SIGNED_CONFIG',
+    'DISABLE_BOOTSTRAP_KEY',
+  ]) {
+    if (env[flag] !== undefined && !['true', 'false'].includes(env[flag]))
+      issues.push(flag + ' must be true or false');
+  }
+  if (
+    env.REQUIRE_SIGNED_CONFIG === 'true' &&
+    Boolean(env.CONFIG_SIGNING_KEY_FILE) === Boolean(env.CONFIG_SIGNING_KEY_BASE64)
+  )
+    issues.push('Provide exactly one configuration signing key');
+  if (!bootstrap && env.ADMIN_ACCESS_KEY)
+    issues.push('Remove ADMIN_ACCESS_KEY when DISABLE_BOOTSTRAP_KEY=true');
   const replica = env.S3_REPLICA_BUCKET;
   const local = env.PACKAGES_REPLICA_DIR;
   if (replica && local) issues.push('Choose one replica location');

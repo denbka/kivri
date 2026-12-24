@@ -80,7 +80,7 @@ test('flag ownership, expiry, archived settings, signed SDK cohorts and conversi
         })
       ).stdout,
     );
-  const api = async (path, method = 'GET', body, status = 200, token = ci) => {
+  const api = async (path, method = 'GET', body, status = 200, token = operator) => {
     const response = await fetch(server + path, {
       method,
       headers: {
@@ -95,6 +95,16 @@ test('flag ownership, expiry, archived settings, signed SDK cohorts and conversi
   };
   await cli(admin, 'app', 'add', 'Wallet');
   const dep = await cli(admin, 'deployment', 'add', 'Wallet', 'Stage');
+  const { token: operator } = await cli(
+    admin,
+    'keys',
+    'create',
+    'editor',
+    '--role',
+    'operator',
+    '--scope',
+    JSON.stringify({ app: 'Wallet', deployments: ['Stage'] }),
+  );
   const viewer = await cli(admin, 'keys', 'create', 'auditor', '--role', 'viewer');
   const base = '/management/apps/Wallet/deployments/Stage/';
   const path = base + 'settings/';
@@ -110,7 +120,16 @@ test('flag ownership, expiry, archived settings, signed SDK cohorts and conversi
     audience: { tier: ['pilot-attr'] },
   };
   const args = ['settings', 'Wallet', 'Stage'];
-  const first = await cli(ci, ...args, 'beta', '--set', JSON.stringify(spec), '--revision', '0');
+  await api(path + 'beta', 'PUT', { ...spec, revision: 0 }, 403, ci);
+  const first = await cli(
+    operator,
+    ...args,
+    'beta',
+    '--set',
+    JSON.stringify(spec),
+    '--revision',
+    '0',
+  );
   assert.equal(first.revision, 1);
   assert.equal(first.lifecycle.status, 'active');
   assert.equal(first.lifecycle.dueSoon, true);
@@ -309,7 +328,7 @@ test('flag ownership, expiry, archived settings, signed SDK cohorts and conversi
   assert.equal(await db.experimentSample.count(), 0);
   await event(id, { revision: changed.revision });
   assert.equal(await db.experimentSample.count(), 1);
-  await cli(ci, ...args, 'beta', '--remove', '--revision', String(changed.revision));
+  await cli(operator, ...args, 'beta', '--remove', '--revision', String(changed.revision));
   assert.equal(await db.experimentSample.count(), 0);
   assert.equal((await values(id)).beta, undefined);
   await api(path + 'beta/experiment', 'GET', undefined, 404);
@@ -320,7 +339,7 @@ test('flag ownership, expiry, archived settings, signed SDK cohorts and conversi
   await save({ ...spec, experiment: null, revision: again.revision });
   await api(path + 'beta/experiment', 'GET', undefined, 404);
   // E2E FLAG-08
-  const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + ci };
+  const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + operator };
   const raceUrl = server + path + 'race';
   const race = await save({ ...simple, revision: 0 }, 200, 'race');
   const [edit, remove] = await Promise.all([

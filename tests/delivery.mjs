@@ -31,6 +31,7 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
     CONFIG_SIGNING_KEY_FILE: '',
     CONFIG_SIGNING_KEY_BASE64: '',
     REQUIRE_SIGNED_CONFIG: 'false',
+    REQUIRE_SETTING_REVIEW: 'false',
     PORT: String(port),
     LISTEN_HOST: '127.0.0.1',
     PUBLIC_BASE_URL: 'https://test.invalid',
@@ -160,6 +161,7 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
     assert.equal(await resolveUpdate(incompatible), null);
   const first = await resolveUpdate();
   assert.equal(first.label, 'v1');
+  env.CODEPUSH_ACCESS_KEY = admin;
   // E2E OTA-04
   cli(
     'settings',
@@ -315,6 +317,7 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
   );
   assert.equal((await http(review, 'POST', decision, reviewer.token)).status, 201);
   assert.equal((await resolveUpdate({ deploymentKey: prod.key })).label, 'v1');
+  env.CODEPUSH_ACCESS_KEY = admin;
   // E2E OTA-11
   cli('patch', 'Bank', 'Stage', 'v2', '--rollout', '50', '--audience', 'null');
   const check = await resolveUpdate();
@@ -340,7 +343,26 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
   assert.throws(() => cli('promote', 'Bank', 'Stage', 'Prod'), /Auto-stopped/);
   // E2E OTA-13
   assert.equal((await http(prefix + '/rollback', 'POST', { targetLabel: 'v1' })).status, 400);
-  const rb = cli('rollback', 'Bank', 'Stage', '--target', 'v1', '--sequence', '3');
+  const sourceHash = (await (await http(prefix + '/history')).json()).find(
+    (r) => r.label === 'v1',
+  ).packageHash;
+  const rollback = ['rollback', 'Bank', 'Stage', '--target', 'v1', '--sequence', '3'];
+  assert.throws(() => cli(...rollback, '--expected-label', 'v1'), /Latest release changed/);
+  const authorization = join(dir, 'approval.jwt');
+  cli(...rollback, '--out', authorization);
+  const proof = readFileSync(authorization, 'utf8');
+  assert.equal(
+    (await http(prefix + '/rollback', 'POST', { targetLabel: 'v1', expectedLabel: 'v1', proof }))
+      .status,
+    409,
+  );
+  assert.throws(
+    () =>
+      cli(...rollback, '--expected-label', 'v2', '--expected-hash', sourceHash, '--interactive'),
+    /needs a terminal/,
+  );
+  assert.equal(cli('ls', 'Bank', 'Stage').length, 2);
+  const rb = cli(...rollback, '--expected-label', 'v2', '--expected-hash', sourceHash);
   assert.equal(rb.label, 'v3');
   assert.equal((await client.sync()).label, 'v3');
   // E2E OTA-14

@@ -3,8 +3,8 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, lstatSync } from 'node:fs';
-import { check } from './checks.mjs';
-import { join, relative, sep } from 'node:path';
+import { check, sensitiveName } from './checks.mjs';
+import { join, relative, sep, basename } from 'node:path';
 import AdmZip from 'adm-zip';
 
 export const sha256Hex = (data) => createHash('sha256').update(data).digest('hex');
@@ -30,10 +30,27 @@ function manifestHash(entries) {
   return sha256Hex(JSON.stringify(manifest));
 }
 
-export function packageHashOfDir(dir) {
+// Apply the archive limits before copying prepared files or reading a Metro
+// build into memory. Preflight still validates the finished ZIP before signing.
+export function releaseBudget() {
+  let size = 0;
+  let entries = 0;
+  return (path, stat) => {
+    check(!sensitiveName(basename(path)), 'Refusing to package sensitive files.');
+    check(++entries <= 10000, 'Package exceeds 10,000 entries.');
+    if (stat.isDirectory()) return;
+    check(stat.isFile() && stat.nlink === 1, 'Refusing to package linked or special files.');
+    size += stat.size;
+    check(size <= 300 * 1024 * 1024, 'Package exceeds 300 MiB expanded.');
+  };
+}
+
+export function packageHashOfDir(dir, { forRelease = false } = {}) {
   const files = [];
+  const count = forRelease ? releaseBudget() : undefined;
   const walk = (path) => {
     const stat = lstatSync(path);
+    if (path !== dir) count?.(path, stat);
     if (stat.isDirectory()) {
       for (const name of readdirSync(path)) walk(join(path, name));
       return;

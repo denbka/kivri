@@ -152,7 +152,7 @@ npm i -g ./cli          # or: npm link, or run node cli/bin/kivri.mjs
 kivri whoami
 ```
 
-`login` writes `~/.kivri.json` (chmod 600). Alternatively export
+`login` verifies the key and records only the server URL in `~/.kivri.json` (0600). Each authenticated command prompts again. Alternatively export
 `CODEPUSH_SERVER_URL` and `CODEPUSH_ACCESS_KEY` (handy in CI).
 
 ### Create app + deployments

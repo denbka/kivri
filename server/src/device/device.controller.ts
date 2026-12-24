@@ -242,10 +242,14 @@ export class ControlController {
   }
 
   @Get('analytics')
-  async stats(@Param() p: any, @Query('days') raw?: string) {
+  async stats(@Param() p: any, @Query('days') raw?: string, @Query('health') health?: string) {
+    ensure(
+      health === undefined || health === '1',
+      'Use health=1 for distinct installation outcomes',
+    );
     const days = Number(raw ?? 30);
     ensure(Number.isInteger(days) && days >= 1 && days <= 365, 'days must be 1..365');
-    return analytics(this.db, await this.deployment(p), days);
+    return analytics(this.db, await this.deployment(p), days, health === '1');
   }
 }
 

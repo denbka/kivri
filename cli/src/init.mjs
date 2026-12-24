@@ -33,7 +33,7 @@ function enabled(flags, name) {
 
 const publicKey = (file) => publicPem(read(file));
 
-function profile([app, deployment], flags) {
+function profile([app, deployment], flags, pins) {
   if (enabled(flags, 'disabled')) return null;
   if (!validName(app) || !validName(deployment))
     throw new Error('Usage: init <app> <deployment> -p ios|android');
@@ -43,7 +43,7 @@ function profile([app, deployment], flags) {
   if (!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(appVersion))
     throw new Error('Use an exact binary version, e.g. -t 1.0.0');
   const url = deviceEndpoint(required(flags, 'server'), enabled(flags, 'allow-local-http'));
-  const releaseKey = flags['public-key'] ?? managedKey(app, 'public');
+  const releaseKey = pins?.publicKey ?? flags['public-key'] ?? managedKey(app, 'public');
   if (!releaseKey)
     throw new Error('Provide --public-key <PEM> or run keygen <app> for a new app.');
   const config = {
@@ -53,7 +53,8 @@ function profile([app, deployment], flags) {
     runtime,
     appVersion,
     deploymentKey: required(flags, 'deployment-key'),
-    publicKey: publicKey(releaseKey),
+    publicKey: pins ? publicPem(pins.publicKey) : publicKey(releaseKey),
+    ...(pins ? { configPublicKey: publicPem(pins.configPublicKey) } : {}),
     ...(flags['config-public-key']
       ? { configPublicKey: publicKey(required(flags, 'config-public-key')) }
       : {}),
@@ -176,7 +177,7 @@ export function patchHost(code, ios, runtime, prepared) {
   return code.includes('\r\n') ? next.replace(/\n/g, '\r\n') : next;
 }
 
-export async function init(pos, flags, { quiet = false } = {}) {
+export async function init(pos, flags, { quiet = false, pins } = {}) {
   const root = realpathSync(resolve(flags['project-dir'] ?? '.'));
   const platform = required(flags, 'platform');
   if (!['ios', 'android'].includes(platform)) throw new Error('Choose -p ios or -p android');
@@ -210,7 +211,7 @@ export async function init(pos, flags, { quiet = false } = {}) {
     Object.keys(config).some((k) => !['ios', 'android'].includes(k))
   )
     throw new Error('Unrecognized nowpush.config.json');
-  let next = profile(pos, flags);
+  let next = profile(pos, flags, pins);
   const current = config[platform];
   const sameRuntime = next && current?.runtime === next.runtime;
   const pinned = current?.nativeFingerprint !== undefined;

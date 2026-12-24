@@ -3,6 +3,7 @@ import { controlEvents } from '../control/events';
 import { moduleMetrics } from '../modules/telemetry';
 import { Deployment, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { isPostgres, sqlTimestamp } from '../prisma/timestamp';
 import { defaults } from './rules';
 import { sha256Hex } from '../packages/hash.util';
 
@@ -47,10 +48,16 @@ export async function evaluateStop(db: PrismaService, dep: Deployment, label: st
   });
 }
 
-export async function analytics(db: PrismaService, dep: Deployment, days: number) {
-  const since = new Date(Date.now() - days * 86400000);
-  const where = { deploymentId: dep.id, createdAt: { gte: since } };
-  const [reports, events, activity] = await Promise.all([
+export async function analytics(
+  db: PrismaService,
+  dep: Deployment,
+  days: number,
+  includeHealth = false,
+) {
+  const until = new Date();
+  const since = new Date(+until - days * 86400000);
+  const where = { deploymentId: dep.id, createdAt: { gte: since, lte: until } };
+  const [reports, events, activity, health] = await Promise.all([
     db.statusReport.groupBy({ by: ['label', 'status'], where, _count: { _all: true } }),
     db.event.groupBy({
       by: ['type', 'subject', 'variant'],
@@ -66,10 +73,12 @@ export async function analytics(db: PrismaService, dep: Deployment, days: number
       orderBy: { createdAt: 'desc' },
       take: 40,
     }),
+    includeHealth ? outcomes(db, dep.id, null, since, until) : undefined,
   ]);
   const id = dep.id;
-  // Prisma stores UTC timestamps as Unix milliseconds on SQLite and timestamp(3) on PG.
-  const day = /^postgres(ql)?:/.test(process.env.DATABASE_URL || '')
+  const start = sqlTimestamp(since);
+  const end = sqlTimestamp(until);
+  const day = isPostgres()
     ? Prisma.sql`to_char("createdAt", 'YYYY-MM-DD')`
     : Prisma.sql`date("createdAt" / 1000, 'unixepoch')`;
   const [daily, unique, active] = await Promise.all([
@@ -77,14 +86,14 @@ export async function analytics(db: PrismaService, dep: Deployment, days: number
       cast(sum(case when status='Downloaded' then 1 else 0 end) as double precision) as downloads,
       cast(sum(case when status='DeploymentSucceeded' then 1 else 0 end) as double precision) as installs,
       cast(sum(case when status='DeploymentFailed' then 1 else 0 end) as double precision) as failures
-      FROM "StatusReport" WHERE "deploymentId"=${id} AND "createdAt">=${since} GROUP BY day ORDER BY day`,
+      FROM "StatusReport" WHERE "deploymentId"=${id} AND "createdAt" BETWEEN ${start} AND ${end} GROUP BY day ORDER BY day`,
     db.$queryRaw<
       { type: string; subject: string; variant: string | null; devices: number }[]
     >`SELECT type, subject, variant, cast(count(distinct device) as double precision) as devices
-       FROM "Event" WHERE "deploymentId"=${id} AND "createdAt">=${since} GROUP BY type,subject,variant`,
+       FROM "Event" WHERE "deploymentId"=${id} AND "createdAt" BETWEEN ${start} AND ${end} GROUP BY type,subject,variant`,
     db.$queryRaw`SELECT subject, cast(count(*) as double precision) as devices FROM (
        SELECT subject, row_number() over(partition by device order by "createdAt" desc,id desc) as rn
-       FROM "Event" WHERE type='running' AND "deploymentId"=${id} AND "createdAt">=${since}
+       FROM "Event" WHERE type='running' AND "deploymentId"=${id} AND "createdAt" BETWEEN ${start} AND ${end}
      ) AS ranked WHERE rn=1 GROUP BY subject ORDER BY devices DESC`,
   ]);
   const counts = new Map(
@@ -105,6 +114,9 @@ export async function analytics(db: PrismaService, dep: Deployment, days: number
     daily,
     activity,
     active,
+    ...(health && {
+      health: health.map(({ label, devices, failed }) => ({ label, devices, failed })),
+    }),
     reports: reports.map((r) => ({ label: r.label, status: r.status, count: r._count._all })),
     events: counters,
     modules: await moduleMetrics(db, dep.id, counters),

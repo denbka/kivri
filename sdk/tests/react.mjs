@@ -318,8 +318,11 @@ test('unknown state and headless wake cannot confirm a launch, resume keeps the 
 });
 
 test('automatic root stays local in Debug and waits for foreground layout before OTA', async (t) => {
-  const { withNowPush } = await import('../dist/react.js');
+  const { withNowPush, useReportRuntimeFailure } = await import('../dist/react.js');
   const calls = [];
+  let journal = Buffer.from(
+    JSON.stringify({ floor: 2, good: { label: 'v2', sequence: 2 } }),
+  ).toString('base64');
   const listeners = new Set();
   const native = {
     Platform: { OS: 'ios' },
@@ -333,8 +336,10 @@ test('automatic root stays local in Debug and waits for foreground layout before
     },
     NativeModules: {
       NowPush: {
-        async call(op, key) {
+        async call(op, key, value) {
           calls.push([op, key]);
+          if (op === 'read') return journal;
+          if (op === 'write') journal = value;
           if (op === 'installationId') return 'random-installation-id';
           return null;
         },
@@ -357,7 +362,11 @@ test('automatic root stays local in Debug and waits for foreground layout before
       server: 'https://test.invalid',
     },
   };
-  const Root = (props) => React.createElement('Screen', props);
+  let report;
+  const Root = (props) => {
+    report = useReportRuntimeFailure();
+    return React.createElement('Screen', props);
+  };
   assert.equal(withNowPush(Root, profiles, native, true), Root);
   assert.equal(withNowPush(Root, {}, native, false), Root);
 
@@ -367,6 +376,7 @@ test('automatic root stays local in Debug and waits for foreground layout before
     tree = create(React.createElement(App, { screen: 'main' }));
   });
   assert.equal(tree.root.findByType('Screen').props.screen, 'main');
+  assert.equal(await report(), false);
   assert.deepEqual(calls, []);
   const show = async (state) =>
     act(async () => {
@@ -385,6 +395,9 @@ test('automatic root stays local in Debug and waits for foreground layout before
   await show('background');
   await show('active');
   assert.equal(requests.length, 1);
+  assert.equal(await report(), true);
+  assert.equal(requests.at(-1).type, 'runtimeFailure');
+  assert.equal(requests.at(-1).subject, 'v2');
   await act(async () => tree.unmount());
   assert.equal(listeners.size, 0);
 });

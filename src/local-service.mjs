@@ -138,12 +138,15 @@ async function provision({ name, platforms }, port) {
     await manage('apps/' + encodeURIComponent(app) + '/signing', 'PUT', {
       publicKey: text(platform + '.pub'),
     });
-    const { token } = await manage('keys', 'POST', {
-      name: 'Local ' + platform,
-      role: 'ci',
-      scope: { app, deployments: ['Staging'] },
-    });
-    writeFileSync(join(dir, platform + '.ci'), token, { mode: 0o600, flag: 'wx' });
+    // Editing an existing release is a separate operator action, even locally.
+    for (const role of ['ci', 'operator']) {
+      const { token } = await manage('keys', 'POST', {
+        name: 'Local ' + platform + ' ' + role,
+        role,
+        scope: { app, deployments: ['Staging'] },
+      });
+      writeFileSync(join(dir, platform + '.' + role), token, { mode: 0o600, flag: 'wx' });
+    }
     targets.push({ ...target, deploymentKey });
   }
   return targets;

@@ -66,7 +66,7 @@ async function run() {
   phase = 'registering teams and a protected flag';
   await manage(...module('policy'), ...policyArgs, '--revision', '0');
   await manage('setting-review', ...target, '--set', 'true');
-  const flag = await build(
+  const flag = await manage(
     'settings',
     ...target,
     'lessons',
@@ -238,7 +238,7 @@ async function run() {
       { platform: 'android', name: 'Wallet-Android' },
     ]),
   );
-  await build(
+  await manage(
     'settings',
     ...target,
     'lessons',

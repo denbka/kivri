@@ -59,23 +59,22 @@ test('independent stage confirmation is fresh, scoped to a revision and cannot o
     'ios-1',
     '--sequence',
     '1',
+    '--disabled',
   );
   const plan = {
     enabled: true,
     steps: [1, 10, 100],
-    autoLimit: 1,
     minDevices: 1,
     intervalMinutes: 1,
   };
-  await manage(
-    'rollout',
-    ...target,
-    row.label,
-    '--set',
-    JSON.stringify(plan),
-    '--revision',
-    String(row.revision),
-  );
+  const start = ['rollout', ...target, row.label, 'start', '--set', JSON.stringify(plan)];
+  await assert.rejects(manage(...start), /--revision/);
+  await assert.rejects(manage(...start, '--revision', '2'), /latest paused/);
+  const started = await manage(...start, '--revision', String(row.revision));
+  assert.equal(started.isDisabled, false);
+  assert.equal(started.approval, 'pending');
+  assert.equal(started.rollout, 1);
+  await assert.rejects(manage(...start, '--revision', String(started.revision)), /latest paused/);
   await assert.rejects(
     manage('patch', ...target, row.label, '--rollout', '50', '--revision', String(row.revision)),
     /409/,
@@ -83,14 +82,21 @@ test('independent stage confirmation is fresh, scoped to a revision and cannot o
   await reviewer('review', ...target, row.label, 'approve', '--revision', '2');
   const { id, deploymentId } = await db.release.findFirstOrThrow();
   const read = () => db.release.findUniqueOrThrow({ where: { id } });
+  assert.equal(JSON.parse((await read()).automation).autoLimit, 1);
   const now = Date.now();
-  await db.release.update({ where: { id }, data: { stageStartedAt: new Date(now - 120000) } });
-  const signal = () =>
+  // Reload a stored plan from before the automatic ceiling was required.
+  await db.release.update({
+    where: { id },
+    data: { automation: JSON.stringify(plan), stageStartedAt: new Date(now - 120000) },
+  });
+  assert.equal((await manage('ls', ...target))[0].automation.autoLimit, 1);
+  const signal = (createdAt = new Date()) =>
     db.statusReport.create({
       data: {
         deploymentId,
         label: row.label,
         clientUniqueId: 'device',
+        createdAt,
         status: 'DeploymentSucceeded',
       },
     });
@@ -104,9 +110,11 @@ test('independent stage confirmation is fresh, scoped to a revision and cannot o
   await progress(db, new Date(Date.parse(confirmed.expiresAt) + 1));
   assert.equal((await read()).rollout, 1);
   await progress(db);
+  assert.equal((await read()).rollout, 1);
+  await progress(db, new Date(now + 70000));
   assert.equal((await read()).rollout, 10);
   await assert.rejects(reviewer(...confirm), /409/);
-  await signal();
+  await signal(new Date(now + 71000));
   await progress(db, new Date(now + 180000));
   assert.equal((await read()).rollout, 10);
 });
@@ -300,5 +308,57 @@ test('scoped alert destinations, channel isolation, signatures, test and failed 
   assert.equal(messages.at(-1).variant, 'network');
   assert.equal(envelopes.length, start + 1);
   assert.equal(envelopes.at(-1).extra.reason, 'network');
+  assert(!sentry.events.includes('runtimeFailure'));
+  assert(sentry.choices.includes('runtimeFailure'));
+  await event('runtimeFailure');
+  await deliver(db);
+  assert.equal(messages.length, 8);
+  assert.equal(envelopes.length, start + 1);
+  await set({ oncall: ['runtimeFailure'], sentry: ['runtimeFailure'] }, true);
+  await db.event.create({
+    data: {
+      deploymentId: dep.id,
+      subject: 'v2',
+      type: 'runtimeFailure',
+      device: 'private-device',
+    },
+  });
+  await deliver(db);
+  await deliver(db);
+  assert.equal(messages.length, 9);
+  assert.equal(messages.at(-1).type, 'runtimeFailure');
+  assert.equal(envelopes.length, start + 2);
   assert(!JSON.stringify([messages, envelopes]).includes('private-device'));
+});
+
+// E2E SAFE-05
+test('custom deployments, expiring keys and bootstrap retirement keep an independent admin usable', async (t) => {
+  const { request, manage, db, admin } = await isolated(t);
+  const day = 86400000;
+  const before = Date.now();
+  const live = await manage('deployment', 'add', 'Wallet', 'Live');
+  assert.equal(live.protected, true);
+  assert.equal((await manage('deployment', 'add', 'Wallet', 'Staging')).protected, false);
+  const personal = await manage('keys', 'create', 'owner', '--role', 'admin');
+  const expiry = Date.parse(personal.expiresAt);
+  assert.ok(expiry >= before + 30 * day && expiry <= Date.now() + 30 * day);
+  const tooLate = await request(admin, 'keys', 'POST', {
+    name: 'long',
+    role: 'viewer',
+    expiresAt: new Date(before + 91 * day).toISOString(),
+  });
+  assert.equal(tooLate.status, 400);
+  const rotated = await (await request(admin, 'keys/' + personal.id + '/rotate', 'POST')).json();
+  assert.equal(rotated.expiresAt, personal.expiresAt);
+  assert.equal((await request(personal.token, 'me')).status, 401);
+  await db.accessKey.update({ where: { id: personal.id }, data: { expiresAt: null } });
+  const legacy = await (await request(admin, 'keys/' + personal.id + '/rotate', 'POST')).json();
+  assert.ok(
+    Date.parse(legacy.expiresAt) >= before + 30 * day &&
+      Date.parse(legacy.expiresAt) <= Date.now() + 30 * day,
+  );
+  delete process.env.ADMIN_ACCESS_KEY;
+  process.env.DISABLE_BOOTSTRAP_KEY = 'true';
+  assert.equal((await request(admin, 'me')).status, 401);
+  assert.equal((await request(legacy.token, 'keys')).status, 200);
 });

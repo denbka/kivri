@@ -48,7 +48,7 @@ export async function bundleRecovery({ rows, find, recovery, path, server }) {
     return data[key];
   };
   console.log(
-    `${label} · ${days} ${days === 1 ? 'day' : 'days'} · ${n('total')} reporting installs`,
+    `${label} · ${days} ${days === 1 ? 'day' : 'days'} · ${n('total')} reporting ${data.total === 1 ? 'install' : 'installs'}`,
   );
   if (!data.total) return data;
   console.log(
@@ -56,6 +56,10 @@ export async function bundleRecovery({ rows, find, recovery, path, server }) {
       ? `${n('recovered')}/${data.affected} recovered · ${n('same')} on ${label} · ${n('newer')} on newer releases`
       : 'No reported failures.',
   );
+  if (data.runtime !== undefined && n('runtime'))
+    console.log(
+      `${data.runtime} failed after ready · ${n('runtimeRecovered')}/${data.runtime} confirmed a newer release`,
+    );
   console.log(
     `${n('waiting')} waiting · ${n('staged')} ready to launch · ${n('unknown')} unknown`,
   );
@@ -63,7 +67,12 @@ export async function bundleRecovery({ rows, find, recovery, path, server }) {
     check(Object.hasOwn(outcomes, row.status), 'Unexpected recovery status.');
     console.log(
       terminalLine(
-        [row.installation, row.reason || '—', outcomes[row.status], row.version].join('  '),
+        [
+          row.installation,
+          row.reason === 'runtime' ? 'after ready' : row.reason || '—',
+          outcomes[row.status],
+          row.version,
+        ].join('  '),
       ),
     );
   }
