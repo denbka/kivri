@@ -15,4 +15,4 @@ OIDC_ADMIN_ORIGIN=https://admin.example.org
 OIDC_GROUP_ROLES='{"mobile-ops":"operator","reviewers":"approver","support":"viewer"}'
 ```
 
-Jeder Person muss eindeutig eine [Rolle mit Geltungsbereich](/de/docs/access/) zugeordnet sein. Gruppenänderungen greifen bei der nächsten Anmeldung oder nach Sitzungsende, spätestens nach 15 Minuten. Halten Sie Callback-Parameter aus allen Protokollen heraus. Die CLI nutzt weiterhin Zugriffsschlüssel.
+Jeder Person muss eindeutig eine [Rolle mit Geltungsbereich](/de/docs/access/) zugeordnet sein. Gruppenänderungen greifen bei der nächsten Anmeldung oder nach Sitzungsende, spätestens nach 5 Minuten. Halten Sie Callback-Parameter aus allen Protokollen heraus. Die CLI nutzt weiterhin Zugriffsschlüssel.

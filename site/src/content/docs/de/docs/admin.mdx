@@ -3,15 +3,23 @@ title: Console
 description: Prüfen Sie ein Update, verfolgen Sie den Rollout und finden Sie frühere Releases.
 ---
 
-Öffnen Sie in der Demo Wallet-iOS und prüfen Sie v4. Geben Sie 10 % frei, simulieren Sie die nächste Stufe und öffnen Sie **Analysen → Vergleich**. Pausieren Sie die Auslieferung und kehren Sie zu v3 zurück. Wechseln Sie zur unabhängigen Freigabe zu Sam. Dateien, Signaturen, Benachrichtigungen und Messwerte sind simuliert. Beim Neuladen werden die Daten zurückgesetzt. Die Ansicht bleibt erhalten.
+Die Demo öffnet das Projekt Wallet. Wählen Sie unter **Zur Prüfung** das **Release v4** für Wallet-iOS / Production. Geben Sie 10 % frei, simulieren Sie die nächste Stufe und öffnen Sie **Analysen → Vergleich**. Pausieren Sie die Auslieferung und kehren Sie zu v3 zurück. Wechseln Sie zur unabhängigen Freigabe zu Sam. Dateien, Signaturen, Benachrichtigungen und Messwerte sind simuliert. Beim Neuladen werden die Daten zurückgesetzt. Die Ansicht bleibt erhalten.
 
-Starten Sie für einen lokalen Test `npm run demo:console` oder öffnen Sie nach dem [Compose-Start](/de/docs/server/) `http://127.0.0.1:8080`. Melden Sie sich mit einem [persönlichen Schlüssel](/de/docs/access/) oder [Firmenkonto](/de/docs/identity/) an. Halten Sie die Console intern.
+Öffnen Sie in der Demo **Projekte → Transit**, um einen Fehler nach `ready()` nachzuvollziehen. iOS hat v3 schon bestätigt. Wählen Sie unter **Transit-Android / Production** die Aktion **Auf v1 zurücksetzen** und geben Sie v3 als Sam frei. Der Zähler bleibt bei 0 von 1, bis Sie **Start simulieren** wählen. Unter **Wiederherstellung für v2** sehen Sie die Abfolge der Meldungen.
 
-1. Wählen Sie unter [Projekte](/de/docs/projects/) die Plattform. Prüfen Sie App, Deployment und Runtime.
-2. Laden Sie unter **Releases** das signierte ZIP und die Datei `.zip.json` aus der [CI](/de/docs/cli/) hoch. Prüfen Sie Hash, Zielgruppe und Rollout in der Vorschau. Private Schlüssel bleiben in der CI.
+Die Schaltfläche neben dem Seitenpfad blendet die Beschriftungen der Seitenleiste ein. Drücken Sie am Computer `Strg+K` oder `⌘K`, geben Sie einen Projekt- oder App-Namen ein und wählen Sie mit den Pfeiltasten und der Eingabetaste einen Treffer aus. Escape schließt die Suche. Über den Globus ändern Sie die Sprache, über Mond oder Sonne das Design. Auf dem Smartphone finden Sie das Design im Menü.
+
+Starten Sie für einen lokalen Test `npm run demo:console` oder öffnen Sie nach dem [Compose-Start](/de/docs/server/) `http://127.0.0.1:8080`. Melden Sie sich mit einem [persönlichen Schlüssel](/de/docs/access/) oder [Firmenkonto](/de/docs/identity/) an. Halten Sie die Console intern. Die aktuelle Console hält persönliche Schlüssel bis zum Neuladen im Arbeitsspeicher. Die Unternehmensanmeldung nutzt ein HttpOnly-Cookie. Verwenden Sie für die API denselben Host, Port und dasselbe Protokoll wie für die Console, üblicherweise mit `/api`.
+
+[Wählen Sie für das zweite Update den Anfangsanteil](/de/docs/rollout/#manual-rollout-in-console), prüfen Sie die Berichte für das Label und erhöhen Sie den Anteil in der Übersicht. In den Releases finden Sie den signierten Rollback.
+
+Verbinden Sie bei einem neuen Projekt [Staging](/de/docs/cli/#connect-a-console-project) über die Übersicht oder [testen Sie den Timer](/de/docs/sdk/#first-bundle-from-console). Die Übersicht aktualisiert sich automatisch. Kopieren Sie nach der ersten SDK-Anfrage den Befehl für jede Plattform und bestätigen Sie Staging im Terminal. In den ersten 24 Stunden einer aktiven v1 mit 100 % Rollout zeigt die Übersicht, welche App noch einen Neustart benötigt. Erst ein bestätigter Start zählt als Installation.
+
+1. Wählen oder erstellen Sie ein [Projekt](/de/docs/projects/). Wählen Sie in der **Projektübersicht** iOS oder Android und klicken Sie auf **Neues Bundle**. Prüfen Sie App und Deployment. Starten Sie für ein Testgerät mit Staging.
+2. Führen Sie den Befehl in der angebundenen App aus oder laden Sie das signierte ZIP und die Datei `.zip.json` aus der [CI](/de/docs/cli/) hoch. Prüfen Sie Runtime, Hash, Zielgruppe und Rollout in der Vorschau. Private Schlüssel bleiben in der CI.
 3. Ist eine Freigabe erforderlich, teilen Sie den Prüfungslink mit einer anderen Person. Sie muss die konkrete Revision vor der [Auslieferung](/de/docs/rollout/) bestätigen. Paket-Hash und Geltungsbereich sind direkt sichtbar. Unter **Archivdetails** vergleichen Sie den ZIP-Hash mit der CI.
 
-Wählen Sie in einem leeren Deployment **Plan**, **Vorschau**, **Senden** oder **ZIP**. Kopieren Sie den Befehl für die [CLI](/de/docs/cli/#deploy-from-the-app). Die Plattform kommt aus dem Projekt. Für eine eigenständige App wählen Sie sie selbst. Das Senden bestätigen Sie im Terminal. Unter **JSON bearbeiten** können Sie Metadaten eingeben oder korrigieren.
+Wählen Sie unter **Neues Bundle** oder in einem leeren Deployment **Plan**, **Vorschau**, **Senden** oder **ZIP**. Kopieren Sie den Befehl für die [CLI](/de/docs/cli/#deploy-from-the-app). Die Plattform kommt aus dem Projekt. Für eine eigenständige App wählen Sie sie selbst. Das Senden bestätigen Sie im Terminal. Unter **JSON bearbeiten** können Sie Metadaten eingeben oder korrigieren.
 
 ## Aufgaben finden [#find-a-task]
 
@@ -31,11 +39,17 @@ Nutzen Sie die Zurück-Taste im Browser. Ein Link öffnet dieselbe Ansicht. Such
 
 ## Wiederherstellung nach einem Fehler [#recovery-after-a-failure]
 
+Wenn v2 [einen Fehler nach ready() meldet](/de/docs/sdk/#after-ready), bleibt v2 beim Neustart installiert. Prüfen Sie unter **Releases**, ob die Auslieferung läuft, und pausieren Sie diese bei Bedarf. Wählen Sie bei einer kompatiblen Quelle **Auf v1 zurücksetzen** oder veröffentlichen Sie eine Korrektur. Signieren Sie für iOS und Android getrennt. Öffnen Sie auch nach der Veröffentlichung von v3 die **Wiederherstellung für v2**. Der Fortschritt zeigt, wie viele betroffene Installationen im gewählten Zeitraum ein neueres kompatibles signiertes Release bestätigt haben. Eine erneute Bestätigung von v2 zählt nicht.
+
+Die Projektübersicht verlinkt auf den vorherigen Vorfall, solange seine Meldungen im gewählten Zeitraum liegen. **Analysen → Stabilität** zeigt neben den Meldungen die Fehlerquote pro Gerät. Ein Gerät, das v2 bestätigt und später einen Fehler gemeldet hat, zählt dabei einmal als fehlerhaft. Die Zahl unter **Fehler nach ready()** öffnet die Wiederherstellung für dasselbe Release und denselben Zeitraum.
+
+Prüfen Sie nach einem [automatischen Stopp](/de/docs/rollout/#start-paused-and-monitor-a-stage) die Stufe und öffnen Sie die Wiederherstellung. Sobald das frühere Bundle oder `binary` den Aufruf `ready()` erreicht, kann das SDK `fallbackLabel` mit dem Fehlstart melden. Bei älteren Clients ist eine spätere Beobachtung nötig. Rückkehr und Installation einer Korrektur werden getrennt gezählt.
+
 Öffnen Sie **Analysen → Wiederherstellung** oder [rufen Sie den Bericht in der CLI ab](/de/docs/cli/#track-recovery). Wählen Sie Release und Zeitraum. Klappen Sie eine Installation auf, um die Meldungen zu sehen. Der Code gilt nur für dieses Release im gewählten Deployment.
 
 - **Wartet auf Download** bedeutet, dass ein Patch angeboten wurde. Das SDK kann den [Download abschließen](/de/docs/sdk/#delivery-outcomes).
 - **Startbereit** bedeutet, dass der Patch geprüft und gespeichert ist. Der erste Start ist noch offen.
-- **Nach einem Fehler** zeigt fehlgeschlagene Downloads nach dem erneuten Versuch und unbestätigte Starts. Auch das erzwungene Beenden kann ein Rollback auslösen. Der Grund benennt die Phase, etwa Netzwerk oder Prüfung der Signatur.
+- **Nach einem Fehler** zeigt fehlgeschlagene Downloads nach dem erneuten Versuch, unbestätigte Starts und gemeldete Fehler nach ready(). Auch das erzwungene Beenden kann ein Rollback auslösen. Der Grund benennt die Phase, etwa Netzwerk oder Prüfung der Signatur.
 - **Gestartet** erfordert einen bestätigten Start. Dieses und ein neueres kompatibles Release werden getrennt gezählt. Ohne Bestätigung bleibt das Ergebnis offen.
 
 Für den Zeitraum zählt der Eingang beim Server. Downloadfehler beeinflussen den automatischen Stopp bei Startfehlern nicht. Ältere Clients können lediglich einen abgelehnten Versuch melden.

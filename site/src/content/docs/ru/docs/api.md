@@ -40,6 +40,8 @@ const message = JSON.stringify(['now-config-v1', expires, request, values, meta]
 
 ## API управления [#management-api]
 
+`GET /management/me` возвращает `deviceServer` и открытый ключ конфигурации. `POST /management/projects/{projectId}/signing` принимает ревизию проекта `revision` и массив `keys` с одной или двумя парами `appId` и `publicKey`. Только администратор может зарегистрировать первые ключи для приложений со Staging без подписи и релизов. Запись проходит одной транзакцией. При конфликте запросите новый план.
+
 Для закрытых маршрутов `/management/` передайте [ключ с ограниченными правами](/ru/docs/access/) в `Authorization: Bearer <token>`. Путь окружения начинается с `/management/apps/{app}/deployments/{deployment}`. При конфликте ревизий (409) перечитайте состояние. Для `/metrics` нужен отдельный `METRICS_TOKEN`.
 
 Для подписанного релиза используйте `GET /management/apps/{app}/deployments/{deployment}/recovery?label=v1&days=7&group=affected&page=1`. Обязательная метка определяет область действия коротких кодов. Отчёт о [восстановлении](/ru/docs/admin/#recovery-after-a-failure) объединяет сообщения одной установки до разбивки по страницам. Счётчики относятся ко всему периоду. Одна установка может попасть в `delivery` и `launch`. Значение `recovered` равно сумме `same` и `newer`.

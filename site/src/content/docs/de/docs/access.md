@@ -5,14 +5,14 @@ description: Trennen Sie Betrieb, Prüfung und CI. Hinterlegen und wechseln Sie 
 
 ## Persönliche Schlüssel [#personal-keys]
 
-Verwenden Sie den Startschlüssel nur für die Einrichtung. Vergeben Sie eigene Identitäten pro Person und Dienst. Verwahren Sie Zugangsdaten sicher. Die gleichen Rollen sind über die [Unternehmensanmeldung](/de/docs/identity/) verfügbar.
+Verwenden Sie den Startschlüssel nur für die Einrichtung. Vergeben Sie eigene Identitäten pro Person und Dienst. Verwahren Sie Zugangsdaten sicher. Die gleichen Rollen sind über die [Unternehmensanmeldung](/de/docs/identity/) verfügbar. Neue über die API erstellte persönliche und CI-Schlüssel gelten standardmäßig 30, höchstens 90 Tage. Rotation verlängert die Frist nicht. Bisher unbefristete Schlüssel erhalten bei Rotation 30 Tage. Prüfen Sie vorhandene Schlüssel und widerrufen Sie ungenutzte. Testen Sie einen zweiten Admin-Zugang, entfernen Sie `ADMIN_ACCESS_KEY`, setzen Sie `DISABLE_BOOTSTRAP_KEY=true` und starten Sie die API neu.
 
 | Rolle | Rechte |
 | --- | --- |
 | `viewer` | Deployments und Analysen lesen |
 | `operator` | Veröffentlichen, Einstellungen und Rollout ändern |
 | `approver` | Änderungen anderer prüfen |
-| `ci` | Eingeschränkt veröffentlichen, keine Freigabe oder Schlüsselverwaltung |
+| `ci` | Vorschau und Einreichung von Releases und Modulen im erlaubten Bereich. Für Übernahme, Rollback und Änderungen an Einstellungen, Integrationen und Rollout ist ein separater Operator nötig. |
 | `admin` | Globale Verwaltung |
 
 ```sh
@@ -40,7 +40,7 @@ kivri audit --after "$PREVIOUS_NEWEST_ID" --export recent.ndjson
 
 Erzeugen Sie außerhalb der App ein eigenes RSA-Schlüsselpaar mit `kivri keygen --out ~/.config-keys`. Binden Sie die private PEM-Datei unter `CONFIG_SIGNING_KEY_FILE` schreibgeschützt ein oder setzen Sie `CONFIG_SIGNING_KEY_BASE64`. Prüfen Sie den öffentlichen Fingerabdruck unabhängig und übergeben Sie den öffentlichen PEM-Pfad mit `init --config-public-key`.
 
-Aktivieren Sie `REQUIRE_SIGNED_CONFIG=true`, sobald die Clients bereit sind. Jede Anfrage benötigt eine neue Nonce. Signierte Werte gelten fünf Minuten. [Aktualisieren](/de/docs/settings-review/#refresh-on-active-devices) Sie diese rechtzeitig.
+Standardmäßig gilt `REQUIRE_SIGNED_CONFIG=true`. Jede Anfrage benötigt eine neue Nonce. Signierte Werte gelten fünf Minuten. [Aktualisieren](/de/docs/settings-review/#refresh-on-active-devices) Sie diese rechtzeitig.
 
 ## Release-Schlüssel wechseln [#rotate-a-release-key]
 

@@ -7,6 +7,10 @@
 
 [**Try the Console demo**](https://madreir.github.io/kivri/demo/?lang=en) · [Documentation](https://madreir.github.io/kivri/docs/) · [Website](https://madreir.github.io/kivri/) · [React Native SDK](https://www.npmjs.com/package/@kivri/react-native-sdk) · [CLI](https://www.npmjs.com/package/@kivri/cli) · [Releases](https://github.com/madreir/kivri/releases)
 
+[Kivri 0.3.0](releases/v0.3.0.md) adds project setup with `kivri connect`, rollout controls for both platforms and opt-in failure reports after `ready()`. Review the upgrade steps before replacing a server.
+
+From this checkout, [try the first bundle](example/README.md#from-an-empty-console) with `npm run demo:project`. Create a project in an empty Console and turn the blue 25-minute timer green on iOS and Android. This walkthrough uses the CLI, SDK and server from the same checkout.
+
 In a [connected app](https://madreir.github.io/kivri/docs/cli/#deploy-from-the-app), check your target with `kivri deploy --plan`. Preview a signed update with `kivri deploy -p ios --preview`, then submit it with `kivri deploy -p ios`.
 
 - [**Staged rollouts**](https://madreir.github.io/kivri/docs/rollout/) — start with 1% of devices and pause automatically if launch failures rise.

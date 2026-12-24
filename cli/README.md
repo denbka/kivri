@@ -5,15 +5,23 @@ The CLI is available under the [MIT License](LICENSE). The full distribution inc
 Install the [full CLI](https://www.npmjs.com/package/@kivri/cli) with Node 24. In a disposable checkout of a standard React Native npm app, preview the [local Staging setup](https://madreir.github.io/kivri/docs/cli/#local-staging).
 
 ```sh
-npm install -g --ignore-scripts @kivri/cli@0.2.0
+npm install -g --ignore-scripts @kivri/cli@0.3.0
 kivri init --dry-run
 ```
 
 Run `kivri init` and follow the printed Release build steps. Use `init --check` to verify local Staging, `init --stop` to pause or `init --undo` to restore unchanged app files. Refresh dependencies after undo. Keep local profiles out of production. State and keys stay in `~/.kivri/local/`.
 
+Keep the local SQLite database and its journals together in `~/.kivri/local/`. The next start checks for regular files without links and owner-only permissions on Unix. Recover a trusted copy if the state is incomplete. Never discard a journal to force a restart.
+
 If a requested port becomes busy during setup, free it and repeat `init`. The installer reuses the prepared admin files and keys.
 
-You can also install the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.2.0) with `npm install -g --ignore-scripts ./kivri-cli-0.2.0.tgz` after checking `SHA256SUMS`. Use `kivri --help` for a quick start, `kivri deploy --help` for release options and `kivri help all` for every command.
+You can also install the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.3.0) with `npm install -g --ignore-scripts ./kivri-cli-0.3.0.tgz` after checking `SHA256SUMS`. Use `kivri --help` for a quick start, `kivri deploy --help` for release options and `kivri help all` for every command.
+
+## Connect a Console project
+
+Use CLI, Console and server 0.3.0 together for `connect`. In the Console project overview copy the login, preview and connection commands. For a terminal login use `kivri login --server "$MANAGEMENT_URL"` and paste the key at the hidden prompt. In CI inject both environment variables for each command.
+
+`kivri connect "$PROJECT_ID" --dry-run` reads the visible Staging targets and the app's native versions. Verify both URLs, the configuration key ID and the revision independently. Apply with `--server`, `--device-server`, `--config-key-id` and `--revision` from the reviewed Console command. For new, unsigned apps an administrator can use `--register` with the displayed revision. The CLI keeps the independent signing keys under `~/.kivri/keys`. Back them up privately. Rebuild once and use `deploy -p ios -c Staging` or `-p android`. Keep manual `init` for custom hosts, production, module policies and changes to existing profiles.
 
 ## Deploy from the app
 
@@ -62,7 +70,7 @@ kivri bundle recovery v1 -p ios
 kivri bundle recovery v1 -p ios --days 7 --group staged --json
 ```
 
-Omit the label for the latest approved signed release. Choose `--group affected`, `waiting`, `staged` or `unknown`. Use `--page 2` for the next 20 installations. JSON includes the timeline in `recovery.rows`. A successful launch on this release or a newer compatible release confirms recovery. Use the matching server and SDK with automatic startup checks for delivery failures.
+Omit the label for the latest approved signed release. Choose `--group affected`, `waiting`, `staged` or `unknown`. Use `--page 2` for the next 20 installations. JSON includes the timeline in `recovery.rows`. For a reported failure after ready, query the affected label even after rollback. Only a higher compatible signed release confirmed by the same installation counts. JSON includes `runtime` and `runtimeRecovered` inside `recovery`. Use the matching server and SDK with automatic startup checks for delivery failures.
 
 ## Push a signed update
 
@@ -88,6 +96,8 @@ The version targets the installed binary. Omit it to use `appVersion` from `nowp
 
 ## CI and release controls
 
+The protected helper `bash scripts/publish.sh --input ./prepared` requires a separate build job without signing credentials. Local Metro inherits only standard OS paths, locale and runtime variables. Use a prepared bundle for projects requiring additional variables. A scoped CI key can preview and submit artifacts. For promotion, rollback, rollout changes or settings, use a separate operator. An automatic plan with no explicit `autoLimit` stops expansion at its first step.
+
 Set `CODEPUSH_SERVER_URL` to your HTTPS management URL and inject `CODEPUSH_ACCESS_KEY` from your secret manager. Use a scoped key in CI and keep the release signing job separate from uploads.
 
 ```sh
@@ -107,6 +117,24 @@ Production requires a separate identity to approve the latest revision. Review t
 Use `--dry-run --offline` to validate a prepared bundle locally. With `--preview` the server receives metadata, a signed proof and optional synthetic profiles. Neither mode uploads a ZIP. Use `--out update.zip` in a separate signing job to produce a ZIP and JSON sidecar. Upload both with `kivri upload Wallet-iOS Staging update.zip --expected-hash "$REVIEWED_HASH"`. Pin the reviewed package hash from the dry run in a protected job.
 
 For AWS KMS, supply the dedicated RSA key ARN with `--kms-key-id` and omit the private key path. This requires AWS CLI v2. A dry run only calls KMS when explicitly allowed with `--allow-kms-sign`.
+
+To replace v2 with the code from v1, set `SOURCE_HASH` to the verified SHA-256 of v1. Use the command from Console with a matching CLI. Confirm the target at the prompt. A changed latest label cancels the request. For CI omit `--interactive` and retain both checks.
+
+```sh
+kivri rollback Wallet-iOS Staging --target v1 -p ios --expected-label v2 --expected-hash "$SOURCE_HASH" --interactive
+```
+
+## Start a paused release with a plan
+
+Submit from the linked app, then use an operator credential for the start. Check the latest paused label and revision in history before substituting them below. A conflict requires another review of the current state. Protected changes still need approval.
+
+```sh
+npx --no-install kivri deploy -i -p ios --app Wallet-iOS -c Staging --rollout 5 --disabled
+kivri rollout Wallet-iOS Staging v2 start --revision 1 --set \
+  '{"enabled":true,"steps":[5,25,100],"autoLimit":25,"minDevices":50,"intervalMinutes":30,"failurePercent":2}'
+```
+
+The 30-minute interval starts once 50 distinct installations have reported. Failure thresholds can stop delivery before the interval ends. Expansion beyond 25% requires additional approval. [Monitor the stage](../site/src/content/docs/docs/rollout.md#start-paused-and-monitor-a-stage).
 
 ## Hermes patches
 
@@ -140,7 +168,7 @@ kivri experiment Wallet-iOS Production newHome --json
 
 Record the fingerprint with `--record` at binary build time, after native dependency installation. Use `--revision 0` for a new setting and the current revision for updates and removal. A conflict requires a fresh read.
 
-For a local login, pipe the token from your secret manager to `kivri login --server https://admin.example.org/api --key-stdin`. The token stays out of command history. The CLI writes a plaintext, owner-only file in your home directory. Use environment injection in CI.
+For a local login, pipe the token from your secret manager to `kivri login --server https://admin.example.org/api --key-stdin`. The token stays out of command history. The CLI verifies identity and saves only the URL in `~/.kivri.json` (0600). Commands prompt again when needed. Rotate credentials from old files and repeat login. Use environment injection in CI.
 
 ### Protected settings
 

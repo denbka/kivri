@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
+import { checkTestCatalog } from '../../scripts/check-test-catalog.mjs';
 import { checkDiscovery } from './check-discovery.mjs';
 import { checkSearch } from './check-search.mjs';
 import { checkSiteLicenses } from '../../scripts/check-licenses.mjs';
@@ -37,7 +38,20 @@ for (const root of ['site/dist', 'site/dist-docs']) {
     api.paths['/management/apps/{app}/deployments/{deployment}/release/{label}/review'].post,
   );
   const dep = '/management/apps/{app}/deployments/{deployment}';
-  assert(api.paths['/management/projects'].get);
+  const dashboard = api.paths['/management/projects'].get;
+  assert.deepEqual(dashboard.parameters.find((p) => p.name === 'days').schema.enum, [1, 7, 30]);
+  const deployment = api.components.schemas.ProjectApp.properties.deployments.items.properties;
+  assert.equal(deployment.series.maxItems, 31);
+  assert(deployment.pendingSettings && deployment.pendingReleases.items.properties.revision);
+  const setup = api.paths['/management/projects/{projectId}/signing'].post;
+  assert.equal(setup.requestBody.content['application/json'].schema.properties.keys.maxItems, 2);
+  assert.deepEqual(setup.responses['2XX'].content['application/json'].schema.required, [
+    'registered',
+  ]);
+  assert(
+    api.paths['/management/me'].get.responses['2XX'].content['application/json'].schema.properties
+      .deviceServer,
+  );
   assert(api.paths['/management/projects/{projectId}/platforms'].post);
   assert(api.paths['/management/projects/{projectId}/platforms/{appId}'].delete);
   assert(api.paths[dep + '/preview'].post);
@@ -101,11 +115,7 @@ for (const root of ['site/dist', 'site/dist-docs']) {
   checkSearch(root);
   for (const name of [...pages, '404.html']) {
     const html = readFileSync(join(root, name), 'utf8');
-    const expectedOffers =
-      name === 'demo/index.html' || name === '404.html' || name.endsWith('/404/index.html')
-        ? 0
-        : 1;
-    assert.equal((html.match(/data-support-offer/g) ?? []).length, expectedOffers, name);
+    assert.doesNotMatch(html, /data-support-offer|#implementation/, name);
     for (const [, path, anchor] of html.matchAll(/href="(\/[^"#?]*)(?:#([^"]+))?"/g)) {
       const target = join(root, path, path.endsWith('/') ? 'index.html' : '');
       assert(existsSync(target), name + ' missing ' + path);
@@ -151,53 +161,5 @@ for (const root of ['site/dist', 'site/dist-docs']) {
 
 checkDiscovery();
 
-// A runner may cover many cases, each of which should be reproducible from the guide.
-const docs = 'infra/qa/';
-function catalog(name) {
-  return [...readFileSync(docs + name, 'utf8').matchAll(/^\| ([A-Z]+-\d+) \|/gm)].map(
-    (m) => m[1],
-  );
-}
-const automated = catalog('e2e.md');
-const all = [...automated, ...catalog('field-checks.md')];
-assert.equal(new Set(all).size, all.length, 'Duplicate E2E case ID in documentation');
-const referenced = [];
-const files = [
-  'site/scripts/check-docs.mjs',
-  'site/scripts/browser-check.cjs',
-  'site/scripts/demo-check.cjs',
-  'site/scripts/check-pages.mjs',
-  'site/scripts/check-discovery.mjs',
-  'site/scripts/agent-check.cjs',
-  'concepts/modules/check-composition.mjs',
-  'infra/qa/mobile/example.test.mjs',
-  'infra/qa/mobile/init.test.mjs',
-];
-for (const dir of ['tests', 'tests/console', 'site/mcp/tests']) {
-  for (const name of readdirSync(dir).filter((name) => /\.[mc]js$/.test(name)))
-    files.push(join(dir, name));
-}
-for (const file of files) {
-  const lines = readFileSync(file, 'utf8').split(/\r?\n/);
-  const marker = /^\s*\/\/ E2E ([A-Z]+-\d+(?: [A-Z]+-\d+)*)\s*$/;
-  for (const [index, line] of lines.entries()) {
-    if (/^\s*test(?:\.\w+)?\(/.test(line))
-      assert(
-        marker.test(lines[index - 1] ?? ''),
-        file + ' needs an E2E case ID above line ' + (index + 1),
-      );
-    const match = marker.exec(line);
-    if (match) referenced.push(...match[1].split(' '));
-  }
-}
-assert.deepEqual(
-  referenced.sort(),
-  automated.sort(),
-  'Match E2E case IDs in source and the E2E catalog',
-);
-console.log(
-  automated.length,
-  'automated cases and',
-  all.length - automated.length,
-  'release checks documented',
-);
+const { automated, manual } = checkTestCatalog();
+console.log(automated, 'automated cases and', manual, 'release checks documented');

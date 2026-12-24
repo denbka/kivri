@@ -3,6 +3,62 @@ title: React Native SDK
 description: Install the native loader, confirm a working launch and choose when to download updates.
 ---
 
+## First bundle from Console
+
+Use Node 24, CocoaPods and the Android tools in a checkout with the matching Console, server, CLI and SDK. Use a disposable simulator and emulator. For one platform append `-- ios` or `-- android` to the last command.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix sdk
+npm ci --ignore-scripts --prefix example
+npm run demo:project
+```
+
+Open the printed Console URL and use the key from the indicated file. Create **Timer** with iOS and Android. In a second terminal go to **Release project**. The temporary CLI is signed in. Run **Plan**, then **Connect the SDK** from the overview. Keep the startup option selected.
+
+In the demo terminal, type `build`. Use one running, clean iOS simulator and one Android emulator. With multiple targets, set `KIVRI_IOS_SIMULATOR` to a booted UDID and `ANDROID_SERIAL` to an emulator serial before starting the demo. The helper builds and opens the Release apps and forwards the local Android port. For manual builds, expand the instructions by platform instead.
+
+Wait for **25:00** on each device and for both SDK checks in the overview. Type `update` in the demo terminal. It changes only the temporary copy of `src/session.json`. In **Release project**, run both commands from the overview and confirm each Staging target.
+
+After publication, type `open` in the demo terminal. For manual builds, close and reopen the apps yourself. Look for green **15:00** and `v1`. If the download takes longer than two seconds, reopen again. Check both launch reports with `stats`.
+
+After both apps confirm v1, type `second`. In [New bundle](/docs/rollout/#manual-rollout-in-console) submit v2 for each Staging target at 5%. Run `open` and `stats` after each change. Increase to 25%, 50%, 75% and 100% in the overview. Devices outside the rollout keep **15:00**. At 100% confirm **45:00** and `v2` on both devices. In Releases roll each app back to v1. Run `open` again and check for **15:00** under `v3`.
+
+Type `quit` to remove the sandbox and its own Android port mapping. Remove the test apps separately.
+
+After `ready()`, `client.getConfirmedLabel()` returns the confirmed OTA label. It returns `undefined` until confirmation and for the embedded bundle. A pending update leaves this label unchanged.
+
+## Failed launch drill
+
+Start a fresh local project with this command. Use the same setup, `build` and `update` steps as above.
+
+```sh
+npm run demo:project -- both --recovery
+```
+
+The disposable timer uses fresh test IDs selected for the first 5% of both releases. Submit v1 paused, choose **Start with a plan** in each Staging release, then type `open`. Check **15:00** and wait for both to reach 100% after one minute. Type `broken` instead of `second`. Submit both paused v2 bundles and start their plans. Type `open` to see the test screen without `ready()`, then `open` again to restore v1. Check `stats`, the [automatic stop](/docs/rollout/#start-paused-and-monitor-a-stage) at 5% and **Recovery**. Use `quit` for cleanup. The single-device threshold is for this drill only.
+
+## After ready
+
+A confirmed bundle stays installed across restarts. If a later error breaks a critical flow, use your error boundary to call `void client.reportRuntimeFailure()`. With `withNowPush`, obtain the callback inside the app once per component render and call it from the error handler.
+
+```tsx
+import { useReportRuntimeFailure } from '@kivri/react-native-sdk/react';
+
+function Checkout() {
+  const reportFailure = useReportRuntimeFailure();
+  return <CheckoutBoundary onError={reportFailure}><PaymentScreen /></CheckoutBoundary>;
+}
+```
+
+The method takes no arguments. It reports the confirmed OTA label without an exception message or stack. A result of `true` means the SDK saved the report for delivery. Offline reports can retry on a subsequent startup or sync. Before `ready()`, on the built-in version or after a repeat on this client it returns `false`. A process that dies before reporting leaves no such signal. Keep external crash monitoring and reserve this call for critical failures.
+
+```sh
+npm run demo:project -- both --after-ready
+```
+
+Run the [timer flow](#failed-launch-drill) on a fresh project using the command above. After `broken`, open v2 and verify **45:00**. A render error 15 seconds after confirmation triggers a report and the [automatic stop](/docs/rollout/#start-paused-and-monitor-a-stage) on each platform. Reopening keeps v2. Sign a rollback to v1 in each Staging environment, then type `open` to confirm **15:00 · v3**. Check **Recovery for v2**.
+
 ## React Native New Architecture
 
 The `@kivri/react-native-sdk` SDK supports iOS and Android through the native module interop layer. Use a Release build. Debug builds skip OTA. [Existing CodePush clients](/docs/quick-start/) use a separate protocol.
@@ -35,12 +91,12 @@ For signed settings, [configure the server key](/docs/access/#pin-configuration-
 
 On the machine that ran `kivri keygen Wallet-iOS`, `init` finds the public release key. Otherwise add `--public-key "$RELEASE_PUBLIC_PEM"` with the public PEM path.
 
-Install [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) from npm. To use the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.2.0), verify `kivri-react-native-sdk-0.2.0.tgz` against `SHA256SUMS` and replace the package name and version in the install command with the path to the archive.
+Install [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) from npm. To use the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.3.0), verify `kivri-react-native-sdk-0.3.0.tgz` against `SHA256SUMS` and replace the package name and version in the install command with the path to the archive.
 
 When upgrading from 0.1.0, remove the old SDK dependency before installing `@kivri/react-native-sdk`. Update imports, including the `/react` entry point, then reinstall pods on iOS and rebuild each native app. Keep your existing deployment keys and signing keys.
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.2.0
+npm install --ignore-scripts @kivri/react-native-sdk@0.3.0
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"

@@ -21,6 +21,8 @@ kivri deliveries Wallet-iOS Production --json
 
 Subscribe to `deliveryFailed` for a [download failure after the retry](/docs/sdk/#delivery-outcomes). This filter is off by default. Waiting never triggers an alert. The webhook carries a reason code in `variant`, Sentry in `extra.reason`.
 
+Opt in to `runtimeFailure` for a critical error [reported by the app after ready](/docs/sdk/#after-ready). Webhooks and Sentry can notify the team before a stop. The filter is off by default. The report carries no exception text or stack.
+
 To retry one failed delivery, select its ID from the list.
 
 ```sh

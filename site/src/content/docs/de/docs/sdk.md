@@ -3,6 +3,62 @@ title: React-Native-SDK
 description: Installieren Sie den nativen Loader, bestätigen Sie den Start und legen Sie den Downloadzeitpunkt fest.
 ---
 
+## Erstes Bundle aus der Console [#first-bundle-from-console]
+
+Verwenden Sie Node 24, CocoaPods und die Android-Werkzeuge mit Console, Server, CLI und SDK aus demselben Checkout. Nutzen Sie einen temporären Simulator und Emulator. Für eine Plattform ergänzen Sie den letzten Befehl um `-- ios` oder `-- android`.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix sdk
+npm ci --ignore-scripts --prefix example
+npm run demo:project
+```
+
+Öffnen Sie die angezeigte Console-URL und verwenden Sie den Schlüssel aus der angegebenen Datei. Erstellen Sie **Timer** mit iOS und Android. Wechseln Sie in einem zweiten Terminal zu **Release project**. Die temporäre CLI ist angemeldet. Führen Sie die Befehle **Plan** und **SDK anbinden** aus der Projektübersicht aus. Lassen Sie die Startprüfung aktiviert.
+
+Geben Sie im Demo-Terminal `build` ein. Verwenden Sie je einen laufenden iOS-Simulator und Android-Emulator ohne installierten Timer. Bei mehreren Geräten setzen Sie vor dem Start der Demo `KIVRI_IOS_SIMULATOR` auf die UDID des Simulators und `ANDROID_SERIAL` auf die Seriennummer des Emulators. Die Demo erstellt und öffnet die Release-Apps und leitet den lokalen Android-Port weiter. Alternativ finden Sie die manuelle Anleitung bei der jeweiligen Plattform.
+
+Warten Sie auf **25:00** auf jedem Gerät und auf beide SDK-Anfragen in der Übersicht. Geben Sie im Demo-Terminal `update` ein. Nur die temporäre Kopie von `src/session.json` ändert sich. Führen Sie in **Release project** beide Befehle aus der Übersicht aus und bestätigen Sie jeweils Staging.
+
+Geben Sie nach der Veröffentlichung im Demo-Terminal `open` ein. Bei manuellen Builds schließen und öffnen Sie die Apps selbst. Prüfen Sie den grünen Timer **15:00** und `v1`. Dauert der Download länger als zwei Sekunden, öffnen Sie die Apps erneut. Prüfen Sie beide Startbestätigungen mit `stats`.
+
+Geben Sie nach beiden Startbestätigungen für v1 `second` ein. Senden Sie über [Neues Bundle](/de/docs/rollout/#manual-rollout-in-console) v2 für beide Plattformen getrennt mit 5 % an Staging. Führen Sie nach jeder Änderung `open` und `stats` aus. Erhöhen Sie den Anteil in der Übersicht auf 25 %, 50 %, 75 % und 100 %. Geräte außerhalb der Gruppe zeigen weiter **15:00**. Prüfen Sie bei 100 % auf beiden Geräten **45:00** und `v2`. Setzen Sie beide Apps in den Releases auf v1 zurück. Prüfen Sie nach `open` den Timer **15:00** unter `v3`.
+
+Mit `quit` entfernen Sie die Demo und ihre Android-Portweiterleitung. Entfernen Sie die Test-Apps separat.
+
+Nach `ready()` liefert `client.getConfirmedLabel()` die bestätigte OTA-Version. Vor der Bestätigung und beim integrierten Bundle liefert die Methode `undefined`. Ein ausstehendes Update ändert die angezeigte Version nicht.
+
+## Fehlstart testen [#failed-launch-drill]
+
+Starten Sie mit diesem Befehl ein neues lokales Projekt. Wiederholen Sie die Einrichtung, `build` und `update` wie oben.
+
+```sh
+npm run demo:project -- both --recovery
+```
+
+Die temporäre Timer-Kopie verwendet neue Test-IDs aus den ersten 5 % beider Releases. Senden Sie v1 pausiert, wählen Sie für jedes Staging-Release **Mit Plan starten** und geben Sie `open` ein. Prüfen Sie **15:00** und warten Sie eine Minute, bis beide Plattformen 100 % erreicht haben. Geben Sie statt `second` den Befehl `broken` ein. Senden Sie beide v2-Bundles pausiert und starten Sie die Pläne. Mit `open` erscheint der Testbildschirm ohne `ready()`. Beim nächsten `open` startet wieder v1. Prüfen Sie `stats`, den [automatischen Stopp](/de/docs/rollout/#start-paused-and-monitor-a-stage) bei 5 % und den Bericht **Wiederherstellung**. Beenden Sie mit `quit`. Die Mindestanzahl von einem Gerät gilt nur für diesen Test.
+
+## Fehler nach ready() [#after-ready]
+
+Ein bestätigtes Bundle bleibt beim Neustart installiert. Wenn ein wichtiger Ablauf später ausfällt, rufen Sie `void client.reportRuntimeFailure()` in der Fehlerbehandlung auf. Bei einer Integration mit `withNowPush` holen Sie die Funktion in einer Komponente der App und übergeben sie an die Fehlerbehandlung.
+
+```tsx
+import { useReportRuntimeFailure } from '@kivri/react-native-sdk/react';
+
+function Checkout() {
+  const reportFailure = useReportRuntimeFailure();
+  return <CheckoutBoundary onError={reportFailure}><PaymentScreen /></CheckoutBoundary>;
+}
+```
+
+Die Methode benötigt keine Argumente. Das SDK meldet das Label des bestätigten OTA-Releases ohne Fehlermeldung oder Stacktrace. `true` bedeutet, dass der Bericht zum Versand gespeichert wurde. Offline ist ein erneuter Versuch beim nächsten Start oder Abgleich möglich. Vor `ready()`, bei der integrierten Version und bei erneutem Aufruf auf diesem Client wird `false` zurückgegeben. Endet der Prozess vor der Meldung und Speicherung, fehlt das Signal. Behalten Sie die externe Absturzüberwachung bei und melden Sie nur kritische Fehler.
+
+```sh
+npm run demo:project -- both --after-ready
+```
+
+Starten Sie den [Timer-Test](#failed-launch-drill) mit dem obigen Befehl für ein neues Projekt. Öffnen Sie nach `broken` die v2 mit **45:00**. Ein Renderfehler 15 Sekunden nach der Bestätigung führt auf jeder Plattform zu einer Meldung und zum [automatischen Stopp](/de/docs/rollout/#start-paused-and-monitor-a-stage). Beim Neustart bleibt v2 installiert. Signieren Sie in jeder Staging-Umgebung ein Rollback auf v1. Prüfen Sie mit `open` den Timer **15:00 · v3** und öffnen Sie **Wiederherstellung für v2**.
+
 ## Neue Architektur von React Native [#react-native-new-architecture]
 
 Das SDK `@kivri/react-native-sdk` unterstützt iOS und Android über die Interop-Schicht für native Module. Nutzen Sie einen Release-Build. Debug-Builds überspringen OTA. [Bestehende CodePush-Clients](/de/docs/quick-start/) verwenden ein eigenes Protokoll.
@@ -35,12 +91,12 @@ Für signierte Einstellungen [richten Sie zuerst den Serverschlüssel ein](/de/d
 
 Auf dem Rechner, auf dem Sie `kivri keygen Wallet-iOS` ausgeführt haben, findet `init` den öffentlichen Release-Schlüssel. Andernfalls ergänzen Sie `--public-key "$RELEASE_PUBLIC_PEM"` mit dem Pfad zur öffentlichen PEM-Datei.
 
-Installieren Sie [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) über npm. Für das [Archiv von GitHub](https://github.com/madreir/kivri/releases/tag/v0.2.0) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.2.0.tgz` anhand von `SHA256SUMS`. Ersetzen Sie im Installationsbefehl den Paketnamen samt Version durch den Pfad zum Archiv.
+Installieren Sie [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) über npm. Für das [Archiv von GitHub](https://github.com/madreir/kivri/releases/tag/v0.3.0) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.3.0.tgz` anhand von `SHA256SUMS`. Ersetzen Sie im Installationsbefehl den Paketnamen samt Version durch den Pfad zum Archiv.
 
 Entfernen Sie beim Wechsel von 0.1.0 die alte SDK-Abhängigkeit, bevor Sie `@kivri/react-native-sdk` installieren. Aktualisieren Sie alle Importe einschließlich `/react`, installieren Sie die Pods für iOS erneut und erstellen Sie neue native Builds. Behalten Sie Ihre Deployment- und Signaturschlüssel.
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.2.0
+npm install --ignore-scripts @kivri/react-native-sdk@0.3.0
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"

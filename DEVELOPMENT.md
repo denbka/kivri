@@ -6,7 +6,34 @@
 
 `cli/src/checkout.mjs` выбирает профиль, `deploy.mjs` готовит план и подтверждение, `push.mjs` разделяет с ним настройки сборки и публикацию, `bundle.mjs` отбирает подписанные релизы, `bundle-edit.mjs` проверяет ревизию и подтверждение перед записью. Локальная ссылка открывает точную ревизию в Console. Обе формы сравнения используют `comparison.mjs`. Смотри `tests/push.mjs`, `tests/deploy.mjs`, `tests/bundle.mjs`, общую временную копию в `tests/fixtures/app-project.mjs`, `tests/local-init.mjs` и `infra/qa/mobile/init.test.mjs`. Обновляя темы помощи, синхронизируй `site/scripts/build-mcp.mjs` и схему в `site/mcp/`.
 
+## От проекта до первого запуска
+
+`admin/src/ProjectStart.tsx` формирует команды в обзоре, настройках и диалоге выпуска. `cli/src/connect.mjs` читает состав проекта и публичные параметры, использует общий план и применение из `cli/src/local/{plan,mobile}.mjs`. `cli/src/links.mjs` связывает профиль с сервером управления. Регистрация первых ключей находится в `server/src/management/projects.controller.ts`. Таймер читает `getConfirmedLabel()` после успешного `ready()`.
+
+Для проверки с нуля запусти [demo:project](example/README.md#from-an-empty-console). В `infra/qa/mobile/project.mjs` расположен цикл команд, в `timer-devices.mjs` — выбор симулятора и эмулятора, сборка и повторный запуск. Только этот стенд передаёт в HTML метку таймера через `src/sandbox.mjs`. Обзор использует `firstReleaseAt` из `server/src/management/projects.ts` и состояния в `admin/src/ProjectStart.tsx`. Сценарии PROJECT-11…13 в `tests/local-init.mjs`, `tests/projects.mjs` и `tests/console/projects.cjs` проверяют план и подключение, отказ в регистрации и обзор с одной подключённой платформой. Сверяй [журнал](infra/qa/field-checks.md#project-walk) после изменения доставки.
+
+## От второго бандла до отката
+
+Команда `second` в стенде таймера меняет только временную копию после подтверждения v1. `ProjectBundle.tsx` и `FirstRelease.tsx` передают долю в CLI. `server/src/management/projects.ts` добавляет ревизию к активному ручному выпуску в существующей выборке проекта. `ManualRollout.tsx` запрашивает сравнение только при открытии и использует обычный PATCH релиза. `Controls.tsx` проверяет долю ZIP и предлагает два способа подписать откат. В `cli/src/commands.mjs` подтверждение предшествует подписи, в `management.service.ts` проверка `expectedLabel` входит в транзакцию записи. См. [стенд](infra/qa/mobile/README.md) и [результаты](infra/qa/field-checks.md#timer-rollout).
+
+## План и остановка автоматической раскатки
+
+В [режиме сбоя таймера](example/README.md#failed-launch-drill) `infra/qa/mobile/project.mjs` подключает тестовые установки из первой когорты и подменяет только временную копию `App.tsx` после команды `broken`. `src/sandbox.mjs` добавляет маркер тестового сценария и запускает штатную проверку каждые две секунды. В `admin/src/timer.ts` маркер включает подсказки для примера. На серверные права он не влияет.
+
+`ProjectBundle` и `FirstRelease` готовят подписанную загрузку на паузе. Из `ProjectOverview` можно перейти к остановленному или ожидающему выпуску. `AutomaticRollout.tsx` и команда `rollout … start` задают план и включают выдачу с одной ревизией. Параметр `stage=1` в истории добавляет сводку только к последней версии. При расчёте используются `outcomes` из `server/src/control/comparison.ts` и время остановки. Переводы RU и DE загружаются при выборе языка.
+
+В `sdk/src/index.ts` успешный запуск после неудачной пробы дополняет отчёт о сбое полем `fallbackLabel`. Повторную отправку ведёт `sdk/src/recovery.ts`. Обработка на сервере находится в `device/receipts.ts` и `control/recovery.ts`. Проверь [сценарии](infra/qa/e2e.md) PROJECT-15, SAFE-02, REC-04 и REC-07, затем [обе платформы](infra/qa/field-checks.md#timer-auto).
+
+## Сбой после ready()
+
+- [Стенд](example/README.md#failure-after-ready) запускается через `npm run demo:project -- both --after-ready`. Только в копию v2 попадает `infra/qa/mobile/LateFailure.tsx`. Контролы обновления остаются вне границы ошибки.
+- `sdk/src/index.ts` привязывает отчёт к подтверждённой версии, `sdk/src/recovery.ts` повторяет отправку из журнала, `sdk/src/react.ts` предоставляет хук для `withNowPush`. В `server/src/device/receipts.ts` событие и результат для защиты сохраняются вместе.
+- `server/src/control/comparison.ts` считает установки за полный интервал в том же запросе, что и все сбои этапа. `rollout.ts` использует это число только для расширения. Сверяй `history?stage=1`, `projects.ts` и `control/recovery.ts` на одном наборе устройств.
+- `admin/src/RuntimeIncident.tsx` показывает действие и прогресс после выпуска. `routes.ts` привязывает `#/app/deployment/recovery/v2` к исходному релизу. Подробный отчёт и CLI используют тот же API. Для проверки см. REC-08, REC-09 и PROJECT-16 в [каталоге](infra/qa/e2e.md).
+
 ## Маршруты и проверки Console
+
+В `admin/src/Shell.tsx` собраны ссылки с учётом роли. `WorkspaceBar.tsx` содержит поиск по доступным проектам и приложениям, переключение темы, профиль и локальные предпочтения. Каталог в `Projects.tsx` сортирует уже загруженные данные. `ProjectChart.tsx` и `Monitor.tsx` используют общие стили показателей. Проверь в `tests/console/qa/projects.cjs` переключение вида, сортировку, клавиатуру и пустой проект Studio. UI-18 в `tests/console/demo.cjs` проверяет свёрнутую панель, раскрытие и мобильное меню.
 
 В `admin/src/routes.ts` задан список экранов окружения. `AppView.tsx` отвечает за выбор приложения, окружения и данные для релизов. `Safety.tsx` отделяет правила от ключей и удаления. `useItemView.ts` возвращает фокус к выбранной строке модуля или флага. Названия и маршруты сверяй с [картой задач](site/src/content/docs/ru/docs/admin.mdx#find-a-task).
 
@@ -24,7 +51,7 @@
 
 Для [GitHub Pages](https://madreir.github.io/kivri/) установи зависимости корня и `site/`, затем выполни `npm run site:pages` и `PLAYWRIGHT_CHANNEL=chrome npm run test:pages`. Сборка `site/scripts/build-pages.mjs` создаёт временную копию с префиксом проекта из `site/src/origins.mjs`. Публикуется только `site/dist-pages/`. Тест DOC-21 проверяет ссылки и поиск под префиксом, затем прогоняет сценарии демо. Для проверки опубликованного сайта добавь `-- --live` к команде теста. Вернуть предыдущую версию сайта можно откатом изменения в main после проверки.
 
-По поручению владельца создай тег `vX.Y.Z` на проверенном коммите. Сверь версии корня, SDK, CLI, остальных компонентов, podspec и примеров. Для [описания выпуска](releases/v0.2.0.md) подготовь `releases/vX.Y.Z.md`. Без файла GitHub сгенерирует описание.
+По поручению владельца создай тег `vX.Y.Z` на проверенном коммите. Сверь версии корня, SDK, CLI, остальных компонентов, podspec и примеров. Для [описания выпуска](releases/v0.3.0.md) подготовь `releases/vX.Y.Z.md`. Без файла GitHub сгенерирует описание.
 
 [Release Kivri](.github/workflows/publish.yml) запускается по тегу и при публикации стабильного GitHub Release. Он вызывает [Verify](.github/workflows/verify.yml), проверяет имена и версии пакетов, сверяет встроенный SDK и создаёт GitHub Release с двумя архивами и SHA256SUMS. Если релиз уже есть, процесс добавляет только отсутствующие файлы и сверяет загруженные архивы побайтно. Черновики и предварительные версии не публикуются в npm.
 
@@ -40,7 +67,7 @@
 
 ## Демо Console на лендинге
 
-Для быстрого просмотра на Node 24 выполни в корне `npm ci --ignore-scripts`, `npm ci --prefix site --ignore-scripts` и `npm run site:dev`. На лендинге выбери **Открыть демо Console**. Одобри v4, увеличь охват, посмотри аналитику, приостанови раскатку и запроси откат к v3. Переключись с Alex на Sam для согласования. Кнопка сброса и перезагрузка страницы возвращают исходные данные.
+Для быстрого просмотра на Node 24 выполни в корне `npm ci --ignore-scripts`, `npm ci --prefix site --ignore-scripts` и `npm run site:dev`. На лендинге выбери **Открыть демо Console**. В обзоре Wallet выбери **Ждут проверки → Релиз v4**. Одобри v4, увеличь охват, посмотри аналитику, приостанови раскатку и запроси откат к v3. Переключись с Alex на Sam для согласования. Кнопка сброса и перезагрузка страницы возвращают исходные данные.
 
 - Общая навигация находится в `admin/src/Shell.tsx`. Рабочий вход через `App.tsx` использует HTTP. Вход `demo/index.html` подставляет типизированный клиент из `src/demo/client.ts`. Примеры файлов и подсказки подключает `Samples.ts`. В `seed.ts` меняй данные, в `messages.ts` — переводы демо.
 - `admin/vite.demo.config.ts` проверяет состав сборки и пишет результат в игнорируемый каталог `site/public/demo/`. Для обновления уже запущенного сайта после правок в Console выполни `npm --prefix site run console:demo`. В публикацию попадает `site/dist/demo/`. Поддомен документации ссылается на него через `SITE_URL`.
@@ -65,7 +92,7 @@
 
 Руководства находятся в `site/src/content/docs/` в папках `docs/`, `ru/docs/` и `de/docs/`. Обновляй все три статьи вместе. В переводах укажи исходный идентификатор после заголовка, например `## Выбор времени [#delivery-timing]`. При сборке он станет атрибутом `id`. Проверка `npm run docs:check` сверяет набор страниц, разделы, блоки кода и ссылки. Журналы проверок остаются в `infra/qa/`.
 
-Лендинг и ссылки на возможности — `site/src/components/Landing.astro`, переключатель примеров — `Examples.astro`, общие данные для HTML и Markdown — `site/src/landing-content.ts`, тексты — `site/src/i18n/landing.ts`. При изменении замеров обнови [пример в SDK](site/src/content/docs/docs/sdk.md#block-reuse) и DOC-17. Копирование в примерах и установщике MCP использует `site/src/copy-code.ts`. Предложение услуг в `Support.astro`, под статьями его подключает `DocsFooter.astro`. Контакты меняй только в `site/src/contact.ts`. Проверки обеих сборок — `site/scripts/check-docs.mjs` и `site/scripts/browser-check.cjs`.
+Лендинг и ссылки на возможности — `site/src/components/Landing.astro`, переключатель примеров — `Examples.astro`, общие данные для HTML и Markdown — `site/src/landing-content.ts`, тексты — `site/src/i18n/landing.ts`. При изменении замеров обнови [пример в SDK](site/src/content/docs/docs/sdk.md#block-reuse) и DOC-17. Копирование в примерах и установщике MCP использует `site/src/copy-code.ts`. Блок услуг `Support.astro` и контакты `site/src/contact.ts` временно отключены на лендинге и в документации. Проверки обеих сборок — `site/scripts/check-docs.mjs` и `site/scripts/browser-check.cjs`.
 
 Адреса лендинга и документации задают `site/src/origins.mjs` и `site/src/docs.ts`. Обратные ссылки — в `DocsTitle.astro`, метаданные — в `DocsHead.astro` и `layouts/Base.astro`. Для карты сайта `site/astro.config.mjs` сверяет адреса готовых HTML-страниц с canonical. В `site/src/pages/` указатель по задачам формирует `llms.txt.ts`, текст для каждого языка — `[...locale]/llms-full.txt.ts`. Содержимое статей для Markdown и Docs MCP готовит `site/src/public-docs.ts`. При добавлении раздела проверь его группу в `llms.txt.ts` и преобразование новых компонентов. Обход по ссылкам запускается в `npm run docs:check` через `site/scripts/check-discovery.mjs`. Для обеих сборок используй одни и те же [публичные адреса](site/README.md#discovery-without-mcp).
 
@@ -87,13 +114,15 @@
 
 `ProjectPlatform` связывает проект и приложение по ID, одна платформа на проект. Схема в `server/prisma/schema.prisma`. Создание, привязка, переименование и удаление в `management/projects.controller.ts`, сводка в `management/projects.ts`. Область ключа применяется до агрегации. Размер ZIP считается по уникальным объектам каждого приложения. Сведения о томе доступны только администратору с локальным хранилищем.
 
-Console использует `#projects` и `#projects/<id>`, компоненты в `admin/src/Projects.tsx` и общий редактор ключей в `Workspace.tsx`. CLI в `cli/src/management.mjs`. Сценарии в `tests/projects.mjs` и `tests/console/projects.cjs`. Используй временную пустую БД. Миграции до выхода в продакшен не выполняем.
+`Shell.tsx` открывает каталог `#projects` при входе без ссылки. `Projects.tsx` загружает сводку и открывает `#projects/<id>`. `ProjectOverview.tsx` и `ProjectChart.tsx` показывают окружения, очередь и почасовые либо суточные отчёты UTC. `ProjectNavigation.tsx` переключает платформы с сохранением раздела. В `ProjectTools` передавай только подходящие под фильтр цели. Если осталась одна, переход выполняется сразу. В `ProjectSettings.tsx` находятся `/settings` и форма создания. Для `/team` используется редактор ключей из `Workspace.tsx`. `ProjectBundle.tsx` собирает команду `init`, использует `FirstRelease.tsx` для `deploy` и `Controls.tsx` для ZIP. CLI в `cli/src/management.mjs`. Сценарии PROJECT-01–10 в `tests/projects.mjs`, `tests/console/projects.cjs` и `tests/console/qa/projects.cjs`. Используй временную пустую БД. Миграции до выхода в продакшен не выполняем.
+
+Для границ времени в сырых запросах используй `sqlTimestamp` из `server/src/prisma/timestamp.ts`. Prisma хранит время UTC в `timestamp(3)` PostgreSQL, а дату в параметре передаёт с часовым поясом. Приведение параметра к UTC сохраняет индекс и границы выборки. В SQLite остаются миллисекунды Unix. Сценарий `checkReportWindow(db, name)` из `tests/fixtures/report-window.mjs` добавляет тестовые строки. Повторяй его только на изолированной схеме, задавая новое имя приложения для каждой зоны. См. [проверку PostgreSQL](infra/qa/field-checks.md#console-projects).
 
 ## Выпуск из CLI
 
 - `cli/src/push.mjs` выбирает одну платформу по локальной привязке, имени приложения или проекту сервера. `profiles.mjs` сверяет общедоступный `nowpush.config.json`, версию, область подписи и открытые ключи. Команды `push` и `release` используют один `releaseReact`. Проверка, экспорт и отправка собирают пакет через `preflight.mjs`.
-- `links.mjs` хранит локальные цели в `~/.kivri/projects.json`. `local-files.mjs` проверяет права и находит именованные пары. `signing.mjs` выбирает PEM или KMS. Для `module publish` ключ команды передаётся отдельно. Логин в `~/.kivri.json` сохраняет только адрес управления и токен. Для тестов используй временный HOME.
-- `scripts/publish.sh` с `PROJECT` запускает `push`. В CI укажи имя приложения или заранее создай привязку. По умолчанию скрипт использует `ROLLOUT=10`. Прямой вызов CLI без настройки раскатки использует 100%. Старый вариант скрипта с `APP` требует полный набор параметров.
+- `links.mjs` хранит локальные цели в `~/.kivri/projects.json`. `local-files.mjs` проверяет права и находит именованные пары. `signing.mjs` выбирает PEM или KMS. Для `module publish` ключ команды передаётся отдельно. После проверки `management/me` в `~/.kivri.json` остаётся только адрес управления. В `config.mjs` запрос ключа привязан к адресу на время одной команды. Для автоматизации передай обе переменные CODEPUSH. Для тестов используй временный HOME.
+- `scripts/publish.sh` с `PROJECT` запускает `push`. В CI укажи имя приложения или заранее создай привязку и передай `--input` с результатом отдельной сборки. Скрипт включает `KIVRI_REQUIRE_PREPARED=1`. При локальной сборке список передаваемых в Metro переменных задан в `release.mjs`. В `hash.mjs` до чтения файлов проверяются число записей, суммарный размер и отсутствие дополнительных жёстких ссылок. По умолчанию скрипт использует `ROLLOUT=10`. Прямой вызов CLI без настройки раскатки использует 100%. Старый вариант скрипта с `APP` требует полный набор параметров.
 - После сборки сервера и SDK запусти `node --test tests/push.mjs tests/deploy.mjs tests/bundle.mjs tests/doctor.mjs tests/init.mjs tests/preview.mjs tests/module-profile.mjs`. После изменения `help.mjs` пересобери оба индекса документации и проверь `get_cli_help` для `overview`, `push`, `module` и `all`.
 
 ## Патчи Hermes
@@ -159,7 +188,7 @@ npm run demo:console
 | Мобильный SDK | `sdk/src/index.ts` управляет состоянием. `types.ts`, `verification.ts`, `download.ts` содержат контракты, проверки и загрузку. Хуки в `react.ts` | `npm --prefix sdk test` |
 | Холодный запуск | `sdk/ios/NowPush.m`, `sdk/android/src/main/java/dev/nowpush/NowPush.kt` | Release-сборки из [мобильных сценариев](infra/qa/field-checks.md) |
 | Команды | `cli/bin/kivri.mjs` выбирает команду, `cli/src/options.mjs` разбирает аргументы, `cli/src/commands.mjs` содержит базовые команды, `management.mjs` управляет политиками. HTTP и логин в `config.mjs` | `npm run cli -- --help` и профильный E2E |
-| Console | `admin/src/api.ts` задаёт HTTP-контракты. Начни с `AppView.tsx`, дальше смотри `modules/`, `delivery.ts`, `Releases`, `RolloutPlan`, `Settings`, `ExperimentResults`, `Monitor` | `npm run console:build`, затем Chrome |
+| Console | `admin/src/api.ts` задаёт HTTP-контракты. Начни с `Shell.tsx`, `Projects.tsx` и `AppView.tsx`, дальше смотри `modules/`, `delivery.ts`, `Releases`, `RolloutPlan`, `Settings`, `ExperimentResults`, `Monitor` | `npm run console:build`, затем Chrome |
 | Docs MCP | `site/scripts/build-mcp.mjs` собирает публичный индекс. Поиск в `site/mcp/catalog.mjs`, инструменты в `service.mjs`, HTTP в `http.mjs`. Установка в `site/src/components/AgentInstall.astro` и `site/src/agent-config.mjs` | После сборок `npm run test:mcp` и `npm run test:browser` |
 | Сайт и документация | `site/src/components/Landing.astro`, `site/src/content/docs/docs/`, `site/astro.config.mjs`. OpenAPI и интерактивные запросы используют `site/src/api.mjs` и `site/src/contracts.mjs` | Обе сборки и `npm run docs:check` |
 | Языки интерфейсов | `admin/src/i18n/` хранит словари, форматы и сообщения API. `site/src/i18n/` и `LanguageSelect.astro` отвечают за лендинг и конструктор API. Меню Starlight задано в `site/astro.config.mjs` | `npm run console:build`, обе сборки сайта и `PLAYWRIGHT_CHANNEL=chrome npm run test:browser`, сценарии UI-16, UI-17, DOC-06 и DOC-07 |
@@ -224,17 +253,34 @@ docker run --rm --pull=never --network=none --entrypoint=/bin/promtool \
 
 ## Проверка образов
 
-На отдельной машине с локальным Docker собери и проверь те же образы, что поедут на пилот. Для испытания изолированного стенда используй команды ниже. Укажи новый каталог. Флаг `--sbom` требует локального плагина `docker sbom` с выводом CycloneDX. Для сравнения версий пакетов достаточно `--inventory`. Все обращения к поставщикам в этом примере скачивают публичные индексы. Список локальных пакетов им не передаётся.
+На отдельной машине с локальным Docker собери и проверь те же образы, что поедут на пилот. Для испытания изолированного стенда используй команды ниже. Укажи новый каталог. Флаг `--sbom` требует локального плагина `docker sbom` с выводом CycloneDX. Для сверки уведомлений достаточно `--inventory`. Для проверки версий бинарных пакетов нужны и ведомости CycloneDX с флагом `--sbom`. Для проверки реестра укажи абсолютный путь к доверенному `llvm-readelf` или `readelf`. Для эталона использован LLVM 18 из Android NDK 27.1.12297006. Различия деманглера или формата вывода могут изменить ведомость и требуют проверки. Все обращения к поставщикам в этом примере скачивают публичные индексы. Список локальных пакетов им не передаётся.
 
 ```sh
+npm run sdk:build || exit 1
 qa="$(mktemp -d)"
-node infra/qa/production.mjs --console --restricted --inventory="$qa/images" --sbom
+reader="$(command -v llvm-readelf || command -v readelf)"
+test -x "$reader" || exit 1
+node infra/qa/production.mjs --console --restricted --inventory="$qa/images" --sbom --readelf="$reader"
 curl -fsS https://security-tracker.debian.org/tracker/data/json -o "$qa/debian.json"
 curl -fsS https://secdb.alpinelinux.org/v3.24/main.json -o "$qa/main.json"
 node infra/qa/image-advisories.mjs "$qa/images" "$qa"
+node infra/qa/image-versions.mjs "$qa/images" --fetch
+node infra/qa/debian-review.mjs "$qa/images"
 ```
 
-Сверка использует `dpkg` и `apk` из локальных базовых образов без сети. Сохрани их в Docker до завершения сверки. Команда сравнивает пары профилей, сохраняет хеши входных файлов и пишет новый `advisories.json` в папку образов. Для повторной сверки сохрани прежний отчёт под другим именем. Ненулевой код при отставании от опубликованного исправления требует обновить образ и перепроверить стенд. Проверь `unknown`, `open` и отдельные бинарники вручную. Список относится к исходным пакетам. Потребуется определить, входит ли затронутый компонент в исполняемый образ и доступен ли он в данной конфигурации.
+[Сверка уведомлений](infra/qa/image-advisories.mjs) использует `dpkg` и `apk` из локальных базовых образов без сети. Сохрани их в Docker до завершения сверки. Команда сравнивает все шесть ведомостей по отдельности, сохраняет хеши входных файлов и пишет новый `advisories.json` в папку образов. Для повторной сверки сохрани прежний отчёт под другим именем. Ненулевой код при отставании от опубликованного исправления требует обновить образ и перепроверить стенд. Проверь `unknown`, `open` и отдельные бинарники вручную. Список относится к исходным пакетам. Потребуется определить, входит ли затронутый компонент в исполняемый образ и доступен ли он в данной конфигурации.
+
+[Сравнение версий](infra/qa/image-versions.mjs) с `--fetch` требует локальный Docker и закреплённые сборочные образы для нужной архитектуры. Временные контейнеры без root и без каталогов хоста скачивают подписанные индексы Debian, PGDG и Alpine main. Команда создаёт `candidates.json` один раз. Для повторной проверки без сети выполни `node infra/qa/image-versions.mjs "$qa/images"` на сохранённых данных с проверенным SHA-256. Это воспроизведение прежнего сравнения. Для свежих результатов выбери новый каталог и снова получи индексы.
+
+Сверяются архитектура, имя и версия исходного пакета, версия бинарной сборки с суффиксами вида `+b1` и состав ведомостей всех ролей. При расхождении проверь, какое изменение предложил поставщик, и повтори сборку и тесты. Подпись индекса проверяется при скачивании. Сам файл `candidates.json` не подписан. Бинарник Nginx из nginx.org требует отдельной сверки. Команда добавлена после локального среза 0.3.0-rc.1.
+
+[Состав рабочих слоёв](infra/images/runtime.sh) задан отдельно для сервера, PostgreSQL и двух вариантов копирования. Проверяй зависимые библиотеки и явно загружаемые модули. В API и копировании нет оболочки, для команд используй `docker compose exec codepush node …`. [Инвентаризация](infra/qa/image-inventory.mjs) извлекает происхождение пакетов и перечни файлов ОС без запуска менеджера пакетов. В `*.files` перечислены обычные файлы в каталогах библиотек и команд без локалей, кода приложения и его npm-зависимостей. Для них смотри также CycloneDX и проверку зависимостей.
+
+[Контроль реестра](infra/qa/debian-review.mjs) сверяет шесть ведомостей с [226 решениями](infra/qa/debian.md). Проверяются платформа, состав по ролям, статусы и приоритеты, версии с исправлениями, неизвестные источники, хеши файлов ОС и результаты чтения ELF. Состав Debian 13 определяется по `*.release`. Для прежних образов Debian 12 используй прежнюю версию сверки. Отсутствие сведений о дистрибутиве прерывает проверку. При расхождении изучи изменившиеся файлы и записи, перепроверь применение в исходниках, обнови решение, доказательства и хеши. Не переноси выводы на новый digest только по совпадению списков. Для другого процессора нужна собственная оценка. Версии пакетов PGDG сверяются по своему индексу. Уведомления о PostgreSQL и Nginx проверяются отдельно.
+
+При наличии локального сборщика для требуемой архитектуры можно передать `DOCKER_DEFAULT_PLATFORM=linux/amd64` или `linux/arm64` в команду стенда. Используй новый каталог и проверяй платформу в `images.json`. Эмуляция не даёт замеров для целевого оборудования. [Чтение ELF](infra/qa/native-components.mjs) выполняется в закрытом временном каталоге, не следует по символьным ссылкам и сохраняет в `*.native.json` только имена, хеши, зависимости и признаки из [разбора glibc и GCC](infra/qa/debian.md#native). Учитывай, что отсутствие символа не доказывает отсутствие кода.
+
+Перед первой сборкой задай [права томов и лимит временного хранилища](site/src/content/docs/ru/docs/production.md#restrict-container-privileges). Базовый Compose работает без root. Прежний том PostgreSQL переносится [через резервную копию](site/src/content/docs/ru/docs/operations.md#back-up-and-restore) после проверки копии старым комплектом. Движки Prisma проверяются отдельным запуском без сети при сборке.
 
 ## Зависимости и обновления
 
@@ -244,6 +290,10 @@ node infra/qa/image-advisories.mjs "$qa/images" "$qa"
 
 Для Android сравни [суммы Gradle](https://gradle.org/release-checksums/) с [distributionSha256Sum](https://docs.gradle.org/current/userguide/gradle_wrapper.html#sec:verification) и JAR. Сверь изменения обоих скриптов запуска с плагином React Native. После проверки обнови `scripts/gradle-check.mjs`. При смене версии проверь загрузку с новым кэшем Gradle.
 
-Для сборки комплекта выполни `npm run pack:kit` после успешных сборок, `npm run deps:sbom` и `npm run pack:release`. Используй чистую копию без локальных данных. Скрипт проверяет контрольные суммы пакетов, исключает рабочие данные и ищет известные форматы секретов. Проверь состав вручную перед передачей. В каталоге `artifacts` выполни `shasum -a 256 -c kivri-0.2.0-kit.zip.sha256`. После распаковки в корне комплекта выполни `shasum -a 256 -c CONTENTS.sha256`. Подлинность внешней суммы сверяй по доверенному каналу.
+Для сборки комплекта выполни `npm run pack:kit` после успешных сборок, `npm run deps:sbom` и `npm run pack:release`. Используй чистую копию без локальных данных. Скрипт проверяет контрольные суммы пакетов, исключает рабочие данные и ищет известные форматы секретов. Проверь состав вручную перед передачей. В каталоге `artifacts` выполни `shasum -a 256 -c kivri-0.3.0-kit.zip.sha256`. После распаковки в корне комплекта выполни `shasum -a 256 -c CONTENTS.sha256`. Подлинность внешней суммы сверяй по доверенному каналу.
 
-Чтобы сохранить предыдущий архив того же релиза, используй `KIT_VARIANT=docs-mcp npm run pack:kit`. Новый файл получит имя `kivri-0.2.0-docs-mcp-kit.zip`. После сверки SHA-256 по доверенному каналу запусти `KIT_VARIANT=docs-mcp KIT_SHA256="ВСТАВЬ_СУММУ" bash infra/qa/kit.sh` с подставленной суммой. Подробности установки и проксирования в [инструкции сайта](site/README.md#docs-mcp).
+Для локального кандидата допускается суффикс `-rc.N` с положительным номером. В отдельной копии выровняй версии в манифестах и lock-файлах, podspec, API и ссылке на локальный SDK в lock-файле примера. Пример сохраняет собственную версию. Повтори установку, проверку и сборку. Перед записью ZIP [упаковщик](scripts/pack-kit.mjs) сверяет [каталог сценариев](scripts/check-test-catalog.mjs) с отобранными исходниками. Встроенные в CLI файлы Console, архив SDK, локальный запуск, схема БД, манифесты, лицензии и lock-файл должны совпасть с комплектом. Сверяются также включённые в npm-архивы исходники CLI и SDK. Для проверки скомпилированных файлов обязательна повторная сборка из ZIP. Смена исходников между сборками требует повторных `npm run console:build` и `npm run pack:release` из одной копии. Сверь имена пакетов, `SHA256SUMS` и встроенный SDK. Для кандидата `infra/qa/kit.sh` указывает метку `rc` в локальной имитации публикации npm без сети. Публичный workflow по-прежнему принимает только стабильные версии.
+
+Для одного набора файлов с теми же правами, ведомостями и инструментами `pack:kit` использует фиксированный порядок и служебную дату ZIP 1 января 1980 года. Она не обозначает дату выпуска. В `infra/qa/kit.sh` дважды собирается комплект с разными часовыми поясами и побайтно сравнивается результат. Новая ведомость CycloneDX содержит свои дату и идентификатор. При её замене ожидай другую сумму ZIP. Для исходного локального кандидата 0.3.0-rc.1 сверяй [сумму готового файла](VERIFICATION.md#local-rc), так как нормализация добавлена позже.
+
+Чтобы сохранить предыдущий архив того же релиза, используй `KIT_VARIANT=docs-mcp npm run pack:kit`. Новый файл получит имя `kivri-0.3.0-docs-mcp-kit.zip`. После сверки SHA-256 по доверенному каналу запусти `KIT_VARIANT=docs-mcp KIT_SHA256="ВСТАВЬ_СУММУ" bash infra/qa/kit.sh` с подставленной суммой. Подробности установки и проксирования в [инструкции сайта](site/README.md#docs-mcp).

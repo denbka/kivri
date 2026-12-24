@@ -34,6 +34,8 @@ npm run production:check -- --bundled-postgres
 
 ## Containerrechte einschränken [#restrict-container-privileges]
 
+Die Compose-Basiskonfiguration startet API und Sicherungsdienst bereits ohne Root-Rechte oder Linux-Capabilities. Das Root-Dateisystem ist schreibgeschützt, `/tmp` begrenzt und das Core-Dateilimit null. Behalten Sie das seccomp-Standardprofil von Docker und vollständiges ASLR auf dem Host bei. Das zusätzliche Profil verlangt einen expliziten Wert für `CODEPUSH_RUN_AS`.
+
 Führen Sie die Befehle als Eigentümer zweier neuer Verzeichnisse ohne Root-Rechte aus. Fügen Sie das eingeschränkte Profil zuletzt hinzu. Wählen Sie `BACKUP_TMPFS_SIZE` größer als die doppelte Gesamtgröße von unkomprimiertem Dump und Objekten. Stellen Sie genügend RAM bereit. 1 GiB reicht nur für kleine Sicherungen. Verwenden Sie bei gebündeltem PostgreSQL zusätzlich `--bundled-postgres`.
 
 ```sh

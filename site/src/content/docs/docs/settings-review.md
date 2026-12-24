@@ -5,7 +5,7 @@ description: Approve a revision, restore a snapshot or activate the fallback.
 
 ## Propose and decide
 
-As administrator, enable review for the deployment. Set `REQUIRE_SETTING_REVIEW=true` to cover all deployments. Release approval is separate.
+The server defaults to `REQUIRE_SETTING_REVIEW=true` for all deployments. On an installation with the global policy explicitly disabled, an administrator can enable it for one deployment. Release approval is separate.
 
 ```sh
 kivri setting-review Wallet-iOS Staging --set true

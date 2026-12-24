@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { checkTestCatalog } from '../scripts/check-test-catalog.mjs';
 import { inventories } from '../scripts/dependency-projects.mjs';
 
 // E2E DEP-01 DEP-02 DEP-03 DEP-04
@@ -98,4 +99,26 @@ test('offline dependency policy works before npm install and rejects unreviewed 
 
   write('cli/package.json', { dependencies: { sample: '^1.0.0' } });
   check(1, /exact version/);
+});
+
+// E2E DEP-07
+test('a kit must contain the same tests and case IDs as its own catalog', () => {
+  const sources = new Map([
+    ['infra/qa/e2e.md', '| EXAMPLE-01 | included |'],
+    ['infra/qa/field-checks.md', '| EXAMPLE-02 | manual |'],
+    ['tests/example.mjs', "// E2E EXAMPLE-01\ntest('example', () => {});"],
+  ]);
+  const check = () =>
+    checkTestCatalog({
+      list: (dir) => (dir === 'tests' ? ['example.mjs'] : []),
+      read: (file) => sources.get(file) ?? '',
+    });
+  assert.deepEqual(check(), { automated: 1, manual: 1 });
+  sources.set('infra/qa/e2e.md', '| EXAMPLE-01 | included |\n| EXAMPLE-03 | future |');
+  assert.throws(check, /Match E2E case IDs/);
+  sources.set('infra/qa/e2e.md', '| EXAMPLE-02 | duplicate |');
+  assert.throws(check, /Duplicate E2E case ID/);
+  sources.set('infra/qa/e2e.md', '| EXAMPLE-01 | included |');
+  sources.set('tests/example.mjs', "test('example', () => {});");
+  assert.throws(check, /needs an E2E case ID/);
 });

@@ -34,6 +34,8 @@ const assignment = {
 };
 const events = {
   ready: { ...identity, type: 'ready', subject: 'v1' },
+  runtimeFailure: { ...identity, type: 'runtimeFailure', subject: 'v2', once: true },
+  crash: { ...identity, type: 'crash', subject: 'v2', fallbackLabel: 'v1', once: true },
   waiting: {
     ...identity,
     type: 'rejected',
@@ -111,6 +113,12 @@ const operations = [
     },
   ],
   [
+    'POST',
+    '/management/projects/{projectId}/signing',
+    'Register initial signing keys',
+    { revision: 1, keys: [{ appId: 'app-id', publicKey: 'PEM' }] },
+  ],
+  [
     'PATCH',
     '/management/projects/{projectId}',
     'Rename a project',
@@ -154,7 +162,7 @@ const operations = [
   ['DELETE', dep, 'Delete deployment'],
   ['POST', dep + '/rotate-key', 'Rotate deployment key'],
   ['PUT', dep + '/protection', 'Require a second identity', { protected: true }],
-  ['GET', dep + '/history', 'Read release history'],
+  ['GET', dep + '/history', 'Read release history', undefined, { stage: 1 }],
   [
     'POST',
     dep + '/preview',
@@ -219,7 +227,7 @@ const operations = [
     'POST',
     dep + '/rollback',
     'Authorize rollback',
-    { targetLabel: 'v1', proof: 'FRESH_SIGNED_JWT' },
+    { targetLabel: 'v1', expectedLabel: 'v2', proof: 'FRESH_SIGNED_JWT' },
   ],
   ['GET', dep + '/modules', 'List module runtimes'],
   ['GET', modulePath, 'Read versions and owners', null, { before: '' }],
@@ -298,7 +306,7 @@ const operations = [
     'Set automatic stop policy',
     { enabled: true, minDevices: 20, failurePercent: 5, windowHours: 24 },
   ],
-  ['GET', dep + '/analytics', 'Read activity and adoption', null, { days: 30 }],
+  ['GET', dep + '/analytics', 'Read activity and adoption', null, { days: 30, health: 1 }],
   ['GET', dep + '/integrations', 'Read notification preferences'],
   ['PUT', dep + '/integrations', 'Choose notification channels', integration],
   ['POST', dep + '/integrations/test', 'Queue a test notification', { channel: 'webhook' }],
@@ -403,9 +411,17 @@ for (const route of routes) {
         path === '/updateCheck',
       schema: path.endsWith('/recovery')
         ? recoveryParams[name]
-        : name === 'requireReview'
-          ? { type: 'boolean', enum: [true] }
-          : { type: typeof example === 'number' ? 'integer' : 'string' },
+        : name === 'health' && path.endsWith('/analytics')
+          ? {
+              type: 'integer',
+              enum: [1],
+              description: 'Return failure counts by distinct reporting installation.',
+            }
+          : path === '/management/projects' && name === 'days'
+            ? { type: 'integer', enum: [1, 7, 30], default: 7 }
+            : name === 'requireReview'
+              ? { type: 'boolean', enum: [true] }
+              : { type: typeof example === 'number' ? 'integer' : 'string' },
       ...(example !== '' && { example: name === 'requireReview' ? true : example }),
     });
   const content = upload
@@ -474,7 +490,7 @@ export const spec = {
   openapi: '3.0.3',
   info: {
     title: 'Kivri',
-    version: '0.2.0',
+    version: '0.3.0',
     license: {
       name: 'FSL-1.1-ALv2',
       url: 'https://spdx.org/licenses/FSL-1.1-ALv2.html',

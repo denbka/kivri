@@ -1,42 +1,36 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 
 const read = (file) => readFileSync(file, 'utf8');
 
 // A checksum alone also accepts a previous package with the same version.
-export function checkPackageLicense(project, archive) {
+export function checkPackageLicense(project, archive, source = read) {
+  const input = Buffer.isBuffer(archive) ? archive : undefined;
   const member = (name) =>
-    execFileSync('tar', ['-xzOf', archive, 'package/' + name], { encoding: 'utf8' });
+    execFileSync('tar', ['-xzOf', input ? '-' : archive, 'package/' + name], {
+      input,
+      encoding: 'utf8',
+    });
+  // A mismatch should never dump the lockfile or service source into a CI log.
+  const match = (name, path, message) => assert(member(name) === source(path), message);
   const pkg = JSON.parse(member('package.json'));
-  const expected = JSON.parse(read(join(project, 'package.json')));
+  const expected = JSON.parse(source(posix.join(project, 'package.json')));
   assert.equal(pkg.name, expected.name, 'Wrong package for ' + project);
   assert.equal(pkg.version, expected.version, 'Wrong version for ' + project);
   assert.equal(pkg.license, 'MIT', 'Repack ' + project + ' with MIT metadata');
-  assert.equal(member('LICENSE'), read(join(project, 'LICENSE')), 'Repack ' + project);
+  match('LICENSE', posix.join(project, 'LICENSE'), 'Repack ' + project);
   if (project === 'sdk') {
-    assert.equal(member('NowPush.podspec'), read('sdk/NowPush.podspec'), 'Repack the SDK');
+    match('NowPush.podspec', 'sdk/NowPush.podspec', 'Repack the SDK');
     const notice = 'android/src/main/assets/kivri-sdk/NOTICE.txt';
-    assert.equal(
-      member(notice),
-      read(join(project, notice)),
-      'Include Android dependency notices',
-    );
+    match(notice, posix.join(project, notice), 'Include Android dependency notices');
   }
   if (project === 'cli') {
-    assert.equal(member('local/LICENSE'), read('LICENSE'), 'Include the local server license');
-    assert.equal(
-      member('local/admin/dist/LICENSE.txt'),
-      read('LICENSE'),
-      'Include the Console license',
-    );
-    assert.equal(
-      member('local/workspace.lock'),
-      read('package-lock.json'),
-      'Repack the local workspace',
-    );
-    assert.equal(member('local/scripts/local-service.mjs'), read('src/local-service.mjs'));
+    match('local/LICENSE', 'LICENSE', 'Include the local server license');
+    match('local/admin/dist/LICENSE.txt', 'LICENSE', 'Include the Console license');
+    match('local/workspace.lock', 'package-lock.json', 'Repack the local workspace');
+    match('local/scripts/local-service.mjs', 'src/local-service.mjs', 'Repack the local service');
   }
 }
 

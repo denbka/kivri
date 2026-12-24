@@ -15,4 +15,4 @@ OIDC_ADMIN_ORIGIN=https://admin.example.org
 OIDC_GROUP_ROLES='{"mobile-ops":"operator","reviewers":"approver","support":"viewer"}'
 ```
 
-Each person must match one unambiguous [role and scope](/docs/access/). Group changes apply on the next login or session expiry, at most 15 minutes. Exclude callback parameters from all logs. The CLI still uses access keys.
+Each person must match one unambiguous [role and scope](/docs/access/). Group changes apply on the next login or session expiry, at most 5 minutes. Exclude callback parameters from all logs. The CLI still uses access keys.

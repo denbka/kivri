@@ -13,7 +13,17 @@ kivri project ls --days 7 --json
 
 After [native setup](/docs/sdk/#connect-a-native-project), an operator can publish by project name with `kivri push Wallet 1.0.0 -p ios`. [Link the project](/docs/cli/#push-a-signed-update) to remember the platform and signer on this workstation. The command submits one platform at a time.
 
+For a new project, [connect Staging](/docs/cli/#connect-a-console-project) from the overview or try the [timer walkthrough](/docs/sdk/#first-bundle-from-console). The overview updates automatically. After the first SDK check, copy the command for each platform and confirm Staging in the terminal. For the first 24 hours of an active v1 at 100%, the overview shows which app still needs a restart. A download counts as an install only after a confirmed launch.
+
 ## Read the dashboard
+
+Switch between **Table view** and **Grid view**. Sort by name, devices, active releases or bundle storage. The status shows how many deployments need attention and how many reviews are pending. Select a metric to see the chart for that report. Click its name below the cards to collapse the chart and bring the deployments into view.
+
+The directory filters projects by name, app, incidents and pending reviews. In **Project overview**, use the platform tags and deployment selector to narrow the results. The sidebar opens the selected deployment directly when only one matches. Click a bar or use the arrow keys to compare downloads, installs and failures in UTC. The first and last intervals may be partial. Device counts add up across deployments. Reports cannot identify a person.
+
+**Awaiting review** links to the exact release revision or to the history of flag and config changes. The rows below show active releases per runtime. Open the counts for analytics or the pulse icon for recovery. Switching platforms keeps the section and matching deployment. If the deployment is missing, choose one.
+
+Under **General settings**, check signing and review rules and open **Connect the SDK**. Fill in the environment variables for your server, binary version, runtime, deployment key and public key files. Run `init` with `--dry-run` first. The optional [startup check](/docs/sdk/#delivery-timing) adds `--delivery startup,foreground` to the command. Use a new runtime, integrate `useLaunch` and `useOTA`, and rebuild. Startup waits up to two seconds for the network. Late downloads take effect on the next cold start.
 
 Choose 1, 7 or 30 days. Open deployments with failures, automatic stops or a regression hold. Storage counts unique archives and module sources per app. [Budget](/docs/server/#server-sizing) for blocks and backups separately.
 

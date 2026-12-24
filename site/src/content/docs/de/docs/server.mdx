@@ -5,18 +5,24 @@ description: Starten Sie API und Console mit Docker Compose und schätzen Sie de
 
 ## Lokale Einrichtung [#minimal-local-setup]
 
-Verwenden Sie für eine neue Installation ein leeres Datenverzeichnis. Erstellen Sie im Projektverzeichnis eine geschützte `.env`. Ersetzen Sie jeden Platzhalter durch einen eigenen Wert aus `openssl rand -hex 32`. Sichern Sie den Speicherschlüssel separat.
+Verwenden Sie für eine neue Installation ein leeres Datenverzeichnis. Erstellen Sie im Projektverzeichnis eine geschützte `.env`. Ersetzen Sie jeden Platzhalter durch einen eigenen Wert aus `openssl rand -hex 32`. Sichern Sie den Speicherschlüssel separat. Erzeugen Sie einen separaten RSA-Schlüssel für Einstellungen. Übergeben Sie die private PEM-Datei vor dem Start von Compose in Base64 als `CONFIG_SIGNING_KEY_BASE64`. Folgen Sie der [Produktionsanleitung](/de/docs/production/) und bewahren Sie den Schlüssel für Neustarts sicher auf.
 
 ```ini
 ADMIN_ACCESS_KEY=REPLACE_ADMIN
 STORAGE_ENCRYPTION_KEY=REPLACE_STORAGE
 PUBLIC_BASE_URL=https://updates.example.org
 STRICT_DELIVERY=true
+REQUIRE_SIGNED_CONFIG=true
+REQUIRE_SETTING_REVIEW=true
 ```
 
 Setzen Sie `PUBLIC_BASE_URL` auf die HTTPS-Adresse für Geräte. Richten Sie vor dem Verbinden einen [Geräte-Proxy](/de/docs/production/#separate-public-and-private-routes) ein. Für [ältere ZIP-Clients](/de/docs/quick-start/) ist eine eigene Installation nötig.
 
+Führen Sie die Befehle bei der Erstinstallation unter Unix ohne Root-Rechte aus. API und Sicherungsdienst nutzen standardmäßig `1000:1000`. Tragen Sie die numerische UID und GID des Eigentümers beider Verzeichnisse in `CODEPUSH_RUN_AS` ein und behalten Sie den Wert bei. Prüfen Sie vor einem Upgrade die Rechte an einer Kopie Ihrer Daten.
+
 ```sh
+export CODEPUSH_RUN_AS="$(id -u):$(id -g)"
+mkdir -m 700 data backups
 docker compose up -d --build
 curl -fsS http://127.0.0.1:3000/health
 ```
@@ -34,7 +40,7 @@ Die Schätzungen gelten für jeweils ein ZIP mit 10–20 MiB. Planen Sie Builds,
 
 - 104 Releases × (15 MiB ZIP + 4 MiB neue Blöcke) ≈ 1,93 GiB. Berücksichtigen Sie Modulquellen, Datenbank, Protokolle und 30 % Reserve. Die Historie belegt weiterhin Speicher.
 - 10.000 Downloads zu je 5 MiB in 15 Minuten erfordern rund 466 Mbit/s ohne Protokollaufwand. Verteilen Sie die Last mit [Rollout-Stufen](/de/docs/rollout/).
-- Ein 4-GiB-Abbild braucht im [eingeschränkten Profil](/de/docs/production/#restrict-container-privileges) über 8 GiB temporären Speicher. Stellen Sie zusätzlichen RAM oder einen separaten Sicherungsdienst bereit.
+- Ein 4-GiB-Abbild braucht im [Sicherungsdienst](/de/docs/production/#restrict-container-privileges) über 8 GiB temporären Speicher. Stellen Sie zusätzlichen RAM oder einen separaten Sicherungsdienst bereit.
 
 ## Start ohne Docker [#running-without-docker]
 

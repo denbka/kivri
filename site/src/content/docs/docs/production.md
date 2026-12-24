@@ -34,6 +34,8 @@ npm run production:check -- --bundled-postgres
 
 ## Restrict container privileges
 
+The base Compose file already runs the API and backup worker without root or Linux capabilities, with a read-only root filesystem, a restricted `/tmp` and a zero core file limit. Keep the Docker seccomp profile and full ASLR on the host. The overlay additionally requires an explicit `CODEPUSH_RUN_AS`.
+
 Run as the non-root owner of two new directories. Apply the restricted overlay last. Size `BACKUP_TMPFS_SIZE` above twice the uncompressed dump and objects combined, with enough physical memory. The default 1 GiB suits only small snapshots. With bundled PostgreSQL also pass `--bundled-postgres`.
 
 ```sh

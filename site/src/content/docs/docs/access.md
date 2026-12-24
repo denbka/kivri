@@ -5,14 +5,14 @@ description: Separate operator, reviewer and CI access. Pin and rotate public ke
 
 ## Personal keys
 
-Use the bootstrap token only to set up access. Issue one identity per person or service. Store returned credentials privately. [Corporate sign-in](/docs/identity/) can assign the same roles.
+Use the bootstrap token only to set up access. Issue one identity per person or service. Store returned credentials privately. [Corporate sign-in](/docs/identity/) can assign the same roles. New personal and CI keys created through the API expire in 30 days by default, with a maximum of 90 days. Rotation never extends expiry. Rotating a legacy permanent key gives it 30 days. Inventory and revoke unused keys separately. After verifying another administrator, remove `ADMIN_ACCESS_KEY`, set `DISABLE_BOOTSTRAP_KEY=true` and restart the API.
 
 | Role | Access |
 | --- | --- |
 | `viewer` | Read deployments and analytics |
 | `operator` | Publish, change settings and rollout |
 | `approver` | Review another person’s changes |
-| `ci` | Publish within scope, no approval or key management |
+| `ci` | Preview and submit releases and modules within scope. Use a separate operator to promote, roll back or edit settings, integrations and rollout. |
 | `admin` | Global administration |
 
 ```sh
@@ -40,7 +40,7 @@ kivri audit --after "$PREVIOUS_NEWEST_ID" --export recent.ndjson
 
 Generate a distinct RSA key pair outside the app with `kivri keygen --out ~/.config-keys`. Mount the private PEM read-only at `CONFIG_SIGNING_KEY_FILE` or inject `CONFIG_SIGNING_KEY_BASE64`. Verify the public fingerprint independently and pass the public PEM path to `init --config-public-key`.
 
-Once clients are ready, set `REQUIRE_SIGNED_CONFIG=true`. Each request needs a fresh nonce. Signed values expire after five minutes. [Refresh](/docs/settings-review/#refresh-on-active-devices) before expiry.
+The server defaults to `REQUIRE_SIGNED_CONFIG=true`. Each request needs a fresh nonce. Signed values expire after five minutes. [Refresh](/docs/settings-review/#refresh-on-active-devices) before expiry.
 
 ## Rotate a release key
 

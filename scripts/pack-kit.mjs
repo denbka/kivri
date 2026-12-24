@@ -6,6 +6,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 
 import { createRequire } from 'node:module';
 import { basename, posix } from 'node:path';
 import { inventories } from './dependency-projects.mjs';
+import { checkTestCatalog } from './check-test-catalog.mjs';
 import { checkGradle } from './gradle-check.mjs';
 import { checkPackageLicense, checkSiteLicenses } from './check-licenses.mjs';
 import { checkDiscovery } from '../site/scripts/check-discovery.mjs';
@@ -16,23 +17,16 @@ const AdmZip = requireCli('adm-zip');
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 const manifest = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const { version } = manifest('package.json');
-assert(/^\d+\.\d+\.\d+$/.test(version));
+assert(/^\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?$/.test(version));
 const name = 'kivri-' + version;
 const variant = process.env.KIT_VARIANT ?? '';
 assert(!variant || /^[a-z0-9][a-z0-9-]{0,40}$/.test(variant), 'Invalid kit name');
 const archive = 'artifacts/' + name + (variant ? '-' + variant : '') + '-kit.zip';
-const checksums = readFileSync('artifacts/SHA256SUMS', 'utf8');
 const tarballs = ['sdk', 'cli'].map((project) => {
   const pkg = manifest(project + '/package.json');
   assert.equal(pkg.version, version);
   const filename = pkg.name.replace(/^@/, '').replace('/', '-') + '-' + version + '.tgz';
-  const file = 'artifacts/' + filename;
-  assert(
-    checksums.split('\n').includes(hash(readFileSync(file)) + '  ' + filename),
-    'Repack ' + project,
-  );
-  checkPackageLicense(project, file);
-  return file;
+  return 'artifacts/' + filename;
 });
 
 const roots = [
@@ -96,6 +90,9 @@ for (const folder of ['console', 'native']) {
   const path = 'artifacts/' + folder + '-' + version;
   if (existsSync(path)) roots.push(path);
 }
+const releaseNotes = 'releases/v' + version + '.md';
+if (existsSync(releaseNotes)) roots.push(releaseNotes);
+
 const excluded = new Set([
   'node_modules',
   '.git',
@@ -144,25 +141,71 @@ function* files(path) {
   yield { path, mode: stat.mode & 0o111 ? 0o755 : 0o644 };
 }
 
-function inspect(path, data) {
+// The CLI contains a separate build of Console. A stale archive must never
+// accompany a newer Console, SDK or dependency lock in the same kit.
+function localPayload(snapshot) {
+  const expected = new Map([
+    ['package/local/sdk.tgz', tarballs[0]],
+    ['package/local/server/prisma/schema.prisma', 'server/prisma/schema.prisma'],
+  ]);
+  for (const path of snapshot.keys()) {
+    if (path.startsWith('admin/dist/')) expected.set('package/local/' + path, path);
+  }
+  for (const path of [
+    'package.json',
+    'admin/package.json',
+    'cli/package.json',
+    'server/package.json',
+    'LICENSES/Apache-2.0.txt',
+  ])
+    expected.set('package/local/' + path, path);
+  return expected;
+}
+
+function inspect(path, data, snapshot) {
   if (tarballs.includes(path)) {
-    const run = (flag) => execFileSync('tar', [flag, path], { maxBuffer: 32 * 1024 * 1024 });
-    for (const item of run('-tzf').toString().trim().split('\n')) {
-      if (item === 'package/local/sdk.tgz') {
-        assert.equal(path, tarballs[1]);
-        const sdk = execFileSync('tar', ['-xzOf', path, item]);
-        assert.equal(
-          hash(sdk),
-          hash(readFileSync(tarballs[0])),
-          'Embedded SDK must match the release',
-        );
-        continue;
-      }
+    const cli = path === tarballs[1];
+    const project = cli ? 'cli' : 'sdk';
+    checkPackageLicense(project, data, (file) => snapshot.get(file).toString('utf8'));
+    // Inspect the exact bytes that go into the ZIP, even if a concurrent build
+    // has already replaced the tarball or Console in the working directory.
+    const run = (flag, ...args) =>
+      execFileSync('tar', [flag, '-', ...args], { input: data, maxBuffer: 32 * 1024 * 1024 });
+    const expected = cli ? localPayload(snapshot) : new Map();
+    const items = run('-tzf').toString().trim().split('\n');
+    assert.equal(new Set(items).size, items.length, 'Duplicate file in ' + path);
+    for (const item of items) {
       assert(
-        item.startsWith('package/') && !item.split('/').includes('..') && !sensitive.test(item),
+        item.startsWith('package/') &&
+          !item.split('/').includes('..') &&
+          /^[A-Za-z0-9_./-]+$/.test(item) &&
+          (!sensitive.test(item) || expected.has(item)),
         'Review ' + item,
       );
+      if (expected.has(item)) {
+        const original = expected.get(item);
+        assert(run('-xzOf', item).equals(snapshot.get(original)), 'Repack CLI for ' + original);
+        expected.delete(item);
+        continue;
+      }
+      assert(!item.startsWith('package/local/admin/dist/'), 'Unexpected Console file ' + item);
+      if (cli && item.startsWith('package/local/')) continue;
+      if (!cli && item.startsWith('package/dist/')) continue;
+      const source = project + '/' + item.slice('package/'.length);
+      assert(snapshot.has(source), 'Missing source ' + source);
+      const packed = run('-xzOf', item);
+      if (cli && item === 'package/package.json') {
+        const manifest = JSON.parse(snapshot.get(source));
+        manifest.files.push('local');
+        assert(
+          packed.equals(Buffer.from(JSON.stringify(manifest, null, 2) + '\n')),
+          'Repack ' + source,
+        );
+      } else {
+        assert(packed.equals(snapshot.get(source)), 'Repack ' + source);
+      }
     }
+    assert.equal(expected.size, 0, 'Missing CLI payload ' + [...expected.keys()].join(', '));
     data = run('-xzOf');
   }
   assert(
@@ -208,8 +251,11 @@ for (const [dir, project] of Object.entries(inventories)) {
   );
 }
 
-const kit = new AdmZip();
+// The roots and directory walks already have a fixed order. Do not resort
+// the same paths using the packaging machine's locale.
+const kit = new AdmZip({ noSort: true });
 const contents = [];
+const snapshot = new Map();
 // Keep user npm configuration out of the kit. The sample needs a physical SDK
 // copy for Metro and native autolinking, even on a clean machine.
 const sampleConfig = Buffer.from('install-links=true\n');
@@ -218,12 +264,33 @@ contents.push(hash(sampleConfig) + '  example/.npmrc');
 for (const root of roots) {
   for (const { path, mode } of files(root)) {
     const data = readFileSync(path);
-    inspect(path, data);
+    assert(!snapshot.has(path), 'Duplicate kit file ' + path);
+    snapshot.set(path, data);
     kit.addFile(name + '/' + path, data, '', mode);
     contents.push(hash(data) + '  ' + path);
   }
 }
+const checksums = tarballs.map((path) => hash(snapshot.get(path)) + '  ' + basename(path) + '\n');
+assert(
+  snapshot.get('artifacts/SHA256SUMS').toString('utf8') === checksums.join(''),
+  'Repack the npm archives',
+);
+checkTestCatalog({
+  read(path) {
+    assert(snapshot.has(path), 'Missing test input ' + path);
+    return snapshot.get(path).toString('utf8');
+  },
+  list(dir) {
+    return [...snapshot.keys()]
+      .filter((path) => posix.dirname(path) === dir)
+      .map((path) => posix.basename(path));
+  },
+});
+for (const [path, data] of snapshot) inspect(path, data, snapshot);
 kit.addFile(name + '/CONTENTS.sha256', Buffer.from(contents.join('\n') + '\n'));
+// ZIP stores local wall time. Use the same representable date in every zone.
+const timestamp = new Date(1980, 0, 1, 12);
+for (const entry of kit.getEntries()) entry.header.time = timestamp;
 const bytes = kit.toBuffer();
 writeFileSync(archive, bytes);
 writeFileSync(archive + '.sha256', hash(bytes) + '  ' + basename(archive) + '\n');

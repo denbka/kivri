@@ -40,6 +40,8 @@ const message = JSON.stringify(['now-config-v1', expires, request, values, meta]
 
 ## Verwaltungs-API [#management-api]
 
+`GET /management/me` liefert `deviceServer` und den öffentlichen Konfigurationsschlüssel. `POST /management/projects/{projectId}/signing` erwartet die Projektrevision `revision` und `keys` mit einem oder zwei Paaren aus `appId` und `publicKey`. Nur Administratoren dürfen die ersten Schlüssel für unsignierte Apps mit Staging und ohne Releases registrieren. Die Registrierung erfolgt in einer Transaktion. Bei einem Konflikt erstellen Sie einen neuen Plan.
+
 Senden Sie für interne `/management/`-Routen einen [eingeschränkten Schlüssel](/de/docs/access/) in `Authorization: Bearer <token>`. Deployment-Pfade beginnen mit `/management/apps/{app}/deployments/{deployment}`. Lesen Sie bei Revisionskonflikten (409) den aktuellen Stand erneut. `/metrics` benötigt ein eigenes `METRICS_TOKEN`.
 
 Verwenden Sie für ein signiertes Release `GET /management/apps/{app}/deployments/{deployment}/recovery?label=v1&days=7&group=affected&page=1`. Das erforderliche Label begrenzt die Gültigkeit der kurzen Codes. Der Bericht zur [Wiederherstellung](/de/docs/admin/#recovery-after-a-failure) gruppiert die Meldungen pro Installation vor der Seiteneinteilung. Die Zähler gelten für den gesamten Zeitraum. Eine Installation kann unter `delivery` und `launch` erscheinen. `recovered` ist die Summe aus `same` und `newer`.

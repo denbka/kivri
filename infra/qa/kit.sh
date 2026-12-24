@@ -65,7 +65,12 @@ for mask in 077 022; do
   cmp "$tmpdir/original" artifacts/SHA256SUMS
 done
 rm sdk/dist/stale.js
-npm run pack:kit
+# Same inputs, different local times. A new SBOM would be a different input.
+TZ=UTC npm run pack:kit
+(cd artifacts && shasum -a 256 -c "$archive.sha256")
+cp "artifacts/$archive" "$tmpdir/rebuilt.zip"
+TZ=Pacific/Honolulu npm run pack:kit
+cmp "$tmpdir/rebuilt.zip" "artifacts/$archive"
 (cd artifacts && shasum -a 256 -c "$archive.sha256")
 
 # Exercise the npm consumer paths without workspace or registry fallbacks.
@@ -108,6 +113,8 @@ console.log('New app SDK, React and CLI import check passed');
 JS
 
 # Fixed loopback endpoint. No registry account or publishing credentials.
+# npm 11 requires an explicit tag even for an offline prerelease dry run.
+if [[ "$version" == *-rc.* ]]; then export npm_config_tag=rc; fi
 for p in "$tarballs"/{kivri-cli,kivri-react-native-sdk}-"$version".tgz; do
   npm publish --dry-run --offline --ignore-scripts --access public --registry=http://127.0.0.1:9/ "$p"
 done

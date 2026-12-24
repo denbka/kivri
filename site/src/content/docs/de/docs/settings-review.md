@@ -5,7 +5,7 @@ description: Geben Sie eine Revision frei, stellen Sie einen Stand wieder her od
 
 ## Vorschlag und Entscheidung [#propose-and-decide]
 
-Aktivieren Sie als Administrator die Prüfung für ein Deployment. Für alle Deployments setzen Sie `REQUIRE_SETTING_REVIEW=true`. Releases haben eine eigene Freigabe.
+Standardmäßig gilt `REQUIRE_SETTING_REVIEW=true` für alle Deployments. Bei ausdrücklich deaktivierter globaler Regel kann ein Administrator einzelne Deployments schützen. Releases haben eine eigene Freigabe.
 
 ```sh
 kivri setting-review Wallet-iOS Staging --set true

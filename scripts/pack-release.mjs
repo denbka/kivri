@@ -26,7 +26,11 @@ function prepare(project, stage) {
     encoding: 'utf8',
   });
   const [{ files, filename }] = JSON.parse(preview);
-  assert(/^(?:kivri-cli|kivri-react-native-sdk)-[0-9]+\.[0-9]+\.[0-9]+\.tgz$/.test(filename));
+  // Local release candidates use -rc.N. The publication workflow accepts stable tags only.
+  const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+  assert(/^\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?$/.test(version));
+  const name = project === 'sdk' ? 'kivri-react-native-sdk' : 'kivri-cli';
+  assert.equal(filename, name + '-' + version + '.tgz');
 
   for (const { path } of files) {
     if (path.startsWith('dist/')) continue;
