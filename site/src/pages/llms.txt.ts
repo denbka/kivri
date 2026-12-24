@@ -43,13 +43,11 @@ export const GET: APIRoute = async ({ site }) => {
     '',
     '> Self-hosted over-the-air (OTA) updates for React Native on iOS and Android. Ship signed JavaScript and assets to compatible binaries, stage rollouts and manage feature flags.',
     '',
-    'All features are free to self-host. Implementation and ongoing support are optional paid services. These public guides require no JavaScript, account or MCP client.',
+    'All features are free to self-host. These public guides require no JavaScript, account or MCP client.',
     '',
     '## Website',
     '',
-    '- [Product overview](' +
-      new URL(homeFor('en'), site) +
-      '): Features, quick start and support.',
+    '- [Product overview](' + new URL(homeFor('en'), site) + '): Features and quick start.',
     '- [Documentation](' + docs + '): Browse the guides in HTML.',
   ];
   const listed = new Set<string>();

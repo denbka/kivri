@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useState,
@@ -10,12 +11,17 @@ import { eventLabels } from './events';
 import { diagnostic } from './diagnostics';
 import { Icon } from '../Icon';
 import { en } from './en';
-import { ru } from './ru';
-import { de } from './de';
 import { formatters, type Language } from './format';
 
 const languages = { en: 'English', ru: 'Русский', de: 'Deutsch' };
-const catalogs = { en, ru, de };
+type Catalog = { language: Language; t: typeof en };
+const english: Catalog = { language: 'en', t: en };
+
+async function loadCatalog(language: Language): Promise<Catalog> {
+  if (language === 'ru') return { language, t: (await import('./ru')).ru };
+  if (language === 'de') return { language, t: (await import('./de')).de };
+  return english;
+}
 const preference = 'kivri.locale';
 
 function supported(value: string | null): value is Language {
@@ -36,8 +42,7 @@ function initialLanguage(): Language {
   return 'en';
 }
 
-function translation(language: Language, choose: (value: Language) => void) {
-  const t = catalogs[language];
+function translation({ language, t }: Catalog, choose: (value: Language) => void) {
   const fmt = formatters(language, t);
   return {
     language,
@@ -58,11 +63,33 @@ export function LanguageProvider({
   children: ReactNode;
   locale?: Language;
 }) {
-  const [language, setLanguage] = useState(locale ?? initialLanguage);
+  const [requested, choose] = useState(locale ?? initialLanguage);
+  const [catalog, setCatalog] = useState(requested === 'en' ? english : null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    setFailed(false);
+    loadCatalog(requested).then(
+      (next) => {
+        if (current) setCatalog(next);
+      },
+      () => {
+        if (!current) return;
+        setCatalog((previous) => previous ?? english);
+        setFailed(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [requested]);
+
+  const language = catalog?.language ?? requested;
   const value = useMemo(
     () =>
-      translation(language, (next) => {
-        setLanguage(next);
+      translation(catalog ?? english, (next) => {
+        choose(next);
         if (locale) return;
         try {
           localStorage.setItem(preference, next);
@@ -70,7 +97,7 @@ export function LanguageProvider({
           // Keep the in-memory choice even when persistence is blocked.
         }
       }),
-    [language, locale],
+    [catalog, locale],
   );
 
   useLayoutEffect(() => {
@@ -78,7 +105,21 @@ export function LanguageProvider({
     document.title = (locale ? 'Demo · ' : '') + 'Kivri Console';
   }, [language]);
 
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+  if (!catalog) return <p role="status">{en.loading}</p>;
+
+  return (
+    <LanguageContext.Provider value={value}>
+      {failed && (
+        <p className="notice" role="alert">
+          {value.t.sectionError}{' '}
+          <button className="btn sm" onClick={() => window.location.reload()}>
+            {value.t.reloadConsole}
+          </button>
+        </p>
+      )}
+      {children}
+    </LanguageContext.Provider>
+  );
 }
 
 export function useI18n() {

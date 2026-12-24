@@ -44,6 +44,17 @@ export function screenLink(app: string, dep: string, screen: Screen) {
   return prefix(app, dep) + (screen === 'releases' ? '' : '/' + screen);
 }
 
+export type RecoverySelection = { label: string; days: number };
+export const recoveryPeriods = [1, 7, 30, 90, 365];
+export function recoveryPath(app: string, dep: string, label: string, days = 7) {
+  return (
+    screenLink(app, dep, 'recovery') +
+    '/' +
+    encodeURIComponent(label) +
+    (days === 7 ? '' : '/' + days)
+  );
+}
+
 // Share only the console location and exact item. Omit query parameters,
 // the API URL, credentials, and all setting values.
 const base = () => window.location.origin + window.location.pathname;
@@ -52,10 +63,14 @@ export function changeLink(app: string, dep: string, id: string) {
   return base() + prefix(app, dep) + '/changes/' + encodeURIComponent(id);
 }
 
-export function releaseLink(app: string, dep: string, item: { label: string; revision: number }) {
-  return (
-    base() + prefix(app, dep) + '/release/' + encodeURIComponent(item.label) + '/' + item.revision
-  );
+type ReleaseRevision = { label: string; revision: number };
+
+export function releasePath(app: string, dep: string, item: ReleaseRevision) {
+  return prefix(app, dep) + '/release/' + encodeURIComponent(item.label) + '/' + item.revision;
+}
+
+export function releaseLink(app: string, dep: string, item: ReleaseRevision) {
+  return base() + releasePath(app, dep, item);
 }
 
 export type ReviewLink =
@@ -108,7 +123,16 @@ export function useRoute() {
     .replace(/\/$/, '')
     .split('/')
     .map(decode);
-  const page = parts.length === 1 && isScreen(parts[0]) ? parts[0] : undefined;
+  const days = parts.length === 2 ? 7 : recoveryPeriods.find((n) => String(n) === parts[2]);
+  const recoverySelection =
+    days && parts.length <= 3 && parts[0] === 'recovery' && /^v[1-9]\d{0,12}$/.test(parts[1])
+      ? { label: parts[1], days }
+      : undefined;
+  const page = recoverySelection
+    ? 'recovery'
+    : parts.length === 1 && isScreen(parts[0])
+      ? parts[0]
+      : undefined;
   const review =
     deployment && !page
       ? reviewLink(parts, () => {
@@ -130,6 +154,7 @@ export function useRoute() {
     hash,
     review,
     screen,
+    recoverySelection,
     projectId: projectRoute?.[1],
     projectTab: projectRoute?.[2],
   };

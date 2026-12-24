@@ -3,15 +3,22 @@ import { useI18n } from './i18n';
 import { Upload, Rollback, Target, parseAudience } from './Controls';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, AppSummary, Deployment, Platform, Release, Signing } from './api';
-import { go, screenLink, tabFor, tabs, type ReviewLink, type Screen } from './routes';
-import { Releases } from './Releases';
+import { DeliveryNavigation, ProjectTitle } from './ProjectNavigation';
+import {
+  go,
+  screenLink,
+  tabFor,
+  type ReviewLink,
+  type Screen,
+  type RecoverySelection,
+} from './routes';
 import { Preflight } from './Preflight';
 import { useAccess } from './access';
 import { Icon } from './Icon';
 import { Notifications } from './Workspace';
 import { Confirm, Copy, Modal, Prompt, useAction, useLoad } from './ui';
 
-function UnavailableSection() {
+export function UnavailableSection() {
   const { t } = useI18n();
   return (
     <p className="notice" role="alert">
@@ -25,21 +32,28 @@ function UnavailableSection() {
 
 // A stale asset after an upgrade should only interrupt this section.
 const unavailable = () => ({ default: UnavailableSection });
+const Releases = lazy(() => import('./Releases').catch(unavailable));
 const Modules = lazy(() => import('./modules/Modules').catch(unavailable));
 const Settings = lazy(() => import('./Settings').catch(unavailable));
 const Monitor = lazy(() => import('./Monitor').catch(unavailable));
 const Safety = lazy(() => import('./Safety').catch(unavailable));
 
 export function AppView({
+  slot,
+  apps,
   screen,
+  recoverySelection,
   link,
   app,
   deployment,
   onChanged,
 }: {
+  slot: HTMLElement | null;
   screen: Screen;
+  recoverySelection?: RecoverySelection;
   link?: ReviewLink;
   app: AppSummary;
+  apps: AppSummary[];
   deployment?: string;
   onChanged: () => void;
 }) {
@@ -67,13 +81,12 @@ export function AppView({
 
   return (
     <>
-      {app.membership && (
-        <a className="project-back" href={'#projects/' + app.membership.projectId}>
-          {app.membership.project.name} / {app.membership.platform === 'ios' ? 'iOS' : 'Android'}
-        </a>
-      )}
       <div className="header app-header">
-        <h1>{app.name}</h1>
+        {app.membership ? (
+          <ProjectTitle app={app} apps={apps} dep={deployment} screen={screen} />
+        ) : (
+          <h1>{app.name}</h1>
+        )}
         {deps.data?.length ? (
           <div className="row scope-picker">
             <label className="environment">
@@ -81,7 +94,13 @@ export function AppView({
               <select
                 aria-label={t.deployment}
                 value={current?.name ?? ''}
-                onChange={(e) => go(app.name, e.target.value)}
+                onChange={(e) => {
+                  window.location.hash = screenLink(
+                    app.name,
+                    e.target.value,
+                    screen === 'danger' ? 'safety' : screen,
+                  );
+                }}
               >
                 {!current && (
                   <option value="" disabled>
@@ -158,7 +177,9 @@ export function AppView({
       )}
       {current && deps.data && (
         <DeploymentPanel
+          recoverySelection={recoverySelection}
           key={current.id}
+          slot={slot}
           screen={screen}
           signingButton={signingButton}
           link={link}
@@ -221,7 +242,9 @@ export function AppView({
 // ---- deployment ----------------------------------------------------------------
 
 function DeploymentPanel({
+  slot,
   screen,
+  recoverySelection,
   signingButton,
   link,
   app,
@@ -233,7 +256,9 @@ function DeploymentPanel({
   signing,
   refreshSigning,
 }: {
+  slot: HTMLElement | null;
   screen: Screen;
+  recoverySelection?: RecoverySelection;
   signingButton: React.ReactNode;
   link?: ReviewLink;
   signing: Signing | null;
@@ -253,7 +278,11 @@ function DeploymentPanel({
   const view = tabFor(screen);
   const showHistory =
     view === 'releases' || view === 'modules' || screen === 'comparison' || screen === 'recovery';
-  const history = useLoad(() => api.history(app, dep), [app, dep, view], showHistory);
+  const history = useLoad(
+    () => api.history(app, dep, view === 'releases'),
+    [app, dep, view],
+    showHistory,
+  );
   const metrics = useLoad(() => api.metrics(app, dep), [app, dep], screen === 'releases');
   const [modal, setModal] = useState<'upload' | 'promote' | Release | null>(null);
   const close = () => setModal(null);
@@ -266,7 +295,7 @@ function DeploymentPanel({
   useEffect(() => {
     if (view !== 'releases') return;
     const timer = window.setInterval(() => {
-      if (document.hidden || document.querySelector('[role="dialog"]')) return;
+      if (document.hidden || document.querySelector('dialog[open]')) return;
       history.reload();
       metrics.reload();
       refreshSigning();
@@ -277,30 +306,15 @@ function DeploymentPanel({
   const latest = releases[0];
   return (
     <>
-      <nav className="tabs" aria-label={t.deployment}>
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            className="tab"
-            aria-label={tab === 'flags' ? t.flagsConfig : t[tab]}
-            aria-current={view === tab}
-            onClick={() => {
-              if (screen !== tab || link) window.location.hash = screenLink(app, dep, tab);
-              else if (tab === 'releases') refresh();
-              else if (tab === 'modules') history.reload();
-            }}
-          >
-            {tab === 'flags' ? (
-              <>
-                <span className="tab-long">{t.flagsConfig}</span>
-                <span className="tab-short">{t.flagsShort}</span>
-              </>
-            ) : (
-              t[tab]
-            )}
-          </button>
-        ))}
-      </nav>
+      <DeliveryNavigation
+        slot={slot}
+        active={view}
+        open={(tab) => {
+          if (screen !== tab || link) window.location.hash = screenLink(app, dep, tab);
+          else if (tab === 'releases') refresh();
+          else if (tab === 'modules') history.reload();
+        }}
+      />
       {link?.kind === 'invalid' && (
         <div role="alert" className="notice">
           {t.reviewUnavailable}
@@ -332,6 +346,7 @@ function DeploymentPanel({
         )}
         {view === 'analytics' && (
           <Monitor
+            recoverySelection={recoverySelection}
             screen={screen}
             historyError={history.error}
             historyLoaded={history.data !== null}
@@ -354,7 +369,7 @@ function DeploymentPanel({
         )}
       </Suspense>
       {view === 'releases' && (
-        <>
+        <Suspense fallback={<p role="status">{t.loadingReleases}</p>}>
           {(metrics.error || history.error) && (
             <div className="notice" role="alert">
               {history.error ? t.historyError : t.totalsError}{' '}
@@ -395,7 +410,7 @@ function DeploymentPanel({
           ) : (
             !history.error && <p role="status">{t.loadingReleases}</p>
           )}
-        </>
+        </Suspense>
       )}
       {modal === 'upload' && operate && (
         <Upload app={app} dep={dep} close={close} done={refresh} />
@@ -411,7 +426,15 @@ function DeploymentPanel({
         />
       )}
       {modal && typeof modal === 'object' && operate && (
-        <Rollback app={app} dep={dep} release={modal} close={close} done={refresh} />
+        <Rollback
+          app={app}
+          dep={dep}
+          release={modal}
+          current={latest?.label}
+          protectedDeployment={deployment.protected}
+          close={close}
+          done={refresh}
+        />
       )}
     </>
   );

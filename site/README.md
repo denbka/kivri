@@ -43,13 +43,9 @@ For a local crawl, set `SITE_URL=http://127.0.0.1:4321` for both builds, omit `D
 
 ## Landing page
 
-**Try the Console demo** opens a static build at `/demo/`. Serve `demo/index.html` at that path. The demo loads only when opened and keeps sample changes in memory. Both `site:dev` and `site:build` build it first. After editing Console code, run `npm --prefix site run console:demo` and refresh the dev preview. The standalone docs link back to the demo on `SITE_URL`.
+**Try the Console demo** opens a static build at `/demo/`. Serve `demo/index.html` at that path. The demo opens the Wallet overview. Choose **Projects** to create another project or **Awaiting review → Release v4** to review an update. The demo loads only when opened and keeps sample changes in memory. Both `site:dev` and `site:build` build it first. After editing Console code, run `npm --prefix site run console:demo` and refresh the dev preview. The standalone docs link back to the demo on `SITE_URL`.
 
 [Landing.astro](src/components/Landing.astro) links the feature list to the guides. [Examples.astro](src/components/Examples.astro) switches between the terminal demo, [React Native sample](../example/README.md), React hooks and the target plan and signed preview in the CLI. Keep the commands in sync with the [CLI guide](src/content/docs/docs/cli.md#deploy-from-the-app). Native radio buttons work without JavaScript. Keep the byte counts in sync with [the SDK measurement](src/content/docs/docs/sdk.md#block-reuse) and DOC-17.
-
-## Implementation and support
-
-Edit the public links in [contact.ts](src/contact.ts). Rebuild both targets after a contact change. [Support.astro](src/components/Support.astro) renders the offer after the landing feature list and a compact version before article navigation. No contact form or tracking service is required.
 
 ## Docs MCP
 

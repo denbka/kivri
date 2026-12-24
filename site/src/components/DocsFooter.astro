@@ -3,7 +3,6 @@ import Footer from '@astrojs/starlight/components/Footer.astro';
 import LanguageLinks from './LanguageLinks.astro';
 import { sitePath } from '../origins.mjs';
 import { docsFor, guideAddress } from '../docs';
-import Support from './Support.astro';
 import type { Language } from '../i18n/languages';
 
 const { entry, lang } = Astro.locals.starlightRoute;
@@ -11,7 +10,6 @@ const page = guideAddress(entry.id);
 const isPublic = page.slug !== '404' && !entry.data.draft && entry.data.pagefind !== false;
 ---
 
-{isPublic && <Support lang={lang as Language} compact />}
 <Footer />
 {isPublic && (
   <div class="formats" data-pagefind-ignore>

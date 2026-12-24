@@ -112,6 +112,8 @@ test('Chrome follows a local OIDC code flow through HTTPS, rejects the stale tab
     STORAGE_ENCRYPTION_KEY: secret(),
     PACKAGES_DIR: join(dir, 'blobs'),
     STRICT_DELIVERY: 'true',
+    REQUIRE_SIGNED_CONFIG: 'false',
+    REQUIRE_SETTING_REVIEW: 'false',
     PUBLIC_BASE_URL: origin + '/api',
     LISTEN_HOST: host,
     PORT: String(port),

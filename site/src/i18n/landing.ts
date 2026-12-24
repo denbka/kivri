@@ -35,7 +35,7 @@ const en = {
   examples: 'From a local demo to your first release',
   steps: {
     demo: ['Demo', 'Run from the repo root with Node 24'],
-    app: ['App', 'Run the sample on iOS or Android'],
+    app: ['App', 'Create a project and confirm the first update on iOS and Android'],
     sdk: ['SDK', 'Connect the client to a React component'],
     release: ['Release', 'Check the target and preview a signed update'],
   },
@@ -44,9 +44,15 @@ const en = {
   delta: 'Patch',
   featuring: 'Featuring',
   features: {
-    rollout: ['Staged rollouts', 'Start small and expand in steps.'],
-    regression: ['Automatic stops', 'Pause delivery if failures rise.'],
-    recovery: ['Recovery', 'See which devices launched the patch after a failure.'],
+    rollout: ['Staged rollouts', 'Check installs, then expand manually or on a schedule.'],
+    regression: [
+      'Automatic stops',
+      'Stop new offers and restore unconfirmed launches on reopen.',
+    ],
+    recovery: [
+      'Recovery',
+      'Track failures after ready() and see which devices confirmed the fix.',
+    ],
     blocks: ['Hermes patches', 'Download the smaller of a patch and the missing blocks.'],
     signature: ['Signed releases', 'Verify the update on the device.'],
     runtime: ['Native fingerprints', 'Catch incompatible changes in CI.'],
@@ -54,7 +60,7 @@ const en = {
     flags: ['Feature flags', 'Check the rollout and audience before saving.'],
     experiments: ['A/B tests', 'Compare conversions across variants.'],
     config: ['Remote config', 'Refresh settings in a running app.'],
-    review: ['Release approvals', 'Require a second pair of eyes.'],
+    review: ['Release approvals', 'Have a second reviewer check the release and rollout limits.'],
     architecture: ['New Architecture', 'Run Hermes on iOS and Android.'],
   },
 };
@@ -96,7 +102,7 @@ const ru = {
   examples: 'От локального демо до первого релиза',
   steps: {
     demo: ['Демо', 'Локальный запуск с Node 24'],
-    app: ['Пример', 'Запустить приложение на iOS или Android'],
+    app: ['Пример', 'От создания проекта до первого запуска бандла на iOS и Android'],
     sdk: ['SDK', 'Подключение SDK в React'],
     release: ['Релиз', 'Проверьте окружение и подписанное обновление'],
   },
@@ -105,9 +111,18 @@ const ru = {
   delta: 'Патч',
   featuring: 'Возможности',
   features: {
-    rollout: ['Поэтапная раскатка', 'Увеличивайте охват по расписанию.'],
-    regression: ['Автостоп', 'Задайте порог сбоев для остановки.'],
-    recovery: ['Восстановление', 'Узнайте, где патч запустился после сбоя.'],
+    rollout: [
+      'Поэтапная раскатка',
+      'Сверяйте установки и расширяйте охват вручную или по расписанию.',
+    ],
+    regression: [
+      'Автостоп',
+      'Остановите выдачу при сбоях. После неудачного старта приложение само вернёт рабочую версию.',
+    ],
+    recovery: [
+      'Восстановление',
+      'Отследите сбои после ready() и проверьте, где запустилось исправление.',
+    ],
     blocks: ['Патчи Hermes', 'SDK скачает патч, если он меньше недостающих блоков.'],
     signature: ['Подпись релизов', 'SDK проверяет подпись на устройстве.'],
     runtime: ['Проверка совместимости', 'CI выявит изменения нативного кода.'],
@@ -115,7 +130,7 @@ const ru = {
     flags: ['Флаги функций', 'Проверьте охват и аудиторию до сохранения.'],
     experiments: ['A/B-тесты', 'Сравнивайте конверсию вариантов.'],
     config: ['Удалённая конфигурация', 'Меняйте настройки без перезапуска.'],
-    review: ['Одобрение релизов', 'Назначьте независимого ревьюера.'],
+    review: ['Одобрение релизов', 'Поручите коллеге проверить релиз и лимит раскатки.'],
     architecture: ['New Architecture', 'SDK проверен с Hermes на iOS и Android.'],
   },
 } satisfies typeof en;
@@ -157,7 +172,7 @@ const de = {
   examples: 'Von der lokalen Demo zum ersten Release',
   steps: {
     demo: ['Demo', 'Im Projektverzeichnis mit Node 24 starten'],
-    app: ['App', 'Beispiel auf iOS oder Android starten'],
+    app: ['App', 'Projekt erstellen und erstes Update auf iOS und Android bestätigen'],
     sdk: ['SDK', 'Client in React einbinden'],
     release: ['Release', 'Ziel und signiertes Update prüfen'],
   },
@@ -166,9 +181,18 @@ const de = {
   delta: 'Patch',
   featuring: 'Funktionen',
   features: {
-    rollout: ['Stufenweiser Rollout', 'Reichweite nach Zeitplan erhöhen.'],
-    regression: ['Automatischer Stopp', 'Bei steigender Fehlerrate pausieren.'],
-    recovery: ['Wiederherstellung', 'Prüfen Sie, wo der Patch nach einem Fehler gestartet ist.'],
+    rollout: [
+      'Stufenweiser Rollout',
+      'Installationen prüfen und den Anteil manuell oder nach Zeitplan erhöhen.',
+    ],
+    regression: [
+      'Automatischer Stopp',
+      'Auslieferung bei Fehlern stoppen. Nach einem Fehlstart kehrt die App beim Öffnen zur letzten funktionierenden Version zurück.',
+    ],
+    recovery: [
+      'Wiederherstellung',
+      'Verfolgen Sie Fehler nach ready() und prüfen Sie, wo die Korrektur startet.',
+    ],
     blocks: [
       'Hermes-Patches',
       'Das SDK lädt den Patch oder die fehlenden Blöcke, je nach Größe.',
@@ -179,7 +203,7 @@ const de = {
     flags: ['Feature-Flags', 'Rollout und Zielgruppe vor dem Speichern prüfen.'],
     experiments: ['A/B-Tests', 'Konversionsraten vergleichen.'],
     config: ['Remote-Konfiguration', 'Einstellungen ohne Neustart ändern.'],
-    review: ['Release-Freigaben', 'Unabhängige Prüfung vor der Freigabe.'],
+    review: ['Release-Freigaben', 'Release und Rollout-Grenzen im Vier-Augen-Prinzip prüfen.'],
     architecture: ['New Architecture', 'Hermes auf iOS und Android nutzen.'],
   },
 } satisfies typeof en;

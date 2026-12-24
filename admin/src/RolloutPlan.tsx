@@ -154,6 +154,7 @@ export function RolloutPlan({
         {number('intervalMinutes', t.minutesPerStage, 10080)}
         {number('minDevices', t.minDevices, 1000000)}
       </div>
+      <small>{t.observationHelp}</small>
       {number('failurePercent', t.failureLimit, 100)}
       <label className="field">
         {t.autoLimit}
@@ -163,7 +164,7 @@ export function RolloutPlan({
           min={plan.steps[0] || 1}
           max={100}
           required
-          value={plan.autoLimit ?? 100}
+          value={plan.autoLimit ?? plan.steps[0] ?? 1}
           onChange={(e) => setPlan({ ...plan, autoLimit: +e.target.value })}
         />
         <small>{t.autoLimitHelp}</small>

@@ -24,6 +24,14 @@ const screens = {
   danger: 'main section .row button',
 };
 
+// The incident count and recovery progress stay visible after loading.
+async function waitForDemoData(page) {
+  const pending = page.locator(
+    'main [role="status"]:not(.runtime-progress > strong, .runtime-incident > strong):visible',
+  );
+  await pending.first().waitFor({ state: 'hidden' });
+}
+
 async function checkLayouts(page, lang) {
   const initial = page.url();
   const viewport = page.viewportSize();
@@ -35,7 +43,7 @@ async function checkLayouts(page, lang) {
     if (screen !== 'releases') url.hash += '/' + screen;
     await page.goto(url.href);
     await page.locator(ready).first().waitFor();
-    await page.locator('main [role=status]').first().waitFor({ state: 'hidden' });
+    await waitForDemoData(page);
     await page.evaluate(() => document.fonts.ready);
     for (const colorScheme of schemes) {
       await page.emulateMedia({ colorScheme });
@@ -70,4 +78,4 @@ async function checkLayouts(page, lang) {
   console.log('Console demo ·', lang, count, 'screen, width and theme combinations');
 }
 
-module.exports = { checkLayouts };
+module.exports = { checkLayouts, waitForDemoData };

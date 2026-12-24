@@ -15,7 +15,7 @@ async function measureSections(page) {
   const main = page.getByRole('main');
   const measurements = [];
   for (const [name, ready] of sections) {
-    const tab = main.locator('.tabs').getByRole('button', { name, exact: true });
+    const tab = page.locator('.tabs').getByRole('button', { name, exact: true });
     await tab.press('Enter');
     await main.locator(ready).first().waitFor();
     await main.locator('[role=status]').first().waitFor({ state: 'hidden' });

@@ -35,7 +35,9 @@ const readInput = z.strictObject({
 });
 
 const helpInput = z.strictObject({
-  topic: z.enum(['overview', 'deploy', 'bundle', 'console', 'push', 'module', 'all']).optional(),
+  topic: z
+    .enum(['overview', 'deploy', 'bundle', 'console', 'connect', 'push', 'module', 'all'])
+    .optional(),
 });
 
 function createServer(catalog) {

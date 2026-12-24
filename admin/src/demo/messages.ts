@@ -1,5 +1,7 @@
 export const demoText = {
   en: {
+    connect:
+      'This demo simulates device reports. To try the timer on iOS and Android, run this command from the Kivri repository with Node 24.',
     demo: 'Demo',
     local: 'Sample data resets on reload.',
     reset: 'Reset demo',
@@ -7,6 +9,11 @@ export const demoText = {
     switch: 'Switch user',
     review: 'Check the audience and approve the release to start delivery.',
     independent: 'A different reviewer must approve this change. Switch to Sam.',
+    stopped:
+      'Simulated failure after ready(). Roll back to v1 and ask Sam to approve the replacement.',
+    waiting:
+      'Delivery is active. Simulate a launch to confirm the new release on the affected device.',
+    openApp: 'Simulate launch',
     ready: 'Check launches and failures in Analytics before expanding the rollout.',
     hold: 'The next stage needs a monitoring check. Confirm it in the release details.',
     paused: 'Delivery is paused. Roll back to an earlier release or edit this one to resume.',
@@ -24,6 +31,8 @@ export const demoText = {
     ],
   },
   ru: {
+    connect:
+      'В демо отчёты устройств смоделированы. Чтобы проверить доставку на таймере для iOS и Android, выполните команду в корне репозитория Kivri с Node 24.',
     demo: 'Демо',
     local: 'Тестовые данные до перезагрузки.',
     reset: 'Сбросить демо',
@@ -31,6 +40,10 @@ export const demoText = {
     switch: 'Сменить участника',
     review: 'Проверьте аудиторию и одобрите релиз, чтобы начать раскатку.',
     independent: 'Нужен другой согласующий. Переключитесь на Sam для проверки.',
+    stopped:
+      'В демо произошёл сбой после ready(). Откатитесь до v1 и одобрите новый релиз от имени Sam.',
+    waiting: 'Выдача открыта. Смоделируйте запуск, чтобы устройство подтвердило новый релиз.',
+    openApp: 'Смоделировать запуск',
     ready: 'Перед расширением раскатки сравните запуски и сбои в аналитике.',
     hold: 'Проверьте мониторинг и подтвердите следующий этап в карточке релиза.',
     paused:
@@ -49,6 +62,8 @@ export const demoText = {
     ],
   },
   de: {
+    connect:
+      'Die Demo simuliert Geräteberichte. Um die Auslieferung mit dem Timer für iOS und Android zu testen, führen Sie diesen Befehl im Kivri-Repository mit Node 24 aus.',
     demo: 'Demo',
     local: 'Testdaten bis zum Neuladen.',
     reset: 'Demo zurücksetzen',
@@ -56,6 +71,11 @@ export const demoText = {
     switch: 'Benutzer wechseln',
     review: 'Prüfen Sie die Zielgruppe und geben Sie das Release für den Rollout frei.',
     independent: 'Wechseln Sie zur unabhängigen Prüfung zu Sam.',
+    stopped:
+      'Simulierter Fehler nach ready(). Setzen Sie das Release auf v1 zurück und geben Sie den Ersatz als Sam frei.',
+    waiting:
+      'Die Auslieferung läuft. Simulieren Sie den Start, damit das Gerät das neue Release bestätigt.',
+    openApp: 'Start simulieren',
     ready: 'Vergleichen Sie Starts und Fehler in den Analysen vor der nächsten Stufe.',
     hold: 'Prüfen Sie das Monitoring und bestätigen Sie die nächste Stufe in den Release-Details.',
     paused:

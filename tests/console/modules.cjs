@@ -91,7 +91,7 @@ async function shot(page, name, width = 1360) {
   assert.deepEqual(await accessibility(page), [], name + ' accessibility');
   if (dir) {
     const height = await page.evaluate(() =>
-      document.querySelector('[role=dialog]')
+      document.querySelector('dialog[open]')
         ? innerHeight
         : document.documentElement.scrollHeight,
     );

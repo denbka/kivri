@@ -2,11 +2,11 @@
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 10px 24px;
-  background: #162524;
-  color: #fff;
-  font-size: 13px;
-  color-scheme: dark;
+  padding: 5px 20px;
+  background: var(--tray);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
 }
 .demo-bar strong,
 .demo-bar a,
@@ -21,23 +21,24 @@
   content: '';
   width: 9px;
   height: 9px;
-  background: #ff7026;
+  background: var(--gold);
+  border-radius: 50%;
 }
 .demo-bar > span {
-  color: #dedede;
+  color: var(--caption);
   margin-right: auto;
 }
 .demo-bar select {
   border-radius: 6px;
-  border: 1px solid #707070;
-  background: #203331;
-  padding: 6px 10px;
+  border: 1px solid var(--control);
+  background: var(--paper);
+  padding: 4px 8px;
 }
 .demo-bar :is(a, button):hover {
   text-decoration: underline;
 }
 .demo-bar :focus-visible {
-  outline: 2px solid #ff8947;
+  outline: 2px solid var(--ring);
 }
 .demo-guide {
   display: flex;
@@ -45,7 +46,7 @@
   flex-wrap: wrap;
   flex: 1 1 300px;
   padding-left: 12px;
-  border-left: 2px solid #ff7026;
+  border-left: 2px solid var(--gold);
   gap: 10px;
   color: var(--caption);
 }
@@ -101,9 +102,12 @@
     top: 0;
     z-index: 3;
   }
+  .demo-bar + .shell .profile-popover {
+    top: 104px;
+  }
   .demo-bar + .shell .sidebar {
-    top: 53px;
-    height: calc(100dvh - 53px);
+    top: 43px;
+    height: calc(100dvh - 43px);
   }
   html:has(.demo-bar) {
     scroll-padding-top: 60px;

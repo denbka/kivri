@@ -161,7 +161,16 @@ test('find a rollback, follow its citation and check the exact CLI reference', a
       assert(translation.result.structuredContent.markdown.includes(title));
       assert.equal(translation.result.structuredContent.url, hit.url);
     }
-    for (const topic of ['overview', 'deploy', 'bundle', 'console', 'push', 'module', 'all']) {
+    for (const topic of [
+      'overview',
+      'deploy',
+      'bundle',
+      'console',
+      'connect',
+      'push',
+      'module',
+      'all',
+    ]) {
       const help = await call('get_cli_help', { topic }, revision);
       assert.equal(help.result.structuredContent.help, snapshot.help[topic]);
     }

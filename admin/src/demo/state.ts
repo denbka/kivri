@@ -23,6 +23,8 @@ export type Environment = {
   app: string;
   dep: Deployment;
   devices: number;
+  // In the recovery exercise a single installation reports each launch explicitly.
+  launches?: { label: string; ready: string; failure?: string }[];
   history: Release[];
   activity: Analytics['activity'];
   policy: Policy;
@@ -138,7 +140,7 @@ export function addEnvironment(a: Application, name: string) {
     name,
     key: id(),
     createdAt: date(),
-    protected: /^(production|prod)$/i.test(name),
+    protected: !/^(stage|staging)$/i.test(name.trim()),
   };
   const choices = [
     'Upload',
@@ -172,7 +174,7 @@ export function addEnvironment(a: Application, name: string) {
           enabled: true,
           available: true,
           events: choices,
-          choices: [...choices, 'crash', 'rejected', 'deliveryFailed'],
+          choices: [...choices, 'crash', 'rejected', 'runtimeFailure', 'deliveryFailed'],
         },
         {
           name: 'sentry',
@@ -180,7 +182,7 @@ export function addEnvironment(a: Application, name: string) {
           enabled: true,
           available: true,
           events: ['autoStop', 'crash', 'rejected'],
-          choices: ['autoStop', 'crash', 'rejected', 'deliveryFailed'],
+          choices: ['autoStop', 'crash', 'rejected', 'runtimeFailure', 'deliveryFailed'],
         },
       ],
     },

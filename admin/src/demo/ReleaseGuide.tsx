@@ -2,7 +2,7 @@ import { useAccess } from '../access';
 import { useI18n } from '../i18n';
 import { useSamples, type GuideProps } from '../Samples';
 import { demoText } from './messages';
-import { simulateStage } from './releases';
+import { canSimulateLaunch, simulateLaunch, simulateStage } from './releases';
 
 export function ReleaseGuide({ app, release: r, refresh, analytics }: GuideProps) {
   const { me } = useAccess();
@@ -18,17 +18,20 @@ export function ReleaseGuide({ app, release: r, refresh, analytics }: GuideProps
     );
 
   const next = r.automation?.steps.find((n) => n > (r.rollout ?? 100));
-  const held = next && next > (r.automation?.autoLimit ?? 100);
+  const held = next && next > (r.automation?.autoLimit ?? r.automation?.steps[0] ?? 1);
   const self = [r.requestedBy, r.submittedBy].includes(me.id);
   const needsReviewer = !team && (pending || held) && (self || me.scope);
   const active = !pending && !r.isDisabled && r.approval !== 'rejected';
 
+  const waiting = canSimulateLaunch(app, r);
   function instruction() {
     if (team) return text.owner;
     if (needsReviewer) return text.independent;
     if (pending) return text.review;
     if (r.approval === 'rejected') return text.rejected;
+    if (r.stoppedAt && r.runtimeFailures) return text.stopped;
     if (r.isDisabled) return text.paused;
+    if (waiting) return text.waiting;
     if (held) return text.hold;
     return r.releaseMethod === 'Rollback' ? text.rollback : text.ready;
   }
@@ -41,7 +44,17 @@ export function ReleaseGuide({ app, release: r, refresh, analytics }: GuideProps
   return (
     <aside className="demo-guide" aria-live="polite">
       <span>{instruction()}</span>
-      {team && !me.scope?.teams?.includes(team) ? (
+      {waiting ? (
+        <button
+          className="btn sm"
+          onClick={() => {
+            simulateLaunch(app, r);
+            refresh();
+          }}
+        >
+          {text.openApp}
+        </button>
+      ) : team && !me.scope?.teams?.includes(team) ? (
         <button className="btn sm" onClick={() => switchUser(team, team)}>
           {text.switch} · {team}
         </button>

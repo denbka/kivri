@@ -4,7 +4,9 @@ import { useRef, useState } from 'react';
 import { api, Policy, Audience, Release } from './api';
 import { useAccess } from './access';
 import { Preflight } from './Preflight';
-import { Modal, Confirm, useLoad, useAction } from './ui';
+import { Modal, Confirm, Copy, useLoad, useAction } from './ui';
+import { timer } from './timer';
+import { quote } from './FirstRelease';
 
 type Props = { app: string; dep: string };
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
@@ -101,12 +103,19 @@ function packageMetadata(info: string) {
 }
 
 export function Upload({
+  expectedRollout,
+  expectPaused,
   app,
   dep,
   close,
   done,
-}: Props & { close: () => void; done: () => void }) {
-  const { t } = useI18n();
+}: Props & {
+  expectPaused?: boolean;
+  expectedRollout?: number;
+  close: () => void;
+  done: () => void;
+}) {
+  const { t, fmt } = useI18n();
 
   const samples = useSamples();
   const [file, setFile] = useState<File | undefined>(() =>
@@ -117,7 +126,11 @@ export function Upload({
   const editor = useRef<HTMLDetailsElement>(null);
   const readInfo = () => {
     try {
-      return packageMetadata(info);
+      const metadata = packageMetadata(info);
+      if (expectPaused && metadata.isDisabled !== true) throw Error(t.pausedMismatch);
+      if (expectedRollout !== undefined && (metadata.rollout ?? 100) !== expectedRollout)
+        throw Error(t.shareMismatch + ' ' + fmt.percent(expectedRollout));
+      return metadata;
     } catch (error) {
       // Keep invalid metadata visible and editable without discarding the ZIP.
       if (editor.current) {
@@ -128,7 +141,7 @@ export function Upload({
     }
   };
   return (
-    <Modal title={t.uploadTo(dep)} onClose={close} locked={busy}>
+    <Modal title={t.uploadTo(app + ' / ' + dep)} onClose={close} locked={busy}>
       {!samples && <p className="muted">{t.previewPrivacy}</p>}
       <Preflight
         app={app}
@@ -209,53 +222,163 @@ export function Rollback({
   app,
   dep,
   release: r,
+  current,
+  protectedDeployment,
   close,
   done,
-}: Props & { release: Release; close: () => void; done: () => void }) {
+}: Props & {
+  release: Release;
+  current?: string;
+  protectedDeployment: boolean;
+  close: () => void;
+  done: () => void;
+}) {
   const { t } = useI18n();
-
   const samples = useSamples();
-  const [proof, setProof] = useState(samples ? 'demo-only' : '');
-  const { run } = useAction();
+  const { run, busy } = useAction();
+  const [upload, setUpload] = useState(false);
+  const [file, setFile] = useState<File>();
+  const [invalid, setInvalid] = useState(false);
+
+  async function submit(proof?: string) {
+    return run(async () => {
+      await api.rollback(app, dep, r.label, proof, current);
+      done();
+      return true;
+    }, t.rollbackSubmitted);
+  }
+
+  if (!r.runtime || samples)
+    return (
+      <Confirm
+        title={t.rollbackQuestion(r.label)}
+        body={
+          <>
+            <p>{t.republish(r.label, dep)}</p>
+            {samples && <p>{samples.notice}</p>}
+            {!r.signed && <strong>{t.unsignedRelease}</strong>}
+          </>
+        }
+        confirm={t.rollBack}
+        onClose={close}
+        onConfirm={() => submit(samples ? 'demo-only' : undefined)}
+      />
+    );
+
+  const platform = r.scope?.platform;
+  const command = [
+    'npx --no-install kivri rollback',
+    quote(app),
+    quote(dep),
+    '--target',
+    quote(r.label),
+    ...(platform ? ['-p', quote(platform)] : []),
+    '--expected-label',
+    quote(current ?? ''),
+    '--expected-hash',
+    quote(r.packageHash),
+    upload
+      ? '-k "$KEY_FILE" --out ' +
+        quote('rollback-' + (platform ?? 'app') + '-' + current + '.jwt')
+      : '--interactive',
+  ].join(' ');
+
+  async function authorize() {
+    if (!file || busy || !current) return;
+    const proof = file.size <= 65536 ? await file.text().catch(() => '') : '';
+    if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof.trim())) {
+      setInvalid(true);
+      return;
+    }
+    if (await submit(proof.trim())) close();
+  }
   return (
-    <Confirm
-      title={t.rollbackQuestion(r.label)}
-      body={
-        <>
-          <p>{t.republish(r.label, dep)}</p>
-          {r.runtime &&
-            (samples ? (
-              <p>{samples.notice}</p>
-            ) : (
-              <>
-                <p>{t.newSequence}</p>
-                <code>
-                  kivri rollback "{app}" "{dep}" --target {r.label} -k "$KEY_FILE" --out proof.jwt
-                </code>
-                <label className="field">
-                  <span className="caps">{t.signedProof}</span>
-                  <input
-                    type="file"
-                    accept=".jwt"
-                    onChange={async (e) =>
-                      setProof((await e.target.files?.[0]?.text())?.trim() ?? '')
-                    }
-                  />
-                </label>
-              </>
-            ))}
-          {!r.signed && <strong>{t.unsignedRelease}</strong>}
-        </>
-      }
-      confirm={t.rollBack}
-      onClose={close}
-      onConfirm={() =>
-        run(async () => {
-          await api.rollback(app, dep, r.label, proof || undefined);
-          done();
-          return true;
-        }, t.rollbackSubmitted)
-      }
-    />
+    <Modal title={t.rollbackQuestion(r.label)} onClose={close} locked={busy}>
+      <div className="rollback-help">
+        <strong>
+          {app} / {dep} · {current} → {t.rollbackSource} {r.label}
+        </strong>
+        <p>
+          {t.rollbackEffect} {protectedDeployment && t.reviewNeeded}
+        </p>
+        {timer && r.label === 'v1' && <p>{t.timerReturn}</p>}
+        <div className="row rollout-choices" role="group" aria-label={t.signature}>
+          <button
+            type="button"
+            className="btn sm"
+            aria-pressed={!upload}
+            disabled={busy}
+            onClick={() => {
+              setUpload(false);
+              setFile(undefined);
+              setInvalid(false);
+            }}
+          >
+            {t.rollbackConnected}
+          </button>
+          <button
+            type="button"
+            className="btn sm"
+            aria-pressed={upload}
+            disabled={busy}
+            onClick={() => setUpload(true)}
+          >
+            {t.rollbackUpload}
+          </button>
+        </div>
+        <p className="muted">{upload ? t.newSequence : t.rollbackTerminal}</p>
+        {current && (
+          <div className="release-command">
+            <code>{command}</code>
+            <Copy text={command} primary={!upload} />
+          </div>
+        )}
+        {upload && (
+          <label className="field">
+            <span>{t.signedProof}</span>
+            <input
+              type="file"
+              accept=".jwt"
+              disabled={busy}
+              onChange={(e) => {
+                setFile(e.target.files?.[0]);
+                setInvalid(false);
+              }}
+            />
+          </label>
+        )}
+        {upload && invalid && (
+          <p role="alert" className="notice">
+            {t.invalidAuthorization}
+          </p>
+        )}
+      </div>
+      <div className="actions">
+        <button type="button" className="btn ghost" onClick={close} disabled={busy}>
+          {t.cancel}
+        </button>
+        {upload ? (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!current || !file || busy || invalid}
+            onClick={authorize}
+          >
+            {t.rollBack}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              close();
+              done();
+            }}
+          >
+            {t.refresh}
+          </button>
+        )}
+      </div>
+    </Modal>
   );
 }

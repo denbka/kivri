@@ -241,6 +241,10 @@ const operations: Record<string, { ru: string; de: string }> = {
   },
   'Project dashboard': { ru: 'Обзор проектов', de: 'Projektübersicht' },
   'Create a project': { ru: 'Создать проект', de: 'Projekt erstellen' },
+  'Register initial signing keys': {
+    ru: 'Зарегистрировать первые ключи подписи',
+    de: 'Erste Signaturschlüssel registrieren',
+  },
   'Rename a project': { ru: 'Переименовать проект', de: 'Projekt umbenennen' },
   'Add a platform': { ru: 'Добавить платформу', de: 'Plattform hinzufügen' },
   'Detach a platform': { ru: 'Отвязать платформу', de: 'Plattform trennen' },

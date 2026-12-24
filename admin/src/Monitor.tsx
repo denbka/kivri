@@ -1,4 +1,5 @@
-import { changeLink, type Screen } from './routes';
+import { recoveryPath, changeLink, type Screen, type RecoverySelection } from './routes';
+import { Icon } from './Icon';
 import { SectionLinks } from './SectionLinks';
 import { ModuleReport } from './modules/Contents';
 import { useI18n } from './i18n';
@@ -14,12 +15,14 @@ export default function Monitor({
   app,
   dep,
   screen,
+  recoverySelection,
   historyLoaded,
   historyError,
   releases,
   refreshHistory,
 }: Props & {
   screen: Screen;
+  recoverySelection?: RecoverySelection;
   historyError: string | null;
   historyLoaded: boolean;
   releases: Release[];
@@ -30,9 +33,10 @@ export default function Monitor({
   const [revision, setRevision] = useState(0);
   const [days, setDays] = useState(30);
   const recovery = screen === 'recovery';
+  const health = screen === 'health';
   const stats = useLoad(
-    () => api.analytics(app, dep, days),
-    [app, dep, days, revision],
+    () => api.analytics(app, dep, days, health),
+    [app, dep, days, health, revision],
     !recovery,
   );
   const s = stats.data?.days === days ? stats.data : null;
@@ -61,6 +65,7 @@ export default function Monitor({
       />
       {recovery ? (
         <RecoveryReport
+          selected={recoverySelection}
           app={app}
           dep={dep}
           releases={releases}
@@ -127,7 +132,7 @@ export default function Monitor({
             <ModuleReport rows={s.modules ?? []} />
           )}
           {s && !stats.error && screen === 'analytics' && <DeliveryStats data={s} />}
-          {s && !stats.error && screen === 'health' && <Health reports={s.reports} />}
+          {s && !stats.error && health && <Health app={app} dep={dep} data={s} />}
           {s && !stats.error && screen === 'events' && <Events data={s} app={app} dep={dep} />}
         </>
       )}
@@ -146,13 +151,18 @@ function DeliveryStats({ data: s }: { data: Analytics }) {
   return (
     <>
       <div className="grid-3">
-        {[
-          [t.sdkDownloads, fmt.bytes(used)],
-          [t.bytesSaved, fmt.bytes(saved)],
-          [t.dataSavings, fmt.dataSavings(used, saved)],
-        ].map(([label, n]) => (
+        {(
+          [
+            [t.sdkDownloads, fmt.bytes(used), 'download'],
+            [t.bytesSaved, fmt.bytes(saved), 'database'],
+            [t.dataSavings, fmt.dataSavings(used, saved), 'analytics'],
+          ] as const
+        ).map(([label, n, icon]) => (
           <div key={label} className="stat">
-            <div className="caps">{label}</div>
+            <div className="metric-name">
+              <Icon name={icon} size={16} />
+              {label}
+            </div>
             <div className="stat-value">{n}</div>
           </div>
         ))}
@@ -211,8 +221,16 @@ function DeliveryStats({ data: s }: { data: Analytics }) {
   );
 }
 
-function Health({ reports }: { reports: Analytics['reports'] }) {
+function Health({ app, dep, data }: Props & { data: Analytics }) {
   const { t, fmt } = useI18n();
+  const { reports, health, events } = data;
+  const outcomes = new Map(health?.map((row) => [row.label, row]));
+  const late = new Map(
+    events
+      .filter((row) => row.type === 'runtimeFailure' && row.devices)
+      .map((row) => [row.subject, row.devices]),
+  );
+
   return (
     <>
       <h3>{t.health}</h3>
@@ -220,17 +238,18 @@ function Health({ reports }: { reports: Analytics['reports'] }) {
         <p className="muted">{t.noReports}</p>
       ) : (
         <>
-          <p className="muted">{t.repeatReports}</p>
-          <div className="scroll" tabIndex={0} role="region" aria-label={t.health}>
+          <p className="muted">{health ? t.distinctRates : t.repeatReports}</p>
+          <div className="scroll health-report" tabIndex={0} role="region" aria-label={t.health}>
             <table className="table">
               <thead>
                 <tr>
                   <th>{t.release}</th>
+                  <th>{t.failureRate}</th>
+                  {late.size > 0 && <th>{t.recovery.reason.runtime}</th>}
                   <th>{t.downloads}</th>
                   <th>{t.installs}</th>
                   <th>{t.failedColumn}</th>
                   <th>{t.rejected}</th>
-                  <th>{t.failureRate}</th>
                 </tr>
               </thead>
               <tbody>
@@ -239,14 +258,48 @@ function Health({ reports }: { reports: Analytics['reports'] }) {
                     reports.find((r) => r.label === l && r.status === status)?.count ?? 0;
                   const bad = n('DeploymentFailed'),
                     good = n('DeploymentSucceeded');
+                  const result = outcomes.get(l);
+                  const lateDevices = late.get(l);
                   return (
                     <tr key={l ?? 'binary'}>
                       <td>{l ?? t.binary}</td>
+                      <td className="health-rate">
+                        {health ? (
+                          result?.devices ? (
+                            <>
+                              {fmt.rate(result.failed / result.devices)}{' '}
+                              <span className="muted">
+                                · {fmt.number(result.failed)} / {fmt.number(result.devices)}
+                              </span>
+                            </>
+                          ) : (
+                            '—'
+                          )
+                        ) : bad + good ? (
+                          fmt.rate(bad / (bad + good))
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      {late.size > 0 && (
+                        <td>
+                          {lateDevices ? (
+                            <a
+                              className="btn sm health-link"
+                              href={recoveryPath(app, dep, l, data.days)}
+                              aria-label={t.recoveryFor(l) + ' · ' + fmt.number(lateDevices)}
+                            >
+                              {fmt.number(lateDevices)} <Icon name="forward" size={14} />
+                            </a>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      )}
                       <td>{fmt.number(n('Downloaded'))}</td>
                       <td>{fmt.number(good)}</td>
                       <td>{fmt.number(bad)}</td>
                       <td>{fmt.number(n('Rejected'))}</td>
-                      <td>{bad + good ? fmt.rate(bad / (bad + good)) : '—'}</td>
                     </tr>
                   );
                 })}

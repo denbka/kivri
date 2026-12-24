@@ -12,10 +12,13 @@ import {
 } from './state';
 
 // Keep all views of a release on the same deterministic sample, including after a pause.
-function sample(e: Environment, r: Release, days: number): ReleaseSample {
+function sample(e: Environment, r: Release, days: number): ReleaseSample & { late: number } {
   const scale = days === 1 ? 0.18 : days === 7 ? 0.64 : 1;
-  const devices = Math.round((e.devices * scale * (r.rollout ?? 100)) / 100);
-  const failed = Math.floor(devices * (r.label === 'v3' ? 0.009 : 0.003));
+  const devices = e.launches
+    ? Number(e.launches.some((x) => x.label === r.label))
+    : Math.round((e.devices * scale * (r.rollout ?? 100)) / 100);
+  const late = r.runtimeFailures ?? 0;
+  const failed = late + Math.floor(devices * (r.label === 'v3' ? 0.009 : 0.003));
   const failurePercent = devices ? Math.round((failed / devices) * 10000) / 100 : null;
   const reusePercent = r.label === 'v3' ? 84 : 92;
   const saved = Math.round((r.size * devices * reusePercent) / 100);
@@ -27,6 +30,7 @@ function sample(e: Environment, r: Release, days: number): ReleaseSample {
     devices,
     downloads: devices,
     succeeded: devices - failed,
+    late,
     failed,
     bytes: r.size * devices - saved,
     saved,
@@ -40,7 +44,7 @@ function totals(e: Environment, days: number) {
   const rows = e.history.filter(approved).map((r) => sample(e, r, days));
   return rows.reduce(
     (t, s) => ({
-      installed: t.installed + s.succeeded,
+      installed: t.installed + s.succeeded + s.late,
       failed: t.failed + s.failed,
       downloaded: t.downloaded + s.downloads,
     }),
@@ -48,32 +52,141 @@ function totals(e: Environment, days: number) {
   );
 }
 
-function summary(e: Environment, days: number): DeploymentStats {
+// Use the very same launch times as Recovery for the single-device exercise.
+function launchSeries(launches: NonNullable<Environment['launches']>, hourly: boolean) {
+  const buckets = new Map<
+    string,
+    { bucket: string; installs: number; downloads: number; failures: number }
+  >();
+  function at(timestamp: string) {
+    const bucket = timestamp.slice(0, hourly ? 13 : 10);
+    const row = buckets.get(bucket) ?? { bucket, installs: 0, downloads: 0, failures: 0 };
+    buckets.set(bucket, row);
+    return row;
+  }
+  for (const launch of launches) {
+    const row = at(launch.ready);
+    row.installs++;
+    row.downloads++;
+    if (launch.failure) at(launch.failure).failures++;
+  }
+  return [...buckets.values()];
+}
+
+// Distribute the same synthetic totals as Analytics across UTC buckets.
+function series(days: number, asOf: string, counts: ReturnType<typeof totals>) {
+  const size = days === 1 ? 3600000 : 86400000;
+  const end = Date.parse(asOf);
+  const start = end - days * 86400000;
+  const buckets: { bucket: string; weight: number }[] = [];
+  for (let time = Math.floor(start / size) * size; time <= end; time += size) {
+    const length = Math.min(end, time + size) - Math.max(start, time);
+    const weight = (length / size) * [8, 12, 9, 17, 15, 23, 18][buckets.length % 7];
+    buckets.push({ bucket: new Date(time).toISOString().slice(0, days === 1 ? 13 : 10), weight });
+  }
+  const total = buckets.reduce((sum, row) => sum + row.weight, 0);
+  let progress = 0;
+  return buckets.map(({ bucket, weight }) => {
+    const share = (n: number) =>
+      Math.round((n * (progress + weight)) / total) - Math.round((n * progress) / total);
+    const row = {
+      bucket,
+      installs: share(counts.installed),
+      downloads: share(counts.downloaded),
+      failures: share(counts.failed),
+    };
+    progress += weight;
+    return row;
+  });
+}
+
+function launchTime(
+  e: Environment,
+  label: string,
+  type: RecoveryRow['timeline'][number]['type'],
+) {
+  const installation = e.launches?.find((x) => x.label === label);
+  if (!installation) return;
+  if (type === 'runtimeFailure') return installation.failure;
+  if (type === 'ready') return installation.ready;
+  const before = type === 'offered' ? 20000 : 15000;
+  return new Date(Date.parse(installation.ready) - before).toISOString();
+}
+
+function newerConfirmation(e: Environment, r: Release) {
+  return e.history.find(
+    (candidate) =>
+      approved(candidate) &&
+      candidate.runtime === r.runtime &&
+      (candidate.scope?.sequence ?? 0) > (r.scope?.sequence ?? 0) &&
+      (!e.launches || e.launches.some((x) => x.label === candidate.label)),
+  );
+}
+
+function summary(e: Environment, days: number, asOf?: string): DeploymentStats {
   const counts = totals(e, days);
   const active = e.history
     .filter(live)
     .filter((r, i, rows) => rows.findIndex((x) => x.runtime === r.runtime) === i);
+  const latest = e.history[0];
+  const incident = e.history.find((r) => r !== latest && r.runtimeFailures);
+  const state = latest?.stoppedAt
+    ? 'stopped'
+    : latest?.isDisabled && latest.approval !== 'rejected'
+      ? 'paused'
+      : latest?.automation?.enabled && active.includes(latest) && (latest.rollout ?? 100) < 100
+        ? 'automatic'
+        : null;
+  const rolloutStatus: DeploymentStats['rolloutStatus'] = state
+    ? {
+        state,
+        label: latest.label,
+        rollout: latest.rollout ?? 100,
+        runtimeFailures: latest.runtimeFailures,
+      }
+    : undefined;
+  const pendingReleases = e.history
+    .filter((r, i, rows) => rows.findIndex((x) => x.runtime === r.runtime) === i)
+    .filter((r) => r.approval === 'pending')
+    .map(({ label, revision }) => ({ label, revision }));
   return {
     name: e.dep.name,
+    protected: e.dep.protected,
+    hasReleases: e.history.length > 0,
+    ...(rolloutStatus && { rolloutStatus }),
+    ...(incident?.runtimeFailures && {
+      recoveryStatus: {
+        label: incident.label,
+        affected: incident.runtimeFailures,
+        recovered: newerConfirmation(e, incident) ? incident.runtimeFailures : 0,
+      },
+    }),
+    series: asOf
+      ? e.launches
+        ? launchSeries(e.launches, days === 1)
+        : series(days, asOf, counts)
+      : undefined,
     devices: Math.min(counts.downloaded, e.devices),
     installs: counts.installed,
     downloads: counts.downloaded,
     failures: counts.failed,
     stops: e.history.filter((r) => r.stoppedAt).length,
-    active: active.map(({ label, runtime, rollout }) => ({
-      label,
-      runtime,
-      rollout: rollout ?? 100,
+    active: active.map((r) => ({
+      label: r.label,
+      runtime: r.runtime,
+      rollout: r.rollout ?? 100,
+      ...(e.history.find((x) => x.runtime === r.runtime) === r &&
+      !r.automation &&
+      !r.composition &&
+      (r.rollout ?? 100) < 100
+        ? { manualRevision: r.revision, targeted: !!r.audience }
+        : {}),
     })),
-    pending:
-      e.history.filter((r) => r.approval === 'pending').length +
-      e.changes.filter((c) => c.status === 'pending').length,
+    pending: pendingReleases.length,
+    pendingReleases,
+    pendingSettings: e.changes.filter((c) => c.status === 'pending').length,
     stopped: !!e.history[0]?.stoppedAt,
-    held: active.some((r) =>
-      r.automation?.steps.some(
-        (n) => n > (r.rollout ?? 100) && n > (r.automation?.autoLimit ?? 100),
-      ),
-    ),
+    held: active.some((r) => r.guardState && r.guardState.status !== 'healthy'),
   };
 }
 
@@ -88,6 +201,18 @@ function analytics(e: Environment, days: number): Analytics {
     bytes: s.bytes,
     saved: s.saved,
   }));
+  for (const sample of rows) {
+    if (sample.late)
+      events.push({
+        type: 'runtimeFailure',
+        subject: sample.label,
+        variant: '',
+        devices: sample.late,
+        count: sample.late,
+        bytes: 0,
+        saved: 0,
+      });
+  }
   const stats = summary(e, days);
   for (const s of e.settings.filter((s) => s.lifecycle.status === 'active')) {
     const count = Math.round((stats.devices * s.rollout) / 100);
@@ -106,6 +231,11 @@ function analytics(e: Environment, days: number): Analytics {
   }
   const active: Analytics['active'] = [];
   let remaining = stats.devices;
+  const currentLabel = e.launches?.at(-1)?.label;
+  if (currentLabel) {
+    active.push({ subject: currentLabel, devices: 1 });
+    remaining = 0;
+  }
   for (const r of e.history.filter(live)) {
     const devices = Math.min(remaining, sample(e, r, days).devices);
     if (devices) active.push({ subject: r.label, devices });
@@ -121,19 +251,24 @@ function analytics(e: Environment, days: number): Analytics {
     events,
     active,
     activity: e.activity.filter((row) => row.createdAt >= date(days * 1440)),
-    reports: rows.flatMap(({ label, succeeded, failed, downloads }) => [
-      { label, status: 'DeploymentSucceeded', count: succeeded },
-      { label, status: 'DeploymentFailed', count: failed },
-      { label, status: 'Downloaded', count: downloads },
-    ]),
-    daily: rows.length
-      ? Array.from({ length: span }, (_, i) => ({
-          day: date(i * 1440).slice(0, 10),
-          downloads: portion(stats.downloads, i),
-          installs: portion(stats.installs, i),
-          failures: portion(stats.failures, i),
-        }))
-      : [],
+    health: rows.map(({ label, devices, failed }) => ({ label, devices, failed })),
+    reports: rows
+      .filter((s) => s.devices > 0)
+      .flatMap(({ label, succeeded, failed, downloads, late }) => [
+        { label, status: 'DeploymentSucceeded', count: succeeded + late },
+        { label, status: 'DeploymentFailed', count: failed },
+        { label, status: 'Downloaded', count: downloads },
+      ]),
+    daily: e.launches
+      ? launchSeries(e.launches, false).map(({ bucket, ...row }) => ({ ...row, day: bucket }))
+      : rows.length
+        ? Array.from({ length: span }, (_, i) => ({
+            day: date(i * 1440).slice(0, 10),
+            downloads: portion(stats.downloads, i),
+            installs: portion(stats.installs, i),
+            failures: portion(stats.failures, i),
+          }))
+        : [],
     modules: e.tracks.flatMap(
       (t) =>
         t.current?.modules.map((m) => ({
@@ -161,16 +296,19 @@ export const reports = {
     const s = sample(e, r, days);
     const sequence = r.scope?.sequence ?? 0;
     const compatible = approvedHere.filter((x) => x.runtime === r.runtime);
-    const later = compatible.find((x) => (x.scope?.sequence ?? 0) > sequence);
+    const later = newerConfirmation(e, r);
     const prior = compatible.find((x) => (x.scope?.sequence ?? 0) < sequence);
     const pageSize = 20;
     const same = Math.min(4, Math.floor(s.succeeded / 12));
     const delivery = same ? same + 2 : 0;
-    const launch = s.failed;
-    const newer = later ? Math.floor(launch * 0.8) : 0;
-    const previous = Math.floor((launch - newer) / 2);
-    const affected = launch + delivery;
-    const waiting = Math.min(9, Math.ceil(s.devices / 1200));
+    const runtime = s.late;
+    const launch = s.failed - runtime;
+    const runtimeRecovered = later ? runtime : 0;
+    const fixedLaunches = later ? Math.floor(launch * 0.8) : 0;
+    const newer = fixedLaunches + runtimeRecovered;
+    const previous = Math.floor((launch - fixedLaunches) / 2);
+    const affected = launch + runtime + delivery;
+    const waiting = e.launches ? 0 : Math.min(9, Math.ceil(s.devices / 1200));
     const staged = Math.ceil(waiting / 2);
     const confirmed = s.succeeded - same;
     const counts = { affected, waiting, staged: staged + Number(delivery > same), unknown: 0 };
@@ -194,11 +332,21 @@ export const reports = {
         type: RecoveryRow['timeline'][number]['type'],
         version = label,
       ) => {
-        timeline.push({ at: date(ago + minutes), type, label: version });
+        const at = launchTime(e, version, type);
+        timeline.push({ at: at ?? date(ago + minutes), type, label: version });
       };
       step(14, 'offered');
       const issue = group === 'affected' || stagedAfterFailure;
-      const reason = issue ? (i < delivery ? (i % 2 ? 'timeout' : 'network') : 'launch') : null;
+      const late = issue && runtime && n === delivery;
+      const reason = issue
+        ? i < delivery
+          ? i % 2
+            ? 'timeout'
+            : 'network'
+          : late
+            ? 'runtime'
+            : 'launch'
+        : null;
       let status: RecoveryRow['status'] = issue ? 'unknown' : group;
       let version: string | null = null;
       if (issue && i < delivery) {
@@ -215,12 +363,15 @@ export const reports = {
         }
       } else if (issue) {
         step(12, 'staged');
-        step(10, 'launchFailed');
+        if (late) {
+          step(11, 'ready');
+          step(10, 'runtimeFailure');
+        } else step(10, 'launchFailed');
         if (i < delivery + newer && later) {
           status = 'newer';
           version = later.label;
           step(1, 'ready', version);
-        } else if (i < delivery + newer + previous) {
+        } else if (!late && i < delivery + newer + previous + (newer ? 0 : runtime)) {
           status = 'previous';
           version = prior?.label ?? 'binary';
           step(1, 'running', version);
@@ -241,6 +392,8 @@ export const reports = {
       ...counts,
       delivery,
       launch,
+      runtime,
+      runtimeRecovered,
       same,
       newer,
       previous,
@@ -292,22 +445,26 @@ export const reports = {
               : 'improved',
     };
   },
-  projects: async (days) => ({
-    days,
-    asOf: date(),
-    projects: copy(projects),
-    capacity: { totalBytes: 64 * 2 ** 30, freeBytes: 42 * 2 ** 30 },
-    apps: apps.map((a) => ({
-      name: a.name,
-      id: a.id,
-      projectId: a.membership?.projectId ?? null,
-      platform: a.membership?.platform ?? null,
-      bytes: [
-        ...new Map(
-          a.environments.flatMap((e) => e.history.map((r) => [r.blobId, r.size] as const)),
-        ).values(),
-      ].reduce((x, y) => x + y, 0),
-      deployments: a.environments.map((e) => summary(e, days)),
-    })),
-  }),
+  projects: async (days) => {
+    const asOf = date();
+    return {
+      days,
+      asOf,
+      projects: copy(projects),
+      capacity: { totalBytes: 64 * 2 ** 30, freeBytes: 42 * 2 ** 30 },
+      apps: apps.map((a) => ({
+        name: a.name,
+        id: a.id,
+        signingEnabled: a.signing.enabled,
+        projectId: a.membership?.projectId ?? null,
+        platform: a.membership?.platform ?? null,
+        bytes: [
+          ...new Map(
+            a.environments.flatMap((e) => e.history.map((r) => [r.blobId, r.size] as const)),
+          ).values(),
+        ].reduce((x, y) => x + y, 0),
+        deployments: a.environments.map((e) => summary(e, days, asOf)),
+      })),
+    };
+  },
 } satisfies Partial<Client>;

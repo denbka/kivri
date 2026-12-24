@@ -1,8 +1,7 @@
 // The caller supplies an independently audited local copy of axe-core.
-async function accessibility(page) {
-  if (!process.env.ADMIN_TEST_AXE) return [];
-  if (!(await page.evaluate(() => !!window.axe)))
-    await page.addScriptTag({ path: process.env.ADMIN_TEST_AXE });
+async function accessibility(page, axe = process.env.ADMIN_TEST_AXE) {
+  if (!axe) return [];
+  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: axe });
   return page.evaluate(async () => {
     const { violations } = await window.axe.run({
       resultTypes: ['violations'],

@@ -26,7 +26,6 @@ function overview(lang: Language, site: URL) {
     '- [' + t.demo + '](' + new URL(sitePath + '/demo/?lang=' + lang, site).href + ')',
     '- [' + t.start + '](' + link('signed-ota/#run-the-local-demo') + ')',
     '- [' + t.free + '](' + link('licensing/') + ')',
-    '- [' + t.support + '](' + home + '#implementation)',
     '',
     '## ' + t.examples,
     '',

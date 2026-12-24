@@ -141,6 +141,7 @@ export function createCatalog(snapshot) {
       help.deploy &&
       help.bundle &&
       help.console &&
+      help.connect &&
       help.module &&
       help.push &&
       help.all,

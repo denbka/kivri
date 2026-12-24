@@ -7,6 +7,7 @@ export type GuideProps = { app: string; release: Release; refresh(): void; analy
 // Only the public entry provides fixtures. The live Console always uses the operator's files.
 type Samples = {
   notice: string;
+  connect: string;
   publicKey: string;
   release(app: string, dep: string): string;
   artifact(track: Inventory, name: string): { form: FormData; version: string; hash: string };

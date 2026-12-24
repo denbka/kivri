@@ -28,8 +28,8 @@ async function checkLanding(page, language, origin, prefix) {
     ],
     [
       'app',
-      /^npm ci --ignore-scripts\nnpm ci --ignore-scripts --prefix sdk\nnpm ci --ignore-scripts --prefix example\nnpm run demo:example -- both$/,
-      'sdk/#sample-app',
+      /^npm ci --ignore-scripts\nnpm ci --ignore-scripts --prefix sdk\nnpm ci --ignore-scripts --prefix example\nnpm run demo:project$/,
+      'sdk/#first-bundle-from-console',
     ],
     ['sdk', /useOTA\(client, healthy\)[\s\S]*useFeatureFlag\(/, 'sdk/#connect-react-18'],
     [
@@ -245,13 +245,7 @@ async function checkLanguages(page, origin, standalone) {
       await page.setViewportSize({ width, height: 860 });
       await page.goto(origin + prefix + root + 'sdk/');
       await page.locator('#react-native-new-architecture').waitFor();
-      const links = async () =>
-        page.locator('.support a').evaluateAll((nodes) => nodes.map((a) => a.href));
-      const contact = await links();
-      assert.equal(contact.length, 2);
-      assert.match(contact[0], /^https:\/\/t\.me\/[^/]+$/);
-      assert.match(contact[1], /^mailto:.+@.+$/);
-      assert.equal(await page.locator('.support.compact').count(), 1);
+      assert.equal(await page.locator('[data-support-offer]').count(), 0);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (width === 1440) {
         const rail = page.locator('.right-sidebar');
@@ -263,9 +257,7 @@ async function checkLanguages(page, origin, standalone) {
       if (standalone) continue;
 
       await page.goto(origin + prefix + '/');
-      assert.deepEqual(await links(), contact);
-      assert.equal(await page.locator('.hero .support').count(), 0);
-      assert.equal(await page.locator('.features + .support').count(), 1);
+      assert.equal(await page.locator('[data-support-offer]').count(), 0);
       await checkLanding(page, language, origin, prefix);
     }
   }

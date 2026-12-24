@@ -35,6 +35,9 @@ test('operator uploads a signed release, a second identity approves and a viewer
     PATH: process.env.PATH,
     HOME: temp,
     ADMIN_ACCESS_KEY: bootstrap,
+    STRICT_DELIVERY: 'false',
+    REQUIRE_SIGNED_CONFIG: 'false',
+    REQUIRE_SETTING_REVIEW: 'false',
     STORAGE_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     LISTEN_HOST: host,
     PORT: String(serverPort),
@@ -158,7 +161,7 @@ test('operator uploads a signed release, a second identity approves and a viewer
   await russian.keyboard.press('Tab');
   await russian.getByRole('combobox', { name: 'Sprache' }).waitFor();
   assert.match(await invalid.innerText(), /Zugriffsschlüssel/);
-  assert.equal(await input.inputValue(), 'invalid-example');
+  assert.equal(await input.inputValue(), '');
   assert.equal(await russian.evaluate(() => localStorage.getItem('kivri.locale')), 'de');
   assert.ok(await russian.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await russian.reload();
@@ -177,6 +180,17 @@ test('operator uploads a signed release, a second identity approves and a viewer
     });
   });
   await fallback.goto(origin);
+  let otherOrigin = false;
+  await fallback.route('https://outside.invalid/**', (route) => {
+    otherOrigin = true;
+    return route.abort();
+  });
+  await fallback.locator('details').first().locator('summary').press('Enter');
+  await fallback.getByLabel('API base URL').fill('https://outside.invalid/api');
+  await fallback.locator('[type=password]').fill('invalid-example');
+  await fallback.locator('[type=password]').press('Enter');
+  await fallback.getByRole('alert').filter({ hasText: 'same origin' }).waitFor();
+  assert.equal(otherOrigin, false);
   await fallback.getByRole('combobox', { name: 'Language' }).selectOption('de');
   await fallback.getByText('Release-Verwaltung', { exact: true }).waitFor();
   await fallback.close();
@@ -198,10 +212,9 @@ test('operator uploads a signed release, a second identity approves and a viewer
   const checkWidth = async () => {
     assert.ok(
       await page.evaluate(() =>
-        [
-          document.documentElement,
-          ...document.querySelectorAll('[role="dialog"], article'),
-        ].every((el) => el.scrollWidth <= el.clientWidth),
+        [document.documentElement, ...document.querySelectorAll('dialog[open], article')].every(
+          (el) => el.scrollWidth <= el.clientWidth,
+        ),
       ),
     );
   };
@@ -261,10 +274,15 @@ test('operator uploads a signed release, a second identity approves and a viewer
   assert.ok(await focused(dialog.getByLabel('Name')));
   await page.keyboard.press('Shift+Tab');
   assert.ok(await focused(button('Close dialog')));
-  await page.keyboard.press('Shift+Tab');
-  assert.ok(await focused(button('Cancel')));
-  await page.keyboard.press('Tab');
-  assert.ok(await focused(button('Close dialog')));
+  // Native dialogs may send focus to browser chrome at a tab boundary.
+  // The page behind the dialog must remain inert in either direction.
+  async function crossBoundary(key, expected) {
+    await page.keyboard.press(key);
+    if (!(await page.evaluate(() => document.hasFocus()))) await page.keyboard.press(key);
+    assert.ok(await focused(expected));
+  }
+  await crossBoundary('Shift+Tab', button('Cancel'));
+  await crossBoundary('Tab', button('Close dialog'));
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   assert.ok(await focused(start));
@@ -1070,7 +1088,9 @@ test('operator uploads a signed release, a second identity approves and a viewer
               name: 'Test SSO',
               integrations: { webhook: false, sentry: false },
             }
-          : [],
+          : path === '/api/management/projects'
+            ? { apps: [], projects: [], asOf: new Date().toISOString(), days: 7, capacity: null }
+            : [],
     });
   });
   await page.route('**/api/auth/oidc/logout', async (route) => {

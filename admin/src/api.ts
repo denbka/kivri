@@ -1,5 +1,5 @@
 // Thin client for the server's /management API.
-// Credentials live in sessionStorage: they vanish when the tab closes.
+// Bearer tokens stay in memory. Only the cookie-auth marker survives a reload.
 
 import { ApiError } from './ApiError';
 import type {
@@ -38,6 +38,8 @@ export interface Identity {
   name: string;
   role: Role;
   configKeyId: string | null;
+  managementServer?: string;
+  deviceServer?: string | null;
   configPublicKey: string | null;
   integrations: Integrations;
 }
@@ -97,19 +99,45 @@ export type Project = { id: string; name: string; revision: number };
 export type Platform = 'ios' | 'android';
 export type LinkInput =
   { platform: Platform; name: string } | { platform: Platform; appId: string };
+export type ReportBucket = {
+  bucket: string;
+  installs: number;
+  downloads: number;
+  failures: number;
+};
 export type DeploymentStats = {
+  protected?: boolean;
+  series?: ReportBucket[];
+  hasReleases?: boolean;
+  firstReleaseAt?: string | null;
+  recoveryStatus?: { label: string; affected: number; recovered: number };
+  rolloutStatus?: {
+    label: string;
+    state: 'stopped' | 'paused' | 'automatic' | 'incident';
+    rollout: number;
+    runtimeFailures?: number;
+  };
+  pendingSettings?: number;
+  pendingReleases?: { label: string; revision: number }[];
   name: string;
   devices: number;
   installs: number;
   failures: number;
   downloads: number;
   stops: number;
-  active: { label: string; runtime: string | null; rollout: number }[];
+  active: {
+    label: string;
+    runtime: string | null;
+    rollout: number;
+    manualRevision?: number;
+    targeted?: boolean;
+  }[];
   pending: number;
   stopped: boolean;
   held: boolean;
 };
 export type ProjectApp = {
+  signingEnabled?: boolean;
   id: string;
   name: string;
   platform: Platform | null;
@@ -194,6 +222,7 @@ export interface Policy {
 }
 
 export interface Analytics {
+  health?: { label: string; devices: number; failed: number }[];
   modules?: ModuleMetric[];
   days: number;
   active: { subject: string; devices: number }[];
@@ -268,7 +297,14 @@ export interface ReleaseSample {
 
 export type RecoveryGroup = 'affected' | 'waiting' | 'staged' | 'unknown';
 export type RecoveryReason =
-  'network' | 'timeout' | 'storage' | 'preparation' | 'expired' | 'verification' | 'launch';
+  | 'network'
+  | 'timeout'
+  | 'storage'
+  | 'preparation'
+  | 'expired'
+  | 'verification'
+  | 'launch'
+  | 'runtime';
 export interface RecoveryRow {
   installation: string;
   reason: RecoveryReason | null;
@@ -282,6 +318,7 @@ export interface RecoveryRow {
       | 'staged'
       | 'ready'
       | 'launchFailed'
+      | 'runtimeFailure'
       | 'running'
       | 'rejected';
     label: string;
@@ -298,6 +335,8 @@ export interface Recovery {
   affected: number;
   delivery: number;
   launch: number;
+  runtime: number;
+  runtimeRecovered: number;
   recovered: number;
   same: number;
   newer: number;
@@ -335,6 +374,14 @@ export interface Release {
   automation: Automation | null;
   guardState: GuardState | null;
   stageStartedAt: string | null;
+  runtimeFailures?: number;
+  stageReport?: {
+    until: string;
+    observed?: number;
+    devices: number;
+    failed: number;
+    downloads: number;
+  };
   runtime: string | null;
   scope: { platform: string; sequence: number; expires: number; deployments: string[] } | null;
   audience: Audience;
@@ -405,15 +452,20 @@ function loadSession(): Session | null {
   try {
     const raw = sessionStorage.getItem(STORE);
     const value = raw ? (JSON.parse(raw) as Session) : null;
-    return value?.sso ? oidcSession : value;
+    if (value?.sso === true) {
+      saveSession(oidcSession);
+      return oidcSession;
+    }
   } catch {
-    return null;
+    // Drop corrupt data along with credentials left by older versions.
   }
+  saveSession(null);
+  return null;
 }
 
 export function saveSession(s: Session | null) {
   try {
-    if (s) sessionStorage.setItem(STORE, JSON.stringify(s));
+    if (s?.sso) sessionStorage.setItem(STORE, JSON.stringify(oidcSession));
     else sessionStorage.removeItem(STORE);
   } catch {
     /* private mode: session just won't survive a reload */
@@ -435,6 +487,13 @@ export function setSession(s: Session | null) {
   initialIdentity = undefined;
   saveSession(s);
 }
+
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted && session && !session.sso) {
+    setSession(null);
+    onUnauthorized();
+  }
+});
 
 export function handleUnauthorized(fn: () => void) {
   onUnauthorized = fn;
@@ -477,13 +536,15 @@ async function request<T>(
     throw new ApiError(invalidUrl, 400);
   if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
     throw new ApiError('Use HTTPS for the management API outside localhost.', 400);
+  if (url.origin !== window.location.origin)
+    throw new ApiError('Use the API on the same origin as Console.', 400);
   const res = await fetch(`${url.href.replace(/\/+$/, '')}/${path}`, {
     method: init.method ?? 'GET',
     headers,
     cache: 'no-store',
     redirect: 'error',
     credentials: auth.sso ? 'same-origin' : 'omit',
-    mode: auth.sso ? 'same-origin' : 'cors',
+    mode: 'same-origin',
     body,
   });
   const text = await res.text();
@@ -523,7 +584,14 @@ async function readIdentity(auth?: Session) {
     }
     tabActor = actor;
   }
-  return me;
+  // Only surface the validated API base to the setup guide. Session credentials stay private.
+  const base = active?.sso ? '/api' : active?.server;
+  return {
+    ...me,
+    managementServer: base
+      ? new URL(base, window.location.origin).href.replace(/\/+$/, '')
+      : undefined,
+  };
 }
 
 export const api = {
@@ -636,7 +704,8 @@ export const api = {
   rotateKey: (app: string, d: string) =>
     request<Deployment>(`${dep(app, d)}/rotate-key`, { method: 'POST' }),
 
-  history: (app: string, d: string) => request<Release[]>(`${dep(app, d)}/history`),
+  history: (app: string, d: string, stage = false) =>
+    request<Release[]>(`${dep(app, d)}/history${stage ? '?stage=1' : ''}`),
   metrics: (app: string, d: string) => request<Metrics>(`${dep(app, d)}/metrics`),
   patchRelease: (app: string, d: string, label: string, patch: ReleasePatch) =>
     request<Release>(`${dep(app, d)}/release/${e(label)}`, { method: 'PATCH', json: patch }),
@@ -810,11 +879,20 @@ export const api = {
     ),
   experiment: (a: string, d: string, key: string) =>
     request<Experiment>(dep(a, d) + '/settings/' + e(key) + '/experiment'),
-  analytics: (a: string, d: string, days: number) =>
-    request<Analytics>(dep(a, d) + '/analytics?days=' + days),
+  analytics: (a: string, d: string, days: number, health = false) =>
+    request<Analytics>(dep(a, d) + '/analytics?days=' + days + (health ? '&health=1' : '')),
   policy: (a: string, d: string) => request<Policy>(dep(a, d) + '/policy'),
   savePolicy: (a: string, d: string, json: Policy) =>
     request<Policy>(dep(a, d) + '/policy', { method: 'PUT', json }),
-  rollback: (app: string, d: string, targetLabel?: string, proof?: string) =>
-    request<Release>(`${dep(app, d)}/rollback`, { method: 'POST', json: { targetLabel, proof } }),
+  rollback: (
+    app: string,
+    d: string,
+    targetLabel?: string,
+    proof?: string,
+    expectedLabel?: string,
+  ) =>
+    request<Release>(`${dep(app, d)}/rollback`, {
+      method: 'POST',
+      json: { targetLabel, proof, expectedLabel },
+    }),
 };

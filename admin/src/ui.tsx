@@ -7,6 +7,8 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -32,10 +34,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {toast &&
         createPortal(
-          <div className={`toast${toast.error ? ' error' : ''}`} role="status">
+          <div
+            className={`toast${toast.error ? ' error' : ''}`}
+            role={toast.error ? 'alert' : 'status'}
+          >
             {toast.error ? issue(toast.text) : toast.text}
           </div>,
-          document.body,
+          (toast.error && document.querySelector('dialog[open]')) || document.body,
         )}
     </ToastCtx.Provider>
   );
@@ -48,13 +53,19 @@ export function useAction() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const run = useCallback(
-    async <T,>(fn: () => Promise<T>, success?: string): Promise<T | undefined> => {
+    async <T,>(
+      fn: () => Promise<T>,
+      success?: string,
+      handled?: (error: unknown) => boolean,
+    ): Promise<T | undefined> => {
       setBusy(true);
       try {
         const out = await fn();
         if (success) toast(success);
         return out;
       } catch (e) {
+        // A conflict with its own in-dialog alert should be announced only once.
+        if (handled?.(e)) return undefined;
         toast(
           e instanceof SyntaxError ? 'Fix the JSON syntax and try again.' : (e as Error).message,
           true,
@@ -128,81 +139,70 @@ export function Modal({
 }) {
   const { t } = useI18n();
 
-  const dialog = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const root = document.getElementById('root')!;
-    const prior = document.activeElement as HTMLElement | null;
-    root.inert = true;
-    const fields = dialog.current?.querySelectorAll<HTMLElement>(
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    const fields = node.querySelectorAll<HTMLElement>(
       'input:enabled:not([type=checkbox]),textarea:enabled,select:enabled',
     );
-    const target = Array.from(fields ?? []).find(visibleControl) ?? dialog.current;
-    target?.focus({ preventScroll: true });
-    return () => {
-      root.inert = false;
-      prior?.focus({ preventScroll: true });
-    };
+    Array.from(fields).find(visibleControl)?.focus({ preventScroll: true });
+
+    // Close before React removes the node, so the browser restores focus.
+    return () => node.close();
   }, []);
+
   return createPortal(
-    <div
-      className="scrim"
-      onMouseDown={(e) => {
-        if (!locked && e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (!locked && e.key === 'Escape') onClose();
-        if (e.key !== 'Tab' || !dialog.current) return;
-        const controls = [
-          ...dialog.current.querySelectorAll<HTMLElement>(
-            'button:enabled,input:enabled,select:enabled,textarea:enabled,a[href],summary,[tabindex="0"]',
-          ),
-        ].filter(visibleControl);
-        const first = controls[0];
-        const last = controls.at(-1);
-        if (!first || !last) {
-          e.preventDefault();
-          return;
-        }
-        const current = document.activeElement;
-        if (e.shiftKey && (current === first || current === dialog.current)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && current === last) {
-          e.preventDefault();
-          first.focus();
-        }
+    <dialog
+      className="modal"
+      ref={dialog}
+      aria-labelledby={id}
+      closedby={locked ? 'none' : 'any'}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!locked) onClose();
       }}
     >
-      <div
-        className="modal"
-        ref={dialog}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="row modal-title">
-          <h2>{title}</h2>
-          <span className="spacer" />
-          {!locked && (
-            <button className="btn ghost sm" aria-label={t.closeDialog} onClick={onClose}>
-              <Icon name="close" />
-            </button>
-          )}
-        </div>
-        {children}
+      <div className="row modal-title">
+        <h1 id={id}>{title}</h1>
+        <span className="spacer" />
+        {!locked && (
+          <button
+            type="button"
+            className="btn ghost sm"
+            aria-label={t.closeDialog}
+            onClick={onClose}
+          >
+            <Icon name="close" />
+          </button>
+        )}
       </div>
-    </div>,
+      {children}
+    </dialog>,
     document.body,
   );
 }
 
-export function Copy({ text, label }: { text: string; label?: string }) {
+export function Copy({
+  text,
+  label,
+  primary,
+}: {
+  text: string;
+  label?: string;
+  primary?: boolean;
+}) {
   const { t } = useI18n();
 
   const { run } = useAction();
   return (
-    <button className="btn sm" type="button" onClick={() => run(() => copy(text), t.copied)}>
+    <button
+      className={primary ? 'btn sm primary' : 'btn sm'}
+      type="button"
+      onClick={() => run(() => copy(text), t.copied)}
+    >
       <Icon name="copy" size={14} />
       {label ?? t.copy}
     </button>

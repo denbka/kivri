@@ -84,7 +84,7 @@ export function ReviewFacts({ r, stageAction }: { r: Release; stageAction: React
               <dd>{r.automation.steps.map(fmt.percent).join(' / ')}</dd>
               <dt>{t.autoLimitDisplay}</dt>
               <dd>
-                {fmt.percent(r.automation.autoLimit ?? 100)}
+                {fmt.percent(r.automation.autoLimit ?? r.automation.steps[0])}
                 {stageAction}
               </dd>
               <dt>{t.advanceAfter}</dt>

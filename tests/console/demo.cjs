@@ -96,6 +96,8 @@ test(
     await stale.unroute('**/assets/*.js');
     await click(stale, 'Analytics');
     await click(stale, 'Reload Console');
+    await stale.locator('[type=password]').fill(keys.operator);
+    await stale.locator('[type=password]').press('Enter');
     await stale.locator('.stat-value').first().waitFor();
     await stale.close();
 
@@ -108,18 +110,21 @@ test(
       await op.emulateMedia({ colorScheme });
       assert(
         await navigation.evaluate(
-          (nav) =>
-            getComputedStyle(nav).backgroundColor ===
-              getComputedStyle(document.documentElement).backgroundColor &&
-            nav.offsetWidth < innerWidth * 0.17,
+          (nav) => nav.offsetWidth === 64 && nav.scrollWidth === nav.clientWidth,
         ),
       );
       assert(
-        await op
-          .locator('.main')
-          .evaluate((main) => parseFloat(getComputedStyle(main).paddingInlineStart) >= 80),
+        await op.locator('.main').evaluate((main) => {
+          const inset = parseFloat(getComputedStyle(main).paddingInlineStart);
+          return inset >= 28 && inset <= 48 && main.clientWidth > innerWidth * 0.9;
+        }),
       );
     }
+    const expand = op.getByRole('button', { name: 'Expand sidebar' });
+    await expand.press('Enter');
+    assert(await navigation.locator('.nav-label').first().isVisible());
+    assert(await navigation.evaluate((nav) => nav.offsetWidth > 200));
+    await op.getByRole('button', { name: 'Collapse sidebar' }).press('Enter');
     await op.setViewportSize({ width: 390, height: 840 });
     assert(await navigation.isHidden());
     await trigger.press('Enter');
@@ -167,6 +172,8 @@ test(
     });
     await op.goto(url + '/safety');
     await op.reload();
+    await op.locator('[type=password]').fill(keys.operator);
+    await op.locator('[type=password]').press('Enter');
     await op.locator('section').filter({ hasText: 'Settings review' }).locator('p').waitFor();
     await click(op, 'Flags & config');
     await op.getByRole('article', { name: 'lessons' }).waitFor();

@@ -379,7 +379,7 @@
     margin-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
-  .modal:has(.contents, .review-link) .modal-title h2 {
+  .modal:has(.contents, .review-link) .modal-title h1 {
     min-width: 0;
     overflow-wrap: anywhere;
   }

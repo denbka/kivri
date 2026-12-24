@@ -133,11 +133,28 @@ function advance(e: Environment, r: Release) {
   record(e, 'stageAdvanced', r.label, step + '%');
 }
 
+export function canSimulateLaunch(app: string, r: Release) {
+  const e = env(app, r.deployment);
+  return (
+    !!e.launches &&
+    e.history[0]?.label === r.label &&
+    live(r) &&
+    !e.launches.some((x) => x.label === r.label)
+  );
+}
+
+export function simulateLaunch(app: string, r: Release) {
+  const e = env(app, r.deployment);
+  const current = release(e, r.label);
+  check(e.launches && canSimulateLaunch(app, current));
+  e.launches.push({ label: current.label, ready: date() });
+}
+
 export function simulateStage(a: string, d: string, label: string) {
   const e = env(a, d);
   const r = release(e, label);
   const step = r.automation?.steps.find((s) => s > (r.rollout ?? 100));
-  check(step && step <= (r.automation?.autoLimit ?? 100));
+  check(step && step <= (r.automation?.autoLimit ?? r.automation?.steps[0] ?? 1));
   advance(e, r);
 }
 
@@ -212,8 +229,12 @@ export const releases = {
     options(r, patch);
     return publish(e, r);
   },
-  rollback: async (a, d, target) => {
+  rollback: async (a, d, target, _proof, expectedLabel) => {
     const e = env(a, d);
+    check(
+      !expectedLabel || e.history[0]?.label === expectedLabel,
+      'Release changed, refresh history',
+    );
     const src = release(e, target ?? '');
     check(approved(src) && !src.composition, 'Target release is not approved');
     const r = next(e, '↩ ' + src.label + ' · ' + src.description);

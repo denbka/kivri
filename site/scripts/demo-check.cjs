@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
 const { checkDialogs } = require('../../tests/console/qa/dialogs.cjs');
 const { checkDensity } = require('../../tests/console/qa/density.cjs');
-const { checkLayouts } = require('../../tests/console/qa/layouts.cjs');
+const { checkLayouts, waitForDemoData } = require('../../tests/console/qa/layouts.cjs');
+const { checkProjects } = require('../../tests/console/qa/projects.cjs');
 const { checkScreens } = require('../../tests/console/qa/screens.cjs');
 
 async function checkDemo(browser, origin, prefix = '') {
@@ -59,6 +60,12 @@ async function checkDemo(browser, origin, prefix = '') {
         localStorage.setItem('kivri.locale', 'de');
       });
       await page.locator('.hero .primary').press('Enter');
+      await page.locator('.project-chart').waitFor();
+      assert.equal(await page.locator('.deployment-line').count(), 4);
+      // E2E PROJECT-09 PROJECT-17
+      if (!prefix && width !== 768) await checkProjects(page, lang);
+      await fit();
+      await page.locator('.deployment-line[href="#/Wallet-iOS/Production"]').press('Enter');
       await page.locator('.latest').waitFor();
       assert.equal(await page.title(), 'Demo · Kivri Console');
       assert.match(await page.locator('.wordmark').first().textContent(), /Kivri/);
@@ -99,7 +106,7 @@ async function checkDemo(browser, origin, prefix = '') {
         assert(await menu.evaluate((node) => document.activeElement === node));
         for (const entry of await page.locator('.tabs button').all()) {
           await entry.press('Enter');
-          await page.locator('main [role="status"]').first().waitFor({ state: 'hidden' });
+          await waitForDemoData(page);
           await fit();
         }
       }
@@ -133,6 +140,7 @@ async function checkDemo(browser, origin, prefix = '') {
       .first()
       .waitFor();
     await press('Reset demo');
+    await page.locator('.deployment-line[href="#/Wallet-iOS/Production"]').press('Enter');
     await button('Review release').waitFor();
     assert.equal(await page.locator('.latest h2').innerText(), 'v4');
     // E2E UI-21

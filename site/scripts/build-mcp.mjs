@@ -11,6 +11,7 @@ import {
   DEPLOY_HELP,
   BUNDLE_HELP,
   CONSOLE_HELP,
+  helpFor,
 } from '../../cli/src/help.mjs';
 
 const source = fileURLToPath(new URL('../src/content/docs/', import.meta.url));
@@ -72,6 +73,7 @@ export function buildMcp(output, standalone = false) {
     deploy: DEPLOY_HELP,
     bundle: BUNDLE_HELP,
     console: CONSOLE_HELP,
+    connect: helpFor('connect'),
     module: MODULE_HELP,
     push: PUSH_HELP,
     all: ALL_HELP,

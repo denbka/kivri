@@ -1,4 +1,128 @@
 export const en = {
+  expandMenu: 'Expand sidebar',
+  collapseMenu: 'Collapse sidebar',
+  lightMode: 'Light theme',
+  darkMode: 'Dark theme',
+  projectHome: 'Back to projects',
+  viewTable: 'Table view',
+  viewGrid: 'Grid view',
+  projectRunning: 'Active',
+  projectIdle: 'No releases',
+  reportTrend: 'Chart',
+  projectSort: 'Sort by',
+  sortAsc: 'Ascending',
+  sortDesc: 'Descending',
+  firstBundle: 'First bundle · Staging',
+  firstReopen: 'Close and reopen the app',
+  firstConfirmed: 'First launch confirmed · Staging',
+  connectIos: 'For CocoaPods, install the pods before building in Xcode.',
+  connectReverse:
+    'With one Android emulator connected, forward the local server port before launching.',
+  connectAndroid: 'Install the Release APK on a test device that can reach the device server.',
+  editAppNames: 'Edit app names',
+  createEnvironments: 'Each app gets Staging and Production.',
+  timerSetup:
+    'In a second terminal, switch to Release project. Run Plan, then Connect the SDK. The demo CLI is signed in and uses temporary keys.',
+  timerBuild:
+    'Type build in the demo terminal. Wait for 25:00 on each device. The demo installs the Release builds and forwards the Android port.',
+  timerPublish:
+    'Once every timer shows 25:00, type update in the demo terminal. In Release project, run each command below and confirm Staging.',
+  timerOpen:
+    'Type open in the demo terminal. Look for green 15:00 and v1. If the download finishes later, type open again.',
+  timerManual: 'Build manually',
+  nextPlatform: 'Send the bundle to the other platform',
+  nextPlatformHelp:
+    'Keep the same JavaScript changes. Run the remaining command in the app folder and confirm Staging.',
+  initialShare: 'Initial rollout',
+  linkedShare: 'CLI default',
+  linkedShareHelp:
+    'Plan shows the CLI default (normally 100%). For ZIP uploads, check the share in Preview.',
+  shareHelp:
+    'Share of eligible devices. Outside this group the previous release stays available.',
+  sampleSecond:
+    'For a second update, type second in the demo terminal. Send 45:00 to each platform via New bundle.',
+  sampleShare:
+    'Type open after each change. A timer outside the rollout stays at 15:00. At 100%, check 45:00 and v2.',
+  activeRollouts: 'Gradual rollout',
+  expandRollout: 'Expand rollout',
+  increaseTo: 'Expand to',
+  requestShare: 'Request approval for',
+  rolloutSample: 'Reports for this release · 24 h',
+  noLaunches: 'No confirmed launches yet. A small rollout may reach none of your test devices.',
+  checkFailures: 'Launch failures reported. Check recovery before expanding.',
+  rollbackConnected: 'Sign and submit from the linked app',
+  rollbackTerminal:
+    'Check the app, environment and source hash in the terminal. Confirm there, then refresh here.',
+  rollbackUpload: 'Upload a signed authorization',
+  rollbackEffect:
+    'The previous code gets a new release label. The update is mandatory for 100% of eligible devices. Pausing only stops new offers.',
+  rollbackSource: 'Code from',
+  timerReturn: 'After submitting, type open in the demo terminal. Check 15:00 and the new label.',
+  invalidAuthorization: 'Choose a signed JWT file. Never upload a private key.',
+  shareMismatch: 'Rollout mismatch. Choose metadata for the selected share of',
+  allReleaseReports: 'Reports across all releases',
+  drillNext:
+    'After v1 reaches 100%, type broken in the demo terminal. Submit v2 paused via New bundle.',
+  drillPublish:
+    'Type update in the demo terminal. Submit both apps paused, then start automatic rollout in each release.',
+  prepareAutomatic: 'Prepare automatic rollout',
+  pausedHint: 'Upload paused. In Releases, check the plan and start delivery in one step.',
+  firstStageHelp: 'The first stage applies only when you start the plan.',
+  submitPaused: 'Confirm the paused upload in your terminal, then open Releases.',
+  pausedMismatch:
+    'This ZIP would start delivery. Build it with --disabled and choose its JSON file.',
+  startAuto: 'Start automatic rollout',
+  reviewPlan: 'Review rollout plan',
+  startShare: 'Start at',
+  stepLimit: 'Automatic up to',
+  stopThreshold: 'Stop if failures reach',
+  lateFailures: 'Devices reporting a failure after ready()',
+  affectedDevices: 'Devices with failures',
+  offersActive: 'Still offering',
+  lateHelp: (label: string) =>
+    `A restart keeps ${label} on devices that confirmed it. Replacing it requires a signed rollback or a fix.`,
+  lateLive: 'Delivery is still active. Check the reports and pause the release if needed.',
+  watchingStage: 'Waiting for the observation interval to finish.',
+  lateWatching:
+    'v2 confirmed its start. Wait for the test error 15 seconds after launch, then type stats.',
+  lateDrill:
+    'Type open. Check 45:00 and v2, then wait 15 seconds for the test error. Type stats.',
+  lateRestart:
+    'Type open to check that v2 is still installed. Each platform needs its own signature.',
+  lateCheck: 'Type open to check for the green 15:00 timer under v3.',
+  lateProgress: (done: string, count: string) => `${done} of ${count} confirmed a newer release`,
+  lateTitle: (label: string) => `${label} · failure after ready()`,
+  lateMissing: (label: string) =>
+    `Recovery data for ${label} is unavailable. Check the release and your access.`,
+  recoveryFor: (label: string) => `Recovery for ${label}`,
+  trialFailed: 'New offers stopped',
+  onRestart:
+    'A device with an unconfirmed first launch restores its last working version the next time it opens. Already confirmed installs need a signed rollback or a fix.',
+  stageSample: 'Devices in this stage',
+  atStop: 'Stage reports at stop',
+  failedOn: 'Failed launches',
+  checkAfter: 'Next stage no earlier than',
+  drillHint:
+    'Timer test only. One device is enough to stop or advance after one minute. Check each platform separately.',
+  drillOpen:
+    'Type open to start v2. When the test screen appears, type open again to restore v1. Check stats.',
+  drillRestore:
+    'Check for 15:00 and v1 on the device. Type open again to report the running version.',
+  drillHealthy:
+    'Type open in the demo terminal. After a successful v1 launch, wait one minute for 100%.',
+  beforeAdvance: 'Minimum devices per stage',
+  startProtected: 'Send plan for review',
+  stopAtShare: 'Stopped at',
+  reportedEarlier: 'Reported an earlier version after failure · 7 days',
+  firstStageOnly: 'Expansion past this step needs external confirmation.',
+  stopScope: 'A stop blocks new offers. Confirmed installations need a signed rollback or a fix.',
+  stageAt: 'Current stage',
+  startWithPlan: 'Start with a plan',
+  waitingForSample: 'Waiting for device reports',
+  planApplied: 'Plan saved',
+  fallbackObserved: 'Running an earlier version after failure',
+  republishEarlier: 'Republish',
+  verifyRestored: 'Verify the green 15:00 timer and v1.',
   latestReleaseTitle: 'Latest release',
   searchRelease: 'Version, description, runtime or hash',
   releaseStatus: 'Release status',
@@ -28,7 +152,7 @@ export const en = {
     noRows: 'No installations in this group.',
     group: 'Show installations',
     details: 'How this works',
-    hint: 'Each row represents one installation. Delivery fails if the patch is missing at startup and both this launch and the next fail to fetch it. A download in progress can still finish. Recovery requires a confirmed launch of this release or a newer one.',
+    hint: 'Each row represents one installation. Delivery fails if the patch is missing at startup and both this launch and the next fail to fetch it. A download in progress can still finish. Recovery requires a confirmed launch of this release or a newer one. After a failure reported by the app following ready(), only a confirmed launch of a newer signed release counts as recovery.',
     privacy:
       'Codes are unique to this release. Times show when reports arrived. A rollback indicates an unconfirmed launch. The exact cause may be unknown.',
     reason: {
@@ -38,6 +162,7 @@ export const en = {
       preparation: 'File preparation',
       verification: 'Update verification',
       expired: 'Signature expired',
+      runtime: 'Failure after ready()',
       launch: 'Launch rollback',
     },
     state: {
@@ -54,6 +179,7 @@ export const en = {
       deliveryFailed: 'Download failed',
       staged: 'Ready to launch',
       ready: 'Launch confirmed',
+      runtimeFailure: 'Failure after ready()',
       launchFailed: 'Rolled back after launch',
       running: 'Running version',
       rejected: 'Attempt rejected',
@@ -76,7 +202,65 @@ export const en = {
   projects: 'Projects',
   newProject: 'New project',
   projectName: 'Project name',
-  projectSettings: 'Settings',
+  projectSettings: 'General settings',
+  projectOverview: 'Project overview',
+  newBundle: 'New bundle',
+  projectId: 'Project ID',
+  projectTargets: 'Deployments',
+  projectAll: 'All',
+  projectReports: 'Device reports',
+  projectNoReports: 'No reports in this period',
+  projectNoLive: 'No active release',
+  projectReportHelp:
+    'Reports come from the SDK. Check the deployment, binary version and runtime if you expected an update.',
+  projectDeliveryHint:
+    'Run the command in your connected React Native app, or upload the signed ZIP and JSON from CI.',
+  connectLogin: 'Sign in to the CLI',
+  connectLoginHelp:
+    'Run in the React Native folder with the matching Kivri CLI installed. Paste your management key at the hidden prompt.',
+  connectManual:
+    'Check PUBLIC_BASE_URL and configuration signing on the server, or use manual setup in General settings.',
+  connectPlan:
+    'In your app folder, preview the changes. Verify the device URL and key ID, then choose Connect the SDK and run that command.',
+  connectSigning:
+    'The CLI creates one key for all deployments of each app. Keep a secure backup of ~/.kivri/keys.',
+  connectStartup:
+    'Wait up to 2 s at launch. A slower download takes effect on the next cold start.',
+  connectNext: 'Download after launch and apply on the next cold start.',
+  connectBuild: 'Open a Release build',
+  connectBuildHelp:
+    'Run the commands for your platforms from the app directory. Build and open the Release app. The first SDK check unlocks the submission command here.',
+  connectStaging: 'Connect to Staging',
+  connectSend: 'Send your first bundle',
+  connectSendHelp:
+    'Change your JavaScript and confirm each target in the terminal. Reopen the app after approval. An install counts when the app confirms launch.',
+  connectSeen: 'Device connected',
+  connectWaiting: 'Waiting for first check',
+  connectOpen: 'Waiting for launch',
+  connectReopen:
+    'Fully close the Release app and open it again. If the bundle finishes downloading later, reopen once more. Check Recovery for this release.',
+  connectDownloaded: 'Downloaded · reopen the app',
+  connectConfirmed: 'Launch confirmed',
+  projectSetup: 'Connect the SDK',
+  sdkSetupHint:
+    'Install the SDK. Set the server, binary version, runtime and key paths in your environment. Check the plan, run without --dry-run, then rebuild the native app.',
+  deviceReadyHint:
+    'Use useOTA when the first screen is ready. The default profile installs on the next cold start. Recovery shows reported failures and confirmed launches.',
+  deviceStartup: 'Check on startup and finish in the foreground',
+  deviceStartupHint:
+    'Use a new runtime and useLaunch with useOTA. Startup waits up to 2 s for the network. Late updates wait for the next cold start. Android requires Hermes and the New Architecture.',
+  deviceKeep: 'Omitting --delivery keeps the existing delivery settings.',
+  projectClock: 'UTC. The first and last intervals may be partial.',
+  projectReviewQueue: 'Awaiting review',
+  projectIdentifiers:
+    'App names use Latin letters, digits, spaces, dots, underscores and hyphens.',
+  projectFirst: 'Start with a test device',
+  projectFirstHelp:
+    'Connect the SDK to Staging, rebuild once and send a signed bundle. Production has its own key and review rules.',
+  projectProtection: 'Approval required',
+  projectUnsigned: 'Signing is off',
+  projectAllDeployments: 'All deployments',
+  projectTotal: 'Workspace totals',
   projectTeam: 'Project access',
   projectTeamHelp:
     'Manage keys for individual apps and deployments. Server-wide keys and SSO groups are managed separately.',
@@ -328,8 +512,9 @@ export const en = {
   signingOut: 'Signing out…',
   connecting: 'Connecting…',
   sso: 'Continue with SSO',
-  orPersonalKey: 'Or use your personal access key.',
-  usePersonalKey: 'Use your personal access key to sign in.',
+  orPersonalKey: 'Or use your personal access key. Reloading the page requires the key again.',
+  usePersonalKey:
+    'Use your personal access key to sign in. Reloading the page requires the key again.',
   accessKey: 'Access key',
   server: 'Server',
   apiUrl: 'API base URL',
@@ -479,7 +664,7 @@ export const en = {
   policySaved: 'Policy saved',
   autoStop: 'Automatic rollout stop',
   stopPolicy:
-    'Pause a release when the share of devices reporting a failed launch reaches the threshold. Count each device once per release within the window.',
+    'Pause delivery when the share of devices reporting a failed launch or a critical failure after ready() reaches the threshold. Each device counts once per release within the window.',
   reportWarning:
     'Device reports are untrusted. A stop blocks new installs. It cannot authorize a downgrade. The native loader restores the previous version after an unconfirmed first launch.',
   enableStop: (dep: string) => `Enable automatic stop for ${dep}`,
@@ -614,7 +799,7 @@ export const en = {
   stages: 'Stages',
   advanceAfter: 'Advance after',
   advanceCriteria: (minutes: string, devices: string, limit: string) =>
-    `${minutes} min, at least ${devices}, below ${limit} failures`,
+    `${minutes} min after ${devices} devices report, under ${limit} failures`,
   stageStarted: 'Stage started',
   sequence: 'Sequence',
   authorized: 'Authorized',
@@ -659,7 +844,10 @@ export const en = {
     `Stop at +${points} in failures for ${duration} min with new reports. Window of ${hours} h.`,
   restartAtOne: 'Saving this plan starts at 1%. Installed copies stay on devices.',
   keepStage: 'Keep the current stage. Editing thresholds restarts the rollout at 1%.',
-  minutesPerStage: 'Minutes per stage',
+  minutesPerStage: 'Observation time (min)',
+  observationHelp:
+    'Observation starts once enough devices have reported. A stop can happen sooner.',
+  observedFor: (minutes: string) => `Observed for ${minutes} min`,
   minDevices: 'Minimum devices',
   failureLimit: 'Failure limit (%)',
   stopRegression: 'Stop on sustained regression',
@@ -781,6 +969,8 @@ export const en = {
   health: 'Release health',
   noReports:
     'No device reports in this period. Check that the app reports its first successful launch.',
+  distinctRates:
+    'Counts include repeat reports. The failure rate counts each device with a result once per release. A failure takes precedence over a successful start.',
   repeatReports: 'These counts include repeated reports from the same device.',
   failedColumn: 'Failed',
   failureRate: 'Failure rate',
@@ -868,7 +1058,7 @@ export const en = {
   savedKey: 'I’ve saved the key',
   newAccessKey: 'New access key',
   chooseFuture: 'Choose a future date.',
-  emptyExpiry: 'Leave empty for no expiry.',
+  emptyExpiry: 'Defaults to 30 days. Maximum 90 days.',
   createKey: 'Create key',
   destinations: (dep: string) =>
     `Send events from ${dep} to destinations configured on the server.`,

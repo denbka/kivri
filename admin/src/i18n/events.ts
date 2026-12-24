@@ -29,6 +29,7 @@ export function eventLabels(t: Messages, fmt: ReturnType<typeof formatters>) {
     download: t.eventDownload,
     ready: t.eventLaunch,
     crash: t.eventCrash,
+    runtimeFailure: t.recovery.step.runtimeFailure,
     rejected: t.rejected,
     deliveryWaiting: t.recovery.step.waiting,
     deliveryFailed: t.recovery.step.deliveryFailed,

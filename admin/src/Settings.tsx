@@ -80,7 +80,7 @@ export default function Settings({ app, dep, link, history }: Props) {
   }, [settings.reload, counts.reload, policy.reload, changes.reload]);
   useRefresh(
     useCallback(() => {
-      if (!edit && !action && !emergency && !document.querySelector('[role=dialog]')) reload();
+      if (!edit && !action && !emergency && !document.querySelector('dialog[open]')) reload();
     }, [edit, action, emergency, reload]),
   );
   const change = async (operation: () => Promise<unknown>) => {

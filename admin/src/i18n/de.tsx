@@ -1,6 +1,137 @@
 import type { en } from './en';
 
 export const de = {
+  expandMenu: 'Seitenleiste ausklappen',
+  collapseMenu: 'Seitenleiste einklappen',
+  lightMode: 'Helles Design',
+  darkMode: 'Dunkles Design',
+  projectHome: 'Zur Projektliste',
+  viewTable: 'Tabellenansicht',
+  viewGrid: 'Kachelansicht',
+  projectRunning: 'Aktiv',
+  projectIdle: 'Keine Releases',
+  reportTrend: 'Diagramm',
+  projectSort: 'Sortieren nach',
+  sortAsc: 'Aufsteigend',
+  sortDesc: 'Absteigend',
+  firstBundle: 'Erstes Bundle · Staging',
+  firstReopen: 'App schließen und erneut öffnen',
+  firstConfirmed: 'Erster Start bestätigt · Staging',
+  connectIos: 'Bei CocoaPods vor dem Build in Xcode die Pods installieren.',
+  connectReverse:
+    'Einen Android-Emulator verbinden und vor dem Start den lokalen Serverport weiterleiten.',
+  connectAndroid:
+    'Die Release-APK auf einem Testgerät mit Zugriff auf den Geräteserver installieren.',
+  editAppNames: 'App-Namen bearbeiten',
+  createEnvironments: 'Jede App erhält Staging und Production.',
+  timerSetup:
+    'Im zweiten Terminal zu Release project wechseln. Erst Plan, dann SDK verbinden ausführen. Die Demo-CLI ist angemeldet und verwendet temporäre Schlüssel.',
+  timerBuild:
+    'Im Demo-Terminal build eingeben. Auf jedem Gerät auf 25:00 warten. Die Demo installiert die Release-Builds und leitet den Android-Port weiter.',
+  timerPublish:
+    'Sobald alle Timer 25:00 anzeigen, im Demo-Terminal update eingeben. In Release project die folgenden Befehle ausführen und jeweils Staging bestätigen.',
+  timerOpen:
+    'Im Demo-Terminal open eingeben. Der grüne Timer zeigt 15:00 und v1. Wird der Download später fertig, erneut open eingeben.',
+  timerManual: 'Manuell bauen',
+  nextPlatform: 'Bundle an die andere Plattform senden',
+  nextPlatformHelp:
+    'Die JavaScript-Änderungen beibehalten. Im App-Ordner den verbleibenden Befehl ausführen und Staging bestätigen.',
+  initialShare: 'Anfangsanteil',
+  linkedShare: 'CLI-Standard',
+  linkedShareHelp:
+    'Der Plan zeigt den CLI-Standard, meist 100 %. Prüfen Sie bei ZIP-Dateien den Anteil in der Vorschau.',
+  shareHelp:
+    'Anteil der berechtigten Geräte. Die übrigen behalten Zugriff auf das vorherige Release.',
+  sampleSecond:
+    'Für das zweite Update im Demo-Terminal second eingeben. 45:00 über „Neues Bundle“ an beide Plattformen senden.',
+  sampleShare:
+    'Nach jedem Schritt open eingeben. Außerhalb des Rollouts bleibt der Timer bei 15:00. Bei 100 % auf 45:00 und v2 prüfen.',
+  activeRollouts: 'Stufenweiser Rollout',
+  expandRollout: 'Rollout erweitern',
+  increaseTo: 'Erweitern auf',
+  requestShare: 'Freigabe anfordern für',
+  rolloutSample: 'Berichte zu diesem Release · 24 Std.',
+  noLaunches:
+    'Noch keine bestätigten Starts. Bei einem kleinen Anteil erreicht der Rollout eventuell kein Testgerät.',
+  checkFailures: 'Fehlstarts gemeldet. Vor dem Erweitern die Wiederherstellung prüfen.',
+  rollbackConnected: 'In der verbundenen App signieren und senden',
+  rollbackTerminal:
+    'App, Umgebung und Quellhash im Terminal prüfen. Dort bestätigen und hier aktualisieren.',
+  rollbackUpload: 'Signierte Autorisierung hochladen',
+  rollbackEffect:
+    'Der frühere Code erhält eine neue Release-Kennung. Das Update ist für 100 % der berechtigten Geräte verpflichtend. Eine Pause stoppt nur neue Angebote.',
+  rollbackSource: 'Code aus',
+  timerReturn:
+    'Nach dem Senden open im Demo-Terminal eingeben. 15:00 und die neue Kennung prüfen.',
+  invalidAuthorization:
+    'Eine signierte JWT-Datei wählen. Niemals einen privaten Schlüssel hochladen.',
+  shareMismatch: 'Der Anteil stimmt nicht überein. Wählen Sie Metadaten für',
+  allReleaseReports: 'Berichte zu allen Releases',
+  drillNext:
+    'Sobald v1 100 % erreicht, geben Sie broken im Demo-Terminal ein. Senden Sie v2 über „Neues Bundle“ pausiert.',
+  drillPublish:
+    'Geben Sie update im Demo-Terminal ein. Senden Sie beide Bundles pausiert und starten Sie den automatischen Rollout in jedem Release.',
+  prepareAutomatic: 'Automatischen Rollout vorbereiten',
+  pausedHint:
+    'Das Bundle bleibt pausiert. Unter Releases können Sie den Plan prüfen und die Auslieferung starten.',
+  firstStageHelp: 'Der erste Anteil gilt erst beim Start des Plans.',
+  submitPaused: 'Bestätigen Sie den pausierten Upload im Terminal und öffnen Sie dann Releases.',
+  pausedMismatch:
+    'Dieses ZIP würde die Auslieferung starten. Erstellen Sie es mit --disabled und wählen Sie die passende JSON-Datei.',
+  startAuto: 'Automatischen Rollout starten',
+  reviewPlan: 'Rollout-Plan prüfen',
+  startShare: 'Starten mit',
+  stepLimit: 'Automatisch bis',
+  stopThreshold: 'Stopp ab einer Fehlerquote von',
+  lateFailures: 'Geräte mit Fehler nach ready()',
+  affectedDevices: 'Geräte mit Fehlern',
+  offersActive: 'Auslieferung läuft',
+  lateHelp: (label) =>
+    `Geräte, die ${label} bestätigt haben, behalten die Version beim Neustart. Zum Ersetzen ist ein signiertes Rollback oder eine Korrektur nötig.`,
+  lateLive:
+    'Die Auslieferung läuft weiter. Prüfen Sie die Berichte und pausieren Sie das Release bei Bedarf.',
+  watchingStage: 'Die Beobachtungszeit läuft noch.',
+  lateWatching:
+    'v2 hat den Start bestätigt. Warten Sie auf den Testfehler 15 Sekunden nach dem Start und geben Sie stats ein.',
+  lateDrill:
+    'Geben Sie open ein. Prüfen Sie 45:00 und v2. Warten Sie 15 Sekunden auf den Testfehler und geben Sie stats ein.',
+  lateRestart:
+    'Prüfen Sie mit open, dass v2 installiert bleibt. Jede Plattform braucht eine eigene Signatur.',
+  lateCheck: 'Prüfen Sie mit open den grünen Timer mit 15:00 und v3.',
+  lateProgress: (done, count) => `${done} von ${count} haben ein neueres Release bestätigt`,
+  lateTitle: (label) => `${label} · Fehler nach ready()`,
+  lateMissing: (label) =>
+    `Kein Bericht zur Wiederherstellung für ${label} verfügbar. Prüfen Sie das Release und Ihre Zugriffsrechte.`,
+  recoveryFor: (label) => `Wiederherstellung für ${label}`,
+  trialFailed: 'Neue Angebote gestoppt',
+  onRestart:
+    'Bei einem unbestätigten Start lädt das Gerät beim nächsten Öffnen die letzte funktionierende Version. Bereits bestätigte Installationen brauchen einen signierten Rollback oder eine Korrektur.',
+  stageSample: 'Geräte in dieser Stufe',
+  atStop: 'Stufenberichte beim Stopp',
+  failedOn: 'Fehlstarts',
+  checkAfter: 'Nächste Stufe frühestens',
+  drillHint:
+    'Nur für den Timer-Test. Ein Gerät reicht für den Stopp oder nach einer Minute zum Fortschalten. Prüfen Sie beide Plattformen getrennt.',
+  drillOpen:
+    'Starten Sie v2 mit open. Sobald der Testfehler erscheint, geben Sie erneut open ein, um v1 zu laden. Prüfen Sie stats.',
+  drillRestore:
+    'Prüfen Sie 15:00 und v1 auf dem Gerät. Mit open melden Sie die laufende Version erneut.',
+  drillHealthy:
+    'Geben Sie open im Demo-Terminal ein. Warten Sie nach dem erfolgreichen Start von v1 eine Minute bis 100 %.',
+  beforeAdvance: 'Mindestanzahl pro Stufe',
+  startProtected: 'Plan zur Prüfung senden',
+  stopAtShare: 'Gestoppt bei',
+  reportedEarlier: 'Frühere Version nach einem Fehler gemeldet · 7 Tage',
+  firstStageOnly: 'Der nächste Schritt benötigt eine externe Bestätigung.',
+  stopScope:
+    'Ein Stopp verhindert neue Angebote. Bestätigte Installationen brauchen ein signiertes Rollback oder eine Korrektur.',
+  stageAt: 'Aktuelle Stufe',
+  startWithPlan: 'Mit Plan starten',
+  waitingForSample: 'Warten auf Geräteberichte',
+  planApplied: 'Plan gespeichert',
+  fallbackObserved: 'Frühere Version nach einem Fehler',
+  republishEarlier: 'Erneut veröffentlichen',
+  verifyRestored: 'Prüfen Sie den grünen Timer 15:00 und v1.',
   latestReleaseTitle: 'Neuestes Release',
   searchRelease: 'Version, Beschreibung, Runtime oder Hash',
   releaseStatus: 'Release-Status',
@@ -30,7 +161,7 @@ export const de = {
     noRows: 'Keine Installationen in dieser Gruppe.',
     group: 'Installationen anzeigen',
     details: 'So funktioniert die Auswertung',
-    hint: 'Jede Zeile steht für eine Installation. Die Zustellung schlägt fehl, wenn der Patch beim Öffnen fehlt und der Download bei diesem und beim nächsten Start scheitert. Laufende Downloads zählen nicht als Fehler. Erst ein bestätigter Start dieses oder eines neueren Releases zählt als Wiederherstellung.',
+    hint: 'Jede Zeile steht für eine Installation. Die Zustellung schlägt fehl, wenn der Patch beim Öffnen fehlt und der Download bei diesem und beim nächsten Start scheitert. Laufende Downloads zählen nicht als Fehler. Erst ein bestätigter Start dieses oder eines neueren Releases zählt als Wiederherstellung. Bei einem gemeldeten Fehler nach ready() zählt nur der bestätigte Start eines neueren signierten Releases als Wiederherstellung.',
     privacy:
       'Der Code gilt nur für dieses Release. Die Zeit bezieht sich auf den Eingang der Meldung. Ein Rollback weist auf einen unbestätigten Start hin. Die genaue Ursache kann unbekannt sein.',
     reason: {
@@ -40,6 +171,7 @@ export const de = {
       preparation: 'Dateivorbereitung',
       verification: 'Update-Prüfung',
       expired: 'Signatur abgelaufen',
+      runtime: 'Fehler nach ready()',
       launch: 'Rollback beim Start',
     },
     state: {
@@ -56,6 +188,7 @@ export const de = {
       deliveryFailed: 'Download fehlgeschlagen',
       staged: 'Startbereit',
       ready: 'Start bestätigt',
+      runtimeFailure: 'Fehler nach ready()',
       launchFailed: 'Rollback nach dem Start',
       running: 'Aktive Version',
       rejected: 'Versuch abgelehnt',
@@ -79,7 +212,65 @@ export const de = {
   projects: 'Projekte',
   newProject: 'Neues Projekt',
   projectName: 'Projektname',
-  projectSettings: 'Einstellungen',
+  projectSettings: 'Allgemeine Einstellungen',
+  projectOverview: 'Projektübersicht',
+  newBundle: 'Neues Bundle',
+  projectId: 'Projekt-ID',
+  projectTargets: 'Umgebungen',
+  projectAll: 'Alle',
+  projectReports: 'Geräteberichte',
+  projectNoReports: 'Keine Berichte in diesem Zeitraum',
+  projectNoLive: 'Kein aktives Release',
+  projectReportHelp:
+    'Die Berichte kommen vom SDK. Prüfen Sie Umgebung, App-Version und Runtime, wenn Sie ein Update erwarten.',
+  projectDeliveryHint:
+    'Führen Sie den Befehl in der verbundenen React Native App aus oder laden Sie das signierte ZIP und die JSON-Datei aus der CI hoch.',
+  connectLogin: 'In der CLI anmelden',
+  connectLoginHelp:
+    'Im React-Native-Ordner mit passender Kivri CLI ausführen. Geben Sie den Verwaltungsschlüssel verdeckt ein.',
+  connectManual:
+    'Prüfen Sie PUBLIC_BASE_URL und die Konfigurationssignatur oder richten Sie das SDK manuell in den allgemeinen Einstellungen ein.',
+  connectPlan:
+    'Führen Sie im App-Ordner den Plan aus. Prüfen Sie Geräte-URL und Schlüssel-ID. Wählen Sie dann „SDK anbinden“ und führen Sie den Befehl aus.',
+  connectSigning:
+    'Die CLI erstellt pro App einen Schlüssel für alle Umgebungen. Bewahren Sie eine sichere Kopie von ~/.kivri/keys auf.',
+  connectStartup:
+    'Bis zu 2 s Wartezeit beim Öffnen. Längere Downloads werden beim nächsten Kaltstart aktiv.',
+  connectNext: 'Nach dem Öffnen laden und beim nächsten Kaltstart anwenden.',
+  connectBuild: 'Release-Build öffnen',
+  connectBuildHelp:
+    'Im App-Ordner die passenden Befehle ausführen. Die Release-App bauen und öffnen. Nach der ersten SDK-Anfrage erscheint hier der Befehl für die Veröffentlichung.',
+  connectStaging: 'Mit Staging verbinden',
+  connectSend: 'Erstes Bundle senden',
+  connectSendHelp:
+    'Ändern Sie JavaScript und bestätigen Sie jedes Ziel im Terminal. Öffnen Sie die App nach der Freigabe erneut. Erst der bestätigte Start zählt als Installation.',
+  connectSeen: 'Gerät verbunden',
+  connectWaiting: 'Erste Anfrage ausstehend',
+  connectOpen: 'Start ausstehend',
+  connectReopen:
+    'Schließen Sie die Release-App vollständig und öffnen Sie sie wieder. Bei späterem Download öffnen Sie sie erneut. Prüfen Sie die Wiederherstellung für dieses Release.',
+  connectDownloaded: 'Geladen · App neu öffnen',
+  connectConfirmed: 'Start bestätigt',
+  projectSetup: 'SDK anbinden',
+  sdkSetupHint:
+    'Installieren Sie das SDK. Legen Sie Server, App-Version, Runtime und Schlüsselpfade in der Umgebung fest. Prüfen Sie den Plan, wiederholen Sie den Befehl ohne --dry-run und bauen Sie die native App neu.',
+  deviceReadyHint:
+    'Melden Sie den ersten nutzbaren Bildschirm an useOTA. Standardmäßig startet das Update beim nächsten Kaltstart. Die Wiederherstellung zeigt Fehler und bestätigte Starts.',
+  deviceStartup: 'Beim Start prüfen und im Vordergrund fertig laden',
+  deviceStartupHint:
+    'Neue Runtime sowie useLaunch und useOTA verwenden. Beim Start wartet die App bis zu 2 s auf das Netzwerk. Spätere Updates starten beim nächsten Kaltstart. Android erfordert Hermes und die neue Architektur.',
+  deviceKeep: 'Ohne --delivery bleibt die bestehende Konfiguration erhalten.',
+  projectClock: 'UTC. Das erste und das letzte Intervall können unvollständig sein.',
+  projectReviewQueue: 'Zur Prüfung',
+  projectIdentifiers:
+    'App-Namen können lateinische Buchstaben, Ziffern, Leerzeichen, Punkte, Binde- und Unterstriche enthalten.',
+  projectFirst: 'Mit einem Testgerät starten',
+  projectFirstHelp:
+    'Verbinden Sie das SDK mit Staging, bauen Sie die App einmal neu und senden Sie ein signiertes Bundle. Production hat einen eigenen Schlüssel und eigene Freigaberegeln.',
+  projectProtection: 'Freigabe erforderlich',
+  projectUnsigned: 'Signatur deaktiviert',
+  projectAllDeployments: 'Alle Umgebungen',
+  projectTotal: 'Arbeitsbereich gesamt',
   projectTeam: 'Projektzugriff',
   projectTeamHelp:
     'Schlüssel für einzelne Apps und Umgebungen verwalten. Serverweite Schlüssel und SSO-Gruppen werden separat verwaltet.',
@@ -336,8 +527,10 @@ export const de = {
   signingOut: 'Abmeldung läuft…',
   connecting: 'Verbindung wird hergestellt…',
   sso: 'Mit SSO fortfahren',
-  orPersonalKey: 'Oder verwenden Sie Ihren persönlichen Zugriffsschlüssel.',
-  usePersonalKey: 'Melden Sie sich mit Ihrem persönlichen Zugriffsschlüssel an.',
+  orPersonalKey:
+    'Oder verwenden Sie Ihren persönlichen Zugriffsschlüssel. Nach dem Neuladen müssen Sie den Schlüssel erneut eingeben.',
+  usePersonalKey:
+    'Melden Sie sich mit Ihrem persönlichen Zugriffsschlüssel an. Nach dem Neuladen müssen Sie den Schlüssel erneut eingeben.',
   accessKey: 'Zugriffsschlüssel',
   server: 'Server',
   apiUrl: 'Basis-URL der API',
@@ -497,7 +690,7 @@ export const de = {
   policySaved: 'Regel gespeichert',
   autoStop: 'Automatischer Rollout-Stopp',
   stopPolicy:
-    'Pausieren Sie ein Release, wenn der Anteil der Geräte mit gemeldetem Fehlstart den Grenzwert erreicht. Pro Release und Zeitraum zählt jedes Gerät einmal.',
+    'Die Auslieferung pausiert, wenn der Anteil der Geräte mit einem Fehlstart oder einem kritischen Fehler nach ready() den Grenzwert erreicht. Pro Release und Zeitraum zählt jedes Gerät einmal.',
   reportWarning:
     'Gerätemeldungen sind nicht vertrauenswürdig. Ein Stopp verhindert neue Installationen und erlaubt kein Downgrade. Bestätigt die App den ersten Start nicht, stellt der native Loader die vorherige Version wieder her.',
   enableStop: (dep) => `Automatischen Stopp für „${dep}“ aktivieren`,
@@ -634,7 +827,7 @@ export const de = {
   stages: 'Stufen',
   advanceAfter: 'Wechsel nach',
   advanceCriteria: (minutes, devices, limit) =>
-    `${minutes} Min., mind. ${devices}, Fehlerquote unter ${limit}`,
+    `${minutes} Min. nach Meldung von ${devices} Geräten, Fehlerquote unter ${limit}`,
   stageStarted: 'Beginn der Stufe',
   sequence: 'Sequenznummer',
   authorized: 'Zugelassen',
@@ -683,7 +876,10 @@ export const de = {
     'Nach dem Speichern startet der Rollout bei 1 %. Installierte Versionen bleiben auf den Geräten.',
   keepStage:
     'Die aktuelle Stufe bleibt erhalten. Bei Änderungen der Grenzwerte beginnt der Rollout wieder bei 1 %.',
-  minutesPerStage: 'Minuten pro Stufe',
+  minutesPerStage: 'Beobachtungszeit (Min.)',
+  observationHelp:
+    'Die Wartezeit beginnt mit der Mindestzahl an Geräten. Ein Stopp ist schon vorher möglich.',
+  observedFor: (minutes) => `Seit ${minutes} Min. beobachtet`,
   minDevices: 'Mindestzahl an Geräten',
   failureLimit: 'Fehlergrenze (%)',
   stopRegression: 'Bei anhaltender Regression stoppen',
@@ -808,6 +1004,8 @@ export const de = {
   health: 'Release-Stabilität',
   noReports:
     'Für diesen Zeitraum liegen keine Gerätemeldungen vor. Prüfen Sie, ob die App den ersten erfolgreichen Start meldet.',
+  distinctRates:
+    'Die Zähler enthalten wiederholte Meldungen. Für die Fehlerquote zählt jedes Gerät mit einem Ergebnis einmal pro Release. Ein Fehler hat Vorrang vor einem erfolgreichen Start.',
   repeatReports: 'Diese Zahlen enthalten auch wiederholte Meldungen desselben Geräts.',
   failedColumn: 'Fehlgeschlagen',
   failureRate: 'Fehlerquote',
@@ -899,7 +1097,7 @@ export const de = {
   savedKey: 'Schlüssel gespeichert',
   newAccessKey: 'Neuer Zugriffsschlüssel',
   chooseFuture: 'Wählen Sie ein Datum in der Zukunft.',
-  emptyExpiry: 'Für unbegrenzte Gültigkeit leer lassen.',
+  emptyExpiry: 'Standardmäßig 30 Tage, maximal 90.',
   createKey: 'Schlüssel erstellen',
   destinations: (dep) =>
     `Senden Sie Ereignisse aus „${dep}“ an die auf dem Server eingerichteten Ziele.`,

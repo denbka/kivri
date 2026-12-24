@@ -74,16 +74,68 @@ export const schemas = {
     name: string,
     platform: { ...platform, nullable: true, enum: ['ios', 'android', null] },
     projectId: optionalText,
+    signingEnabled: boolean,
     bytes: counter,
     deployments: list(
       object({
         name: string,
+        protected: boolean,
+        hasReleases: boolean,
+        firstReleaseAt: {
+          ...optionalText,
+          format: 'date-time',
+          description: 'Release time when v1 is the only release in this deployment.',
+        },
+        recoveryStatus: {
+          ...object({ label: string, affected: counter, recovered: counter }),
+          description:
+            'Most recently reported previous release with failures after ready during the selected period. Recovered counts distinct installations confirming a compatible signed successor.',
+        },
+        rolloutStatus: object({
+          label: string,
+          state: oneOf('paused', 'stopped', 'automatic', 'incident'),
+          runtimeFailures: {
+            ...counter,
+            description:
+              'Installations reporting a failure after ready during the selected period.',
+          },
+          rollout: counter,
+        }),
+        pendingSettings: counter,
+        pendingReleases: list(object({ label: string, revision: counter })),
+        series: {
+          ...list(
+            object({
+              bucket: {
+                type: 'string',
+                description:
+                  'UTC hour (YYYY-MM-DDTHH) for one day or UTC date (YYYY-MM-DD) for 7 or 30 days. Only intervals with reports are returned.',
+              },
+              installs: counter,
+              failures: counter,
+              downloads: counter,
+            }),
+          ),
+          maxItems: 31,
+        },
         devices: counter,
         stops: counter,
         installs: counter,
         failures: counter,
         downloads: counter,
-        active: list(object({ label: string, runtime: optionalText, rollout: counter })),
+        active: list(
+          object({
+            label: string,
+            runtime: optionalText,
+            rollout: counter,
+            manualRevision: {
+              ...counter,
+              description:
+                'Present for a partial manual rollout on the latest plain release for its runtime. Send as revision when editing.',
+            },
+            targeted: boolean,
+          }),
+        ),
         pending: counter,
         stopped: boolean,
         held: boolean,
@@ -103,7 +155,11 @@ export const schemas = {
       name: string,
       role: oneOf('admin', 'viewer', 'approver', 'operator', 'ci'),
       scope: ref('Scope'),
-      expiresAt: { ...optionalText, format: 'date-time' },
+      expiresAt: {
+        ...optionalText,
+        format: 'date-time',
+        description: 'Future UTC instant within 90 days. Defaults to 30 days after creation.',
+      },
     },
     ['name', 'role'],
   ),
@@ -171,7 +227,11 @@ export const schemas = {
   DeviceEvent: object(
     {
       ...identity,
-      type: string,
+      type: {
+        ...string,
+        description:
+          'Use runtimeFailure for an explicitly reported critical failure after ready. One per installation and signed release. No error details.',
+      },
       subject: string,
       label: string,
       version: string,
@@ -186,6 +246,12 @@ export const schemas = {
         ...counter,
         description:
           'Assembled size minus payload bytes, clamped to zero. Includes binary patch savings and cache reuse.',
+      },
+      fallbackLabel: {
+        ...string,
+        pattern: '^(binary|v[1-9][0-9]{0,12})$',
+        description:
+          'Optional on crash. The embedded binary or earlier release that reached ready after a failed trial.',
       },
       delivery: {
         ...oneOf('waiting', 'exhausted'),
@@ -213,6 +279,11 @@ export const schemas = {
       affected: counter,
       delivery: counter,
       launch: counter,
+      runtime: { ...counter, description: 'Installations reporting failure after ready.' },
+      runtimeRecovered: {
+        ...counter,
+        description: 'Of those, installations that confirmed a compatible signed successor.',
+      },
       recovered: counter,
       same: counter,
       newer: counter,
@@ -235,6 +306,8 @@ export const schemas = {
       'affected',
       'delivery',
       'launch',
+      'runtime',
+      'runtimeRecovered',
       'recovered',
       'same',
       'newer',
@@ -256,7 +329,7 @@ export const schemas = {
         pattern: '^[a-f0-9]{12}$',
         description: 'Display code scoped to this release and deployment.',
       },
-      reason: { ...oneOf(...deliveryReason.enum, 'launch', null), nullable: true },
+      reason: { ...oneOf(...deliveryReason.enum, 'launch', 'runtime', null), nullable: true },
       version: optionalText,
       status: oneOf('waiting', 'staged', 'same', 'newer', 'previous', 'unknown'),
       timeline: list(
@@ -272,6 +345,7 @@ export const schemas = {
               'staged',
               'ready',
               'launchFailed',
+              'runtimeFailure',
               'running',
               'rejected',
             ),
@@ -392,7 +466,12 @@ export const schemas = {
   Rollout: object(
     {
       enabled: boolean,
-      autoLimit: { type: 'integer', minimum: 1, maximum: 100, default: 100 },
+      autoLimit: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 100,
+        description: 'Defaults to the first step. Higher steps require separate confirmation.',
+      },
       steps: {
         ...list({ type: 'integer', minimum: 1, maximum: 100 }),
         minItems: 2,
@@ -400,7 +479,11 @@ export const schemas = {
         uniqueItems: true,
         description: 'Strictly increasing, ending at 100.',
       },
-      intervalMinutes: counter,
+      intervalMinutes: {
+        ...counter,
+        description:
+          'Wait this many minutes from the first outcomes of at least minDevices distinct installations before expanding. A stop does not wait.',
+      },
       minDevices: counter,
       failurePercent: { type: 'number' },
       regression: object({
@@ -418,6 +501,18 @@ export function requestSchema(path, method) {
     return object(
       { name: string, platforms: { ...list({ ...projectLink, oneOf: chooseApp }), maxItems: 2 } },
       ['name'],
+    );
+  if (path === '/management/projects/{projectId}/signing')
+    return object(
+      {
+        revision: { type: 'integer', minimum: 1 },
+        keys: {
+          ...list(object({ appId: string, publicKey: string }, ['appId', 'publicKey'])),
+          minItems: 1,
+          maxItems: 2,
+        },
+      },
+      ['revision', 'keys'],
     );
   if (path === '/management/projects/{projectId}/platforms')
     return {
@@ -481,7 +576,19 @@ export function responseSchema(path, method) {
     };
   let schema;
   if (path === '/device/resolve') schema = ref('ResolveResult');
-  if (path.startsWith('/management/projects'))
+  if (path === '/management/me')
+    schema = object({
+      id: string,
+      name: string,
+      role: string,
+      scope,
+      deviceServer: optionalText,
+      configKeyId: optionalText,
+      configPublicKey: optionalText,
+    });
+  if (path === '/management/projects/{projectId}/signing')
+    schema = object({ registered: { type: 'integer', minimum: 1, maximum: 2 } }, ['registered']);
+  else if (path.startsWith('/management/projects'))
     schema =
       method === 'GET'
         ? ref('Dashboard')
@@ -540,7 +647,15 @@ export function responseSchema(path, method) {
     schema = ref('SettingChange');
   if (path.endsWith('/recovery')) schema = ref('Recovery');
   if (path.endsWith('/analytics'))
-    schema = object({ days: counter, modules: list(ref('ModuleMetric')) });
+    schema = object({
+      days: counter,
+      health: {
+        ...list(object({ label: string, devices: counter, failed: counter })),
+        description:
+          'With health=1, unique installations with an outcome and those with a failure. A failure takes precedence over success.',
+      },
+      modules: list(ref('ModuleMetric')),
+    });
   if (method === 'GET' && path.endsWith('/history'))
     schema = list(
       object({
@@ -548,6 +663,26 @@ export function responseSchema(path, method) {
         runtime: optionalText,
         revision: counter,
         approval: string,
+        runtimeFailures: {
+          ...counter,
+          description:
+            'With stage=1, distinct installations reporting a failure after ready for this release across retained history. Omitted if none.',
+        },
+        stageReport: {
+          ...object({
+            until: { ...string, format: 'date-time' },
+            devices: counter,
+            observed: {
+              ...counter,
+              description:
+                'Distinct installations whose first outcome in this stage is at least intervalMinutes old.',
+            },
+            failed: counter,
+            downloads: counter,
+          }),
+          description:
+            'With stage=1, latest automatic stage totals through the stop or query time. Devices are distinct reporting installations.',
+        },
         composition: { type: 'object', nullable: true, allOf: [ref('Composition')] },
       }),
     );

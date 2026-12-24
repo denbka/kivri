@@ -4,6 +4,9 @@ import { Contents, endorsed, OwnerReview } from './modules/Contents';
 import { useI18n } from './i18n';
 import { automatic, Regression, RolloutPlan, validStages } from './RolloutPlan';
 import { FirstRelease } from './FirstRelease';
+import { StageStatus, StartAutomatic } from './AutomaticRollout';
+import { ManualRollout } from './ManualRollout';
+import { RuntimeIncident } from './RuntimeIncident';
 import { ReviewFacts } from './ReviewFacts';
 import { useEffect, useRef, useState } from 'react';
 import { Target, parseAudience } from './Controls';
@@ -42,15 +45,15 @@ function Reach({ r, live }: { r: Release; live: boolean }) {
   const { t, fmt } = useI18n();
 
   const percent = r.rollout ?? 100;
-  const auto = r.automation?.enabled && !r.isDisabled && !r.stoppedAt;
+  const auto = live && r.automation?.enabled && !r.isDisabled && !r.stoppedAt;
   const next = auto && r.automation?.steps.find((n) => n > percent);
   const held =
-    (next && next > (r.automation?.autoLimit ?? 100)) ||
+    (next && next > (r.automation?.autoLimit ?? r.automation?.steps[0] ?? 1)) ||
     (r.guardState && r.guardState.status !== 'healthy');
   return (
     <div className="reach">
       <div className="row">
-        <strong>{live ? t.rollout : t.planned}</strong>
+        <strong>{r.stoppedAt ? t.stopAtShare : live ? t.rollout : t.planned}</strong>
         {auto && (
           <span className="muted">
             {!next ? t.finalStage : held ? t.onHold : t.nextStage(fmt.percent(next))}
@@ -81,7 +84,7 @@ function Reach({ r, live }: { r: Release; live: boolean }) {
   );
 }
 
-export function Releases({
+export default function Releases({
   guide,
   history,
   link,
@@ -138,6 +141,19 @@ export function Releases({
   const eligible = latest && live.has(latest.label);
   const reviewable = (r: Release) =>
     review && r.approval === 'pending' && r.requestedBy !== me.id && r.submittedBy !== me.id;
+  const incident =
+    !latest?.composition &&
+    releases.find(
+      (r) =>
+        r.runtimeFailures &&
+        r.signed &&
+        approved(r) &&
+        !r.composition &&
+        r.scope?.platform === latest.scope?.platform &&
+        r.runtime === latest.runtime &&
+        r.appVersion === latest.appVersion,
+    );
+  const currentIncident = !!incident && incident === latest;
   const rollback =
     !latest?.composition &&
     releases
@@ -147,6 +163,10 @@ export function Releases({
           approved(r) &&
           trusted(r, signing) &&
           !r.isDisabled &&
+          !r.stoppedAt &&
+          !r.runtimeFailures &&
+          !r.composition &&
+          r.scope?.platform === latest.scope?.platform &&
           r.runtime === latest.runtime &&
           r.appVersion === latest.appVersion &&
           r.packageHash !== latest.packageHash,
@@ -200,6 +220,11 @@ export function Releases({
                   <h2>{latest.label}</h2>
                   <Status signing={signing} r={latest} live={eligible} />
                   <span className="muted">{latest.signed ? t.signed : t.unsigned}</span>
+                  {latest.releaseMethod === 'Rollback' && latest.originalLabel && (
+                    <strong>
+                      {t.rollbackSource} {latest.originalLabel}
+                    </strong>
+                  )}
                   {latest.isMandatory && <span className="muted">{t.mandatory}</span>}
                   {latest.audience && <span className="muted">{t.targeted}</span>}
                 </div>
@@ -220,7 +245,10 @@ export function Releases({
                     {t.pause}
                   </button>
                 )}
-                <button className="btn primary" onClick={() => setDetail(latest)}>
+                <button
+                  className={currentIncident && rollback && operate ? 'btn' : 'btn primary'}
+                  onClick={() => setDetail(latest)}
+                >
                   {reviewable(latest)
                     ? t.reviewRelease
                     : operate
@@ -231,47 +259,110 @@ export function Releases({
             </div>
             {latest.description && <p className="release-description">{latest.description}</p>}
             <Reach r={latest} live={eligible} />
-            <Regression r={latest} />
-            <div className="release-footer">
-              {guide ?? (
-                <span className="muted">
-                  {latest.approval === 'pending'
-                    ? latest.requestedBy === me.id || latest.submittedBy === me.id
-                      ? t.reviewOwn
-                      : t.waitingReviewer
-                    : latest.isDisabled || latest.stoppedAt
-                      ? t.newInstallsBlocked
-                      : latest.automation?.enabled
-                        ? t.automaticRollout
-                        : latest.approval === 'approved'
-                          ? t.approvedRelease
-                          : deployment.protected
-                            ? t.changesNeedReview
-                            : t.manual}
-                </span>
+            {operate &&
+              eligible &&
+              !currentIncident &&
+              !latest.automation &&
+              !latest.composition &&
+              (latest.rollout ?? 100) < 100 &&
+              !latest.stoppedAt &&
+              (!latest.guardState || latest.guardState.status === 'healthy') && (
+                <ManualRollout
+                  key={latest.label + ':' + latest.revision}
+                  app={app}
+                  dep={dep}
+                  label={latest.label}
+                  revision={latest.revision}
+                  rollout={latest.rollout!}
+                  protected={deployment.protected}
+                  targeted={!!latest.audience}
+                  refresh={onChanged}
+                />
               )}
-              {operate && (
-                <div className="row">
-                  {rollback && (
-                    <button className="btn ghost sm" onClick={() => onRollbackTo(rollback)}>
+            {operate &&
+              latest.isDisabled &&
+              !latest.stoppedAt &&
+              !currentIncident &&
+              !latest.automation &&
+              !latest.composition &&
+              latest.approval !== 'rejected' &&
+              trusted(latest, signing) &&
+              !expired(latest) && (
+                <StartAutomatic
+                  key={latest.label + ':' + latest.revision}
+                  app={app}
+                  deployment={deployment}
+                  release={latest}
+                  refresh={onChanged}
+                />
+              )}
+            {incident && (
+              <RuntimeIncident
+                key={'incident:' + incident.label}
+                app={app}
+                dep={dep}
+                current={latest}
+                incident={incident}
+                live={eligible}
+                action={
+                  currentIncident &&
+                  rollback &&
+                  operate && (
+                    <button className="btn primary" onClick={() => onRollbackTo(rollback)}>
                       <Icon name="rollback" size={15} />
                       {t.rollbackTo(rollback.label)}
                     </button>
-                  )}
-                  {onPromote &&
-                    !latest.composition &&
-                    approved(latest) &&
-                    trusted(latest, signing) &&
-                    !latest.stoppedAt &&
-                    !expired(latest) && (
-                      <button className="btn sm" onClick={onPromote}>
-                        {t.promote}
-                        <Icon name="forward" size={14} />
+                  )
+                }
+              />
+            )}
+            <StageStatus key={latest.label} app={app} dep={dep} r={latest} live={eligible} />
+            <Regression r={latest} />
+            {(!currentIncident || guide) && (
+              <div className="release-footer">
+                {guide ?? (
+                  <span className="muted">
+                    {latest.approval === 'pending'
+                      ? latest.requestedBy === me.id || latest.submittedBy === me.id
+                        ? t.reviewOwn
+                        : t.waitingReviewer
+                      : latest.isDisabled || latest.stoppedAt
+                        ? t.newInstallsBlocked
+                        : latest.automation?.enabled
+                          ? t.automaticRollout
+                          : latest.approval === 'approved'
+                            ? t.approvedRelease
+                            : deployment.protected
+                              ? t.changesNeedReview
+                              : t.manual}
+                  </span>
+                )}
+                {operate && (
+                  <div className="row">
+                    {rollback && !currentIncident && (
+                      <button className="btn ghost sm" onClick={() => onRollbackTo(rollback)}>
+                        <Icon name="rollback" size={15} />
+                        {latest.stoppedAt
+                          ? t.republishEarlier + ' · ' + t.rollbackSource + ' ' + rollback.label
+                          : t.rollbackTo(rollback.label)}
                       </button>
                     )}
-                </div>
-              )}
-            </div>
+                    {onPromote &&
+                      !currentIncident &&
+                      !latest.composition &&
+                      approved(latest) &&
+                      trusted(latest, signing) &&
+                      !latest.stoppedAt &&
+                      !expired(latest) && (
+                        <button className="btn sm" onClick={onPromote}>
+                          {t.promote}
+                          <Icon name="forward" size={14} />
+                        </button>
+                      )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <div className="totals">
             <span>{t.totals}</span>
@@ -405,11 +496,36 @@ function ReleaseHistory({
         <table className="table history" aria-label={t.releaseHistory}>
           <thead>
             <tr>
-              <th>{t.release}</th>
-              <th>{t.target}</th>
-              <th>{t.status}</th>
-              <th>{t.rolloutColumn}</th>
-              <th className="hide-sm">{t.released}</th>
+              <th>
+                <span>
+                  <Icon name="releases" size={15} />
+                  {t.release}
+                </span>
+              </th>
+              <th>
+                <span>
+                  <Icon name="phone" size={15} />
+                  {t.target}
+                </span>
+              </th>
+              <th>
+                <span>
+                  <Icon name="pulse" size={15} />
+                  {t.status}
+                </span>
+              </th>
+              <th>
+                <span>
+                  <Icon name="forward" size={15} />
+                  {t.rolloutColumn}
+                </span>
+              </th>
+              <th className="hide-sm">
+                <span>
+                  <Icon name="time" size={15} />
+                  {t.released}
+                </span>
+              </th>
               <th aria-label={t.details} />
             </tr>
           </thead>
@@ -506,7 +622,7 @@ export function Details({
         stageAction={
           r.automation?.enabled &&
           next &&
-          next > (r.automation.autoLimit ?? 100) &&
+          next > (r.automation.autoLimit ?? r.automation.steps[0]) &&
           approved(r) &&
           !r.isDisabled && (
             <div>

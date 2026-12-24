@@ -52,12 +52,12 @@ export const examples = [
   },
   {
     key: 'app',
-    guide: 'sdk/#sample-app',
+    guide: 'sdk/#first-bundle-from-console',
     lines: [
       'npm ci --ignore-scripts',
       'npm ci --ignore-scripts --prefix sdk',
       'npm ci --ignore-scripts --prefix example',
-      'npm run demo:example -- both',
+      'npm run demo:project',
     ],
   },
   {

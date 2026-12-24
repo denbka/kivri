@@ -7,7 +7,6 @@ import type { Language } from '../i18n/languages';
 import Base from '../layouts/Base.astro';
 import AgentDialog from './AgentDialog.astro';
 import Examples from './Examples.astro';
-import Support from './Support.astro';
 
 interface Props {
   lang: Language;
@@ -118,7 +117,5 @@ const application = {
         ))}
       </ul>
     </section>
-
-    <Support lang={lang} />
   </div>
 </Base>

@@ -104,6 +104,7 @@ function Login({
           setBusy(true);
           setError('');
           const auth = { server: server.trim() || '/api', key: key.trim() };
+          setKey('');
           try {
             const me = await api.me(auth);
             setSession(auth);
@@ -137,7 +138,8 @@ function Login({
             className="input mono"
             type="password"
             autoFocus
-            autoComplete="current-password"
+            autoComplete="off"
+            disabled={busy}
             value={key}
             onChange={(e) => setKey(e.target.value)}
           />

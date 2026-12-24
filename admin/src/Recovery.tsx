@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Icon } from './Icon';
 import { api, type Release, type Recovery, type RecoveryRow, type RecoveryGroup } from './api';
 import { useI18n } from './i18n';
 import { useLoad } from './ui';
+import { recoveryPath, recoveryPeriods, type RecoverySelection } from './routes';
 import './recovery.css';
 
 type Props = {
   app: string;
   dep: string;
+  selected?: RecoverySelection;
   historyLoaded: boolean;
   historyError: string | null;
   releases: Release[];
@@ -19,6 +21,7 @@ const groups: RecoveryGroup[] = ['affected', 'waiting', 'staged', 'unknown'];
 export function RecoveryReport({
   app,
   dep,
+  selected,
   historyLoaded,
   historyError,
   releases,
@@ -27,14 +30,14 @@ export function RecoveryReport({
 }: Props) {
   const { t, fmt, issue } = useI18n();
   const copy = t.recovery;
-  const [selected, setSelected] = useState('');
-  const [days, setDays] = useState(7);
+  const days = selected?.days ?? 7;
   const [group, setGroup] = useState<RecoveryGroup>('affected');
   const [page, setPage] = useState(1);
   const choices = releases
     .filter((r) => r.signed && r.runtime && (r.approval === 'none' || r.approval === 'approved'))
     .sort((a, b) => Number(b.label.slice(1)) - Number(a.label.slice(1)));
-  const label = choices.find((r) => r.label === selected)?.label ?? choices[0]?.label;
+  const label =
+    (selected ? choices.find((r) => r.label === selected.label) : choices[0])?.label ?? '';
   const report = useLoad(
     () => api.recovery(app, dep, label, days, group, page),
     [app, dep, label, days, group, page, refresh],
@@ -51,16 +54,21 @@ export function RecoveryReport({
   return (
     <section className="recovery" aria-label={copy.title}>
       <div className="row section report-tools">
-        {label && (
+        {choices.length > 0 && (
           <select
             className="select compact"
             aria-label={t.release}
             value={label}
             onChange={(e) => {
-              setSelected(e.target.value);
+              window.location.hash = recoveryPath(app, dep, e.target.value, days);
               show('affected');
             }}
           >
+            {!label && (
+              <option value="" disabled>
+                {selected?.label}
+              </option>
+            )}
             {choices.map((r) => (
               <option key={r.label} value={r.label}>
                 {r.label} · {r.appVersion}
@@ -72,12 +80,13 @@ export function RecoveryReport({
           className="select compact"
           aria-label={t.period}
           value={days}
+          disabled={!label}
           onChange={(e) => {
-            setDays(Number(e.target.value));
+            window.location.hash = recoveryPath(app, dep, label, Number(e.target.value));
             setPage(1);
           }}
         >
-          {[1, 7, 30, 90, 365].map((n) => (
+          {recoveryPeriods.map((n) => (
             <option key={n} value={n}>
               {fmt.days(n)}
             </option>
@@ -96,7 +105,7 @@ export function RecoveryReport({
       ) : !historyLoaded ? (
         <p role="status">{t.loadingReleases}</p>
       ) : !label ? (
-        <p className="muted">{copy.empty}</p>
+        <p className="muted">{selected ? t.lateMissing(selected.label) : copy.empty}</p>
       ) : !current ? (
         <p role="status">{t.loadingAnalytics}</p>
       ) : !current.total ? (
@@ -105,6 +114,23 @@ export function RecoveryReport({
         <Results data={current} group={group} page={page} show={show} setPage={setPage} />
       )}
     </section>
+  );
+}
+
+export function RuntimeProgress({ data }: { data: Recovery }) {
+  const { t, fmt } = useI18n();
+  const id = useId();
+  if (!data.runtime) return null;
+  return (
+    <div className="runtime-progress">
+      <span id={id}>
+        {t.lateTitle(data.label)} · {fmt.days(data.days)}
+      </span>
+      <progress aria-labelledby={id} value={data.runtimeRecovered} max={data.runtime} />
+      <strong role="status">
+        {t.lateProgress(fmt.number(data.runtimeRecovered), fmt.number(data.runtime))}
+      </strong>
+    </div>
   );
 }
 
@@ -124,6 +150,7 @@ function Results({
   const { t, fmt } = useI18n();
   const copy = t.recovery;
   const { affected, recovered, pageSize } = data;
+  const onlyLate = !!data.runtime && data.runtime === affected;
   // Keep the focused filter mounted while requests change, hide stale rows.
   const loading = data.page !== page || data.group !== group;
   const visible = groups.filter((k) => k !== 'unknown' || data.unknown || k === group);
@@ -131,38 +158,51 @@ function Results({
   return (
     <>
       <h3>
-        {affected ? copy.result(fmt.number(recovered), fmt.number(affected)) : copy.noFailures}
-      </h3>
-      <div className="recovery-summary">
-        {affected ? (
+        {onlyLate ? (
+          t.recoveryFor(data.label)
+        ) : data.previous ? (
           <>
-            {!!data.same && (
-              <span>
-                {copy.same} <b>{fmt.number(data.same)}</b>
-              </span>
-            )}
-            {!!data.newer && (
-              <span>
-                {copy.newer} <b>{fmt.number(data.newer)}</b>
-              </span>
-            )}
-            {!!data.previous && (
-              <span>
-                {copy.previous} <b>{fmt.number(data.previous)}</b>
-              </span>
-            )}
-            {affected - recovered - data.previous > 0 && (
-              <span>
-                {copy.unconfirmed} <b>{fmt.number(affected - recovered - data.previous)}</b>
-              </span>
-            )}
+            {t.fallbackObserved} · {fmt.number(data.previous)} / {fmt.number(affected)}
           </>
+        ) : affected ? (
+          copy.result(fmt.number(recovered), fmt.number(affected))
         ) : (
-          <span>
-            {copy.confirmed} <b>{fmt.number(data.confirmed)}</b>
-          </span>
+          copy.noFailures
         )}
-      </div>
+      </h3>
+      <RuntimeProgress data={data} />
+      {!onlyLate && (
+        <div className="recovery-summary">
+          {affected ? (
+            <>
+              {!!data.same && (
+                <span>
+                  {copy.same} <b>{fmt.number(data.same)}</b>
+                </span>
+              )}
+              {!!data.newer && (
+                <span>
+                  {copy.newer} <b>{fmt.number(data.newer)}</b>
+                </span>
+              )}
+              {!!data.previous && (
+                <span>
+                  {copy.previous} <b>{fmt.number(data.previous)}</b>
+                </span>
+              )}
+              {affected - recovered - data.previous > 0 && (
+                <span>
+                  {copy.unconfirmed} <b>{fmt.number(affected - recovered - data.previous)}</b>
+                </span>
+              )}
+            </>
+          ) : (
+            <span>
+              {copy.confirmed} <b>{fmt.number(data.confirmed)}</b>
+            </span>
+          )}
+        </div>
+      )}
       <div className="recovery-groups" role="group" aria-label={copy.group}>
         {visible.map((k) => (
           <button key={k} aria-pressed={k === group} onClick={() => show(k)}>

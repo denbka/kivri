@@ -1,4 +1,26 @@
 const paths = {
+  ascend: 'M12 20V4m-6 6 6-6 6 6',
+  descend: 'M12 4v16m-6-6 6 6 6-6',
+  panel: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2 M9 4v16',
+  moon: 'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',
+  sun: 'M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0 M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+  table: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2 M3 9h18M10 9v11',
+  sort: 'M8 20V4m-4 4 4-4 4 4 M16 4v16m-4-4 4 4 4-4',
+  phone: 'M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2M11 18h2',
+  download: 'M4 16v4h16v-4 M12 3v12 M7 10l5 5 5-5',
+  warning: 'M10 5q2-4 4 0l8 14q.4 2-2 2H4q-2.4 0-2-2z M12 10v4m0 3v.1',
+  database: 'M4 6a8 3 0 0 1 16 0 8 3 0 0 1-16 0 M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
+  ios: 'M12 6c1-3 2-3.5 4-4-.2 2-1.6 3.5-4 4 M12 8c-3-1.7-6-1.4-7.5 1-2.6 4.5 1.4 12 4.3 12 1.3 0 2.2-.8 3.6-.8 1.5 0 2.1.8 3.4.8 1.8 0 3.3-2.4 4-4.4-3.5-1.7-4.2-6-.7-8-2.5-2.7-4.8-1.5-7.1-.6',
+  android: 'M2 17a10 10 0 0 1 20 0z M7 8 4 3 M17 8l3-5 M7.5 13h.1 M16.4 13h.1',
+  team: 'M5 8a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0 M2 20a6.5 6.5 0 0 1 13 0 M16 5a3 3 0 0 1 0 6 M17 14q5 1 5 6',
+  releases: 'M3 7l9-5 9 5-9 5z M3 7v10l9 5 9-5V7 M12 12v10 M7.5 4.5l9 5',
+  modules: 'M3 12l9-5 9 5-9 5z M3 17l9 5 9-5 M3 7l9-5 9 5',
+  flags: 'M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0',
+  analytics: 'M4 20V11 M10 20V4 M16 20v-6 M22 20V8',
+  integrations: 'M5 7h14v4a7 7 0 0 1-14 0z M8 3v4 M16 3v4 M12 18v4',
+  safety: 'M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5',
+  overview: 'M3 11l9-8 9 8v10h-6v-7H9v7H3z',
+  pulse: 'M2 12h5l3-8 4 16 3-8h5',
   projects: 'M3 5h7l2 3h9v12H3z M3 11h18',
   language:
     'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M2 12h20M12 2c-5.3 5.3-5.3 14.7 0 20M12 2c5.3 5.3 5.3 14.7 0 20',
@@ -37,7 +59,7 @@ export function Icon({ name, size = 17 }: { name: keyof typeof paths; size?: num
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.65"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
@@ -49,7 +71,11 @@ export function Icon({ name, size = 17 }: { name: keyof typeof paths; size?: num
 export function Brand() {
   return (
     <div className="wordmark">
-      <span aria-hidden="true" />
+      <span aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+          <path d="M3 2h4v7l6-7h5l-7 8 7 8h-5l-6-7v7H3z" />
+        </svg>
+      </span>
       <div>
         Kivri<small>Console</small>
       </div>

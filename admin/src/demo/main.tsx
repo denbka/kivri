@@ -68,6 +68,7 @@ function Demo() {
       <SampleContext.Provider
         value={{
           notice: text.notice,
+          connect: text.connect,
           publicKey,
           artifact: sampleArtifact,
           release: (a, d) => JSON.stringify(sampleRelease(a, d, text.changes[4]), null, 2),

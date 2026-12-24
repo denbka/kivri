@@ -71,6 +71,14 @@ const messages: Record<string, { ru: string; de: string }> = {
     ru: 'Не удалось проверить доступность SSO.',
     de: 'SSO-Verfügbarkeit konnte nicht geprüft werden.',
   },
+  'Use the API on the same origin as Console.': {
+    ru: 'Используйте API на том же домене, порте и протоколе, что и Console.',
+    de: 'Verwenden Sie für die API dasselbe Protokoll, denselben Host und Port wie für die Console.',
+  },
+  'Expiry must be a future date within 90 days': {
+    ru: 'Выберите дату в будущем в пределах 90 дней.',
+    de: 'Wählen Sie ein Datum innerhalb der nächsten 90 Tage.',
+  },
   'Enter an API base URL without credentials, query or fragment.': {
     ru: 'Укажите базовый URL API без учётных данных, параметров и фрагмента.',
     de: 'Geben Sie eine API-Basis-URL ohne Anmeldedaten, Abfrage oder Fragment an.',

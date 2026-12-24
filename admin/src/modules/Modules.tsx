@@ -40,7 +40,7 @@ export default function Modules(props: Props) {
   };
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!document.hidden && !document.querySelector('[role=dialog]')) onRefresh();
+      if (!document.hidden && !document.querySelector('dialog[open]')) onRefresh();
     }, 30000);
     return () => window.clearInterval(timer);
   }, [onRefresh]);
