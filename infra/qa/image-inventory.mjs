@@ -1,7 +1,8 @@
 // Optional local inventory. Run before the QA project removes its disposable tags.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
+import { checkOsFiles, nativeInventory } from './native-components.mjs';
 
 export function inventoryOptions(args) {
   const output = [...args].find((arg) => arg.startsWith('--inventory='));
@@ -10,29 +11,69 @@ export function inventoryOptions(args) {
   args.delete(output);
   const path = resolve(output.slice('--inventory='.length));
   const sbom = args.delete('--sbom');
-  return { path, sbom };
+  const option = [...args].find((arg) => arg.startsWith('--readelf='));
+  if (!option) return { path, sbom };
+  const readelf = option.slice('--readelf='.length);
+  assert(isAbsolute(readelf), 'Specify the absolute path to a trusted readelf');
+  args.delete(option);
+  return { path, sbom, readelf };
 }
 
-const restricted = [
-  'run',
-  '--rm',
-  '--pull=never',
-  '--cap-drop=ALL',
-  '--network=none',
-  '--security-opt=no-new-privileges:true',
-  '--read-only',
-];
-
-function verifyAdmin(docker, tag, file) {
+function verifyFiles(docker, tag, key, file, readelf, cache) {
   const id = docker(['create', '--pull=never', tag]);
   try {
-    docker(['cp', id + ':/runtime-packages.txt', file]);
+    docker(['cp', id + ':/runtime-packages.txt', file('packages')]);
+    if (key !== 'admin') {
+      docker(['cp', id + ':/runtime-files.txt', file('files')]);
+      docker(['cp', id + ':/etc/os-release', file('release')]);
+      assert.match(readFileSync(file('release'), 'utf8'), /^VERSION_CODENAME=trixie$/m);
+    }
+    if (readelf) {
+      const records = nativeInventory(docker, id, key, file('native.json'), readelf, cache);
+      if (key !== 'admin')
+        checkOsFiles(records, readFileSync(file('files'), 'utf8').trim().split('\n'));
+    }
   } finally {
     docker(['rm', '-v', id]);
   }
-  const lines = readFileSync(file, 'utf8').trim().split('\n');
-  const packages = lines.map((row) => row.split(/-\d/)[0]).sort();
-  assert.deepEqual(packages, ['libcrypto3', 'libssl3', 'musl', 'nginx', 'pcre2', 'zlib']);
+  const lines = readFileSync(file('packages'), 'utf8').trim().split('\n');
+  if (key === 'admin') {
+    const packages = lines.map((row) => row.split(/-\d/)[0]).sort();
+    assert.deepEqual(packages, ['libcrypto3', 'libssl3', 'musl', 'nginx', 'pcre2', 'zlib']);
+    return;
+  }
+  const sources = new Set(lines.map((row) => row.split('\t')[0]));
+  assert(sources.has('glibc') && sources.has('gcc-14'));
+  for (const name of ['apt', 'dpkg', 'perl', 'dash', 'sqlite3', 'libxslt'])
+    assert(!sources.has(name), 'Unexpected package ' + name);
+  assert(![...sources].some((source) => source.startsWith('llvm-toolchain-')));
+  const files = readFileSync(file('files'), 'utf8').trim().split('\n');
+  const has = (name) => files.some((path) => path.endsWith('/' + name));
+  assert.equal(has('node'), key !== 'database');
+  assert(!has('ldd'));
+  for (const name of ['bash', 'kivri-postgres', 'zz-record-platform.sh'])
+    assert.equal(has(name), key === 'database');
+  assert.equal(has('tar'), key.startsWith('backup-'));
+  assert.equal(has('postgres'), key === 'database');
+  for (const name of ['psql', 'pg_dump', 'pg_restore'])
+    assert.equal(has(name), key === 'database' || key === 'backup-postgres');
+
+  const loader = files.find((path) => /^usr\/lib(?:64)?\/ld-linux-[\w-]+\.so\.\d$/.test(path));
+  assert(loader, 'Cannot find dynamic loader');
+  const tunables = docker([
+    'run',
+    '--rm',
+    '--pull=never',
+    '--network=none',
+    '--read-only',
+    '--cap-drop=ALL',
+    '--security-opt=no-new-privileges:true',
+    '--entrypoint',
+    '/' + loader,
+    tag,
+    '--list-tunables',
+  ]);
+  assert.match(tunables, /^glibc\.pthread\.stack_cache_size: 0x0\b/m);
 }
 
 function verifyComponents(key, file, components) {
@@ -53,7 +94,8 @@ function verifyComponents(key, file, components) {
   }
 }
 
-export function inspectImages(docker, images, prefix, { path, sbom }) {
+export function inspectImages(docker, images, prefix, { path, sbom, readelf }) {
+  const cache = new Map();
   const metadata = {};
   for (const tag of images) {
     assert(tag.startsWith(prefix));
@@ -67,17 +109,15 @@ export function inspectImages(docker, images, prefix, { path, sbom }) {
       '{{.Id}} {{.Os}}/{{.Architecture}}',
       tag,
     ]).split(' ');
+    if (process.env.DOCKER_DEFAULT_PLATFORM)
+      assert.equal(
+        platform,
+        process.env.DOCKER_DEFAULT_PLATFORM,
+        'Unexpected platform for ' + key,
+      );
     metadata[key] = { id, platform };
 
-    if (key === 'admin') {
-      verifyAdmin(docker, tag, file('packages'));
-    } else {
-      const format =
-        '-f=${source:Package}\\t${source:Version}\\t${binary:Package}\\t${Architecture}\\n';
-      const rows = docker([...restricted, '--entrypoint', 'dpkg-query', tag, '-W', format]);
-      assert.match(rows, /^glibc\t/m);
-      writeFileSync(file('packages'), rows + '\n', { flag: 'wx' });
-    }
+    verifyFiles(docker, tag, key, file, readelf, cache);
 
     if (sbom) {
       const content = docker(['sbom', '--format', 'cyclonedx-json', tag], {

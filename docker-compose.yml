@@ -1,7 +1,7 @@
 x-store: &store
   DATABASE_URL: "${DATABASE_URL:-file:/data/codepush.db?connection_limit=1}"
   PACKAGES_DIR: "/data/packages"
-  STRICT_DELIVERY: "${STRICT_DELIVERY:-false}"
+  STRICT_DELIVERY: "${STRICT_DELIVERY:-true}"
   STORAGE_ENCRYPTION_KEY: "${STORAGE_ENCRYPTION_KEY:-}"
   S3_BUCKET: "${S3_BUCKET:-}"
   S3_REPLICA_BUCKET: "${S3_REPLICA_BUCKET:-}"
@@ -19,8 +19,21 @@ x-store: &store
   AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
   AWS_SESSION_TOKEN: "${AWS_SESSION_TOKEN:-}"
 
+# Match the bind-mount owner. The restricted overlay requires an explicit UID:GID.
+x-runtime: &runtime
+  user: "${CODEPUSH_RUN_AS:-1000:1000}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  dns_search: ["."]
+  ulimits:
+    core: 0
+
 services:
   codepush:
+    <<: *runtime
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=64m,mode=1777
     build:
       context: .
       args:
@@ -32,6 +45,7 @@ services:
     environment:
       <<: *store
       PORT: "3000"
+      LISTEN_HOST: "0.0.0.0"
       CI_ACCESS_KEY: "${CI_ACCESS_KEY:-}"
       CI_APP: "${CI_APP:-}"
       CI_DEPLOYMENTS: "${CI_DEPLOYMENTS:-}"
@@ -40,13 +54,14 @@ services:
       OIDC_CLIENT_SECRET: "${OIDC_CLIENT_SECRET:-}"
       OIDC_ADMIN_ORIGIN: "${OIDC_ADMIN_ORIGIN:-}"
       OIDC_GROUP_ROLES: "${OIDC_GROUP_ROLES:-}"
-      ADMIN_ACCESS_KEY: "${ADMIN_ACCESS_KEY:?set ADMIN_ACCESS_KEY in .env}"
+      ADMIN_ACCESS_KEY: "${ADMIN_ACCESS_KEY:-}"
+      DISABLE_BOOTSTRAP_KEY: "${DISABLE_BOOTSTRAP_KEY:-false}"
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:3000}"
       CONFIG_SIGNING_KEY_FILE: "${CONFIG_SIGNING_KEY_FILE:-}"
       CONFIG_SIGNING_KEY_BASE64: "${CONFIG_SIGNING_KEY_BASE64:-}"
       PREVIEW_REACH_ENABLED: "${PREVIEW_REACH_ENABLED:-true}"
-      REQUIRE_SETTING_REVIEW: "${REQUIRE_SETTING_REVIEW:-false}"
-      REQUIRE_SIGNED_CONFIG: "${REQUIRE_SIGNED_CONFIG:-false}"
+      REQUIRE_SETTING_REVIEW: "${REQUIRE_SETTING_REVIEW:-true}"
+      REQUIRE_SIGNED_CONFIG: "${REQUIRE_SIGNED_CONFIG:-true}"
       ALERT_DESTINATIONS: "${ALERT_DESTINATIONS:-}"
       WEBHOOK_URL: "${WEBHOOK_URL:-}"
       WEBHOOK_SECRET: "${WEBHOOK_SECRET:-}"
@@ -64,6 +79,8 @@ services:
       start_interval: 3s
 
   admin:
+    ulimits:
+      core: 0
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -82,6 +99,10 @@ services:
       - "127.0.0.1:${ADMIN_PORT:-8080}:8080"
 
   backup:
+    <<: *runtime
+    # The temporary snapshot and its tar file coexist. Size for your dataset.
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=${BACKUP_TMPFS_SIZE:-1g},mode=1777
     profiles: [backup]
     healthcheck:
       test: ["CMD", "node", "backup.mjs", "health"]

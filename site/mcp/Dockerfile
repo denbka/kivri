@@ -1,6 +1,6 @@
 # Build at the repository root after the static site. Only the public snapshot
 # and this service enter the runtime. No CLI, site source or OTA credentials.
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
+FROM node:22.24.0-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS build
 RUN --mount=type=bind,source=infra/images/debian.sh,target=/tmp/patch.sh sh /tmp/patch.sh
 WORKDIR /app/site/mcp
 COPY site/mcp/package*.json ./
@@ -25,6 +25,7 @@ COPY --from=build /runtime /
 COPY --from=build /app /app
 WORKDIR /app/site/mcp
 ENV NODE_ENV=production DOCS_MCP_BIND=0.0.0.0
+ENV GLIBC_TUNABLES=glibc.pthread.stack_cache_size=0
 USER 1000:1000
 EXPOSE 8787
-ENTRYPOINT ["/usr/local/bin/node", "--permission", "--allow-fs-read=/app", "start.mjs"]
+ENTRYPOINT ["/usr/local/bin/node", "--disable-sigusr1", "--report-exclude-env", "--report-exclude-network", "--zero-fill-buffers", "--permission", "--allow-fs-read=/app", "start.mjs"]

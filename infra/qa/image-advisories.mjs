@@ -8,7 +8,8 @@ import { join } from 'node:path';
 
 const [, , inventory, snapshots] = process.argv;
 assert(inventory && snapshots, 'Usage: node infra/qa/image-advisories.mjs INVENTORY FEEDS');
-const report = { feeds: {}, results: {} };
+const suite = 'trixie';
+const report = { suite, feeds: {}, results: {}, fixed: Object.create(null) };
 
 function feed(name) {
   const bytes = readFileSync(join(snapshots, name));
@@ -102,7 +103,19 @@ function sourceVersions(rows) {
 }
 
 function checkDebian(name, tracker) {
+  const release = readFileSync(join(inventory, name + '.release'), 'utf8');
+  assert.equal(
+    release.match(/^VERSION_CODENAME=(\S+)$/m)?.[1],
+    suite,
+    'Check Debian suite for ' + name,
+  );
   const versions = sourceVersions(packages(name).map((row) => row.split('\t')));
+  assert(versions.has('glibc') && versions.has('gcc-14'));
+  for (const source of ['glibc', 'gcc-14'])
+    assert(
+      Object.values(tracker[source] ?? {}).some((item) => item.releases?.[suite]),
+      'Missing Debian data for ' + source,
+    );
   const unknown = [],
     open = [],
     candidates = [];
@@ -116,7 +129,7 @@ function checkDebian(name, tracker) {
 
     const releases = new Map();
     for (const [id, entry] of Object.entries(tracker[source])) {
-      const row = entry.releases?.bookworm;
+      const row = entry.releases?.[suite];
       if (!id.startsWith('CVE-') || !row) continue;
       if (row.status !== 'resolved') {
         open.push({ source, id, status: row.status, urgency: row.urgency });
@@ -124,6 +137,9 @@ function checkDebian(name, tracker) {
       }
       const fixed = row.fixed_version;
       if (!fixed || fixed === '0') continue;
+      // A formerly open CVE should still have its exact supplier threshold.
+      const fixes = (report.fixed[source] ??= Object.create(null));
+      fixes[id] = fixed;
       if (!releases.has(fixed)) releases.set(fixed, []);
       releases.get(fixed).push(id);
     }
@@ -158,11 +174,9 @@ function checkAdmin(tracker) {
 }
 
 assert.deepEqual(packages('sqlite'), packages('postgres'));
-assert.deepEqual(packages('backup-sqlite'), packages('backup-postgres'));
-assert.deepEqual(packages('database'), packages('backup-postgres'));
 const debian = feed('debian.json');
-checkDebian('postgres', debian);
-checkDebian('database', debian);
+for (const name of ['sqlite', 'postgres', 'backup-sqlite', 'backup-postgres', 'database'])
+  checkDebian(name, debian);
 checkAdmin(feed('main.json'));
 
 const output = join(inventory, 'advisories.json');

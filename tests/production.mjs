@@ -1,11 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, statSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { spawn, spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  statSync,
+  symlinkSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import environment from '../server/src/infra/environment.js';
+import { checkSqliteFiles, sqlitePath } from '../infra/images/sqlite.cjs';
 
 const secret = () => randomBytes(32).toString('hex');
 
@@ -135,8 +149,10 @@ test('restricted profile checks non-root IDs and a bounded backup scratch mount'
   check(valid, false, args);
   for (const id of ['root', '0:1000', '1000:0', '1001', 'user:1001', '4294967295:1000'])
     check({ ...valid, CODEPUSH_RUN_AS: id }, false, args);
-  for (const value of ['0m', '32', '-1g', '1g,exec', '1g:rw'])
+  for (const value of ['0m', '32', '-1g', '1g,exec', '1g:rw']) {
     check({ ...user, BACKUP_TMPFS_SIZE: value }, false, args);
+    check({ ...valid, BACKUP_TMPFS_SIZE: value }, false);
+  }
   for (const value of ['', '128m', '2g']) {
     const report = check({ ...user, BACKUP_TMPFS_SIZE: value }, true, args);
     assert(report.warnings.some((w) => w.includes('docker-compose.restricted.yml')));
@@ -190,8 +206,48 @@ test('the bundled PostgreSQL overlay replaces SQLite defaults and requires its o
   );
   for (const url of ['postgresql://', 'postgresql://db', 'postgresql://db/app?schema=other'])
     check({ ...managed, DATABASE_URL: url }, false);
-  for (const url of ['file:db', 'file:/tmp/db', 'file:/data/../db', 'file:/data/'])
+  for (const url of [
+    'file:db',
+    'file:/tmp/db',
+    'file:/data/../db',
+    'file:/data/',
+    'file:/data/a/../db',
+    'file:/data/%2edb',
+    'file:/data//db',
+    'file:/data/db#fragment',
+  ])
     check({ ...sqlite, DATABASE_URL: url }, false);
+});
+
+// E2E PROD-15
+test('SQLite refuses writable shared directories, file aliases and orphan journals', (t) => {
+  const root = workspace(t);
+  const checkFile = (name, restore = false) =>
+    checkSqliteFiles(join(root, name), { root, restore });
+  assert.equal(sqlitePath('file:///data/example.db?connection_limit=1'), '/data/example.db');
+  checkFile('empty.db', true);
+  writeFileSync(join(root, 'owned.db'), '', { mode: 0o600 });
+  checkFile('owned.db');
+  assert.throws(() => checkFile('owned.db', true), /empty database/);
+
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    const name = 'empty' + suffix;
+    writeFileSync(join(root, name + suffix), '');
+    assert.throws(() => checkFile(name), /without a database/);
+    assert.throws(() => checkFile(name, true), /empty database/);
+  }
+
+  const dir = join(root, 'nested');
+  mkdirSync(dir, { mode: 0o700 });
+  checkFile('nested/empty.db');
+  symlinkSync(dir, join(root, 'linked'), 'dir');
+  assert.throws(() => checkFile('linked/empty.db'), /private SQLite directory/);
+  chmodSync(dir, 0o770);
+  assert.throws(() => checkFile('nested/empty.db'), /private SQLite directory/);
+  symlinkSync(join(root, 'owned.db'), join(root, 'owned.db-wal'));
+  assert.throws(() => checkFile('owned.db'), /without links/);
+  linkSync(join(root, 'owned.db'), join(root, 'alias.db'));
+  assert.throws(() => checkFile('alias.db'), /without links/);
 });
 
 // E2E PROD-06
@@ -240,13 +296,27 @@ test('production profile checks monitoring, automation, backups and S3 settings'
     check({ ...valid, ...override }, false);
 });
 
+// E2E PROD-12
+test('bootstrap retirement requires removing the static key and explicit opt-in', () => {
+  const { valid } = profile();
+  const disabled = { ...valid, DISABLE_BOOTSTRAP_KEY: 'true', ADMIN_ACCESS_KEY: '' };
+  assert.deepEqual(environment.startupProblems(disabled), []);
+  for (const invalid of [
+    { ...disabled, DISABLE_BOOTSTRAP_KEY: 'false' },
+    { ...disabled, ADMIN_ACCESS_KEY: secret() },
+    { ...valid, REQUIRE_SIGNED_CONFIG: '' },
+    { ...valid, DISABLE_BOOTSTRAP_KEY: '1' },
+  ])
+    assert.ok(environment.startupProblems(invalid).length);
+});
+
 // E2E PROD-08
 test('the server and CLI reject incomplete HTTP schemes before URL normalization', (t) => {
   const home = workspace(t);
   const key = secret();
   for (const url of ['https:127.0.0.1:1', 'https:/127.0.0.1:1', 'https:///127.0.0.1:1']) {
     assert.equal(environment.validEndpoint(url), false);
-    const result = execute('cli/bin/kivri.mjs', ['login', '--server', url, '--key', key], {
+    const result = execute('cli/bin/kivri.mjs', ['login', '--server', url, '--key-stdin'], {
       HOME: home,
       USERPROFILE: home,
     });
@@ -263,7 +333,7 @@ test('CLI validates before saving and never mixes environment and stored login',
   const key = secret();
   const cli = (args, env = {}) =>
     execute('cli/bin/kivri.mjs', args, { HOME: home, USERPROFILE: home, ...env });
-  const login = (url) => cli(['login', '--server', url, '--key', key]);
+  const login = (url) => cli(['login', '--server', url, '--key-stdin']);
 
   for (const url of [
     'http://example.org',
@@ -277,8 +347,13 @@ test('CLI validates before saving and never mixes environment and stored login',
     assert(!existsSync(path));
   }
 
-  assert.equal(login('http://127.0.0.1:1').status, 0);
-  assert.equal(statSync(path).mode & 0o777, 0o600);
+  const server = 'http://127.0.0.1:1';
+  assert.equal(cli(['login', '--server', server, '--key', key]).status, 1);
+  assert(!existsSync(path));
+  writeFileSync(path, JSON.stringify({ server, key }), { mode: 0o600 });
+  const old = cli(['whoami']);
+  assert.match(old.stderr, /Rotate/);
+  assert(!old.stderr.includes(key));
   for (const override of [
     { CODEPUSH_SERVER_URL: 'https://elsewhere.invalid' },
     { CODEPUSH_ACCESS_KEY: secret() },
@@ -293,24 +368,48 @@ test('CLI validates before saving and never mixes environment and stored login',
 });
 
 // E2E PROD-09
-test('CLI can save a piped key without putting it in the command line or logs', (t) => {
+test('CLI verifies the piped key, persists only the URL and refuses to replace it on failure', async (t) => {
   const home = workspace(t);
   const key = secret();
-  const args = ['cli/bin/kivri.mjs', 'login', '--server', 'http://127.0.0.1:1', '--key-stdin'];
-  const run = (input, extra = []) =>
-    spawnSync(process.execPath, [...args, ...extra], {
+  const server = createServer((req, res) => {
+    const valid =
+      req.url === '/api/management/me' && req.headers.authorization === 'Bearer ' + key;
+    res.writeHead(valid ? 200 : 401, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(valid ? { id: 'test', role: 'operator' } : { message: 'invalid' }));
+  }).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const url = 'http://127.0.0.1:' + server.address().port + '/api';
+  const args = ['cli/bin/kivri.mjs', 'login', '--server', url, '--key-stdin'];
+  async function run(input, extra = []) {
+    const child = spawn(process.execPath, [...args, ...extra], {
       env: { HOME: home, USERPROFILE: home },
-      input,
-      encoding: 'utf8',
       timeout: 15000,
     });
-
-  const login = run(key + '\r\n');
-  assert.equal(login.status, 0);
-  assert(!login.stdout.includes(key) && !login.stderr.includes(key));
-  assert.equal(run(key, ['--key', 'ambiguous']).status, 1);
-  assert.equal(run('two\nlines').status, 1);
-  assert.equal(run('').status, 1);
+    let output = '';
+    for (const stream of [child.stdout, child.stderr])
+      stream.on('data', (data) => {
+        output += data;
+      });
+    child.stdin.end(input);
+    const [code] = await once(child, 'close');
+    assert(!output.includes(key));
+    return code;
+  }
   const path = join(home, '.kivri.json');
-  assert.equal(JSON.parse(readFileSync(path, 'utf8')).key, key);
+  assert.equal(await run(secret()), 1);
+  assert(!existsSync(path));
+  assert.equal(await run(key + '\r\n'), 0);
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  assert.equal(await run(key, ['--key', 'ambiguous']), 1);
+  assert.equal(await run('two\nlines'), 1);
+  assert.equal(await run(''), 1);
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { server: url });
+  const auth = execute('cli/bin/kivri.mjs', ['whoami'], { HOME: home, USERPROFILE: home });
+  assert.equal(auth.status, 1);
+  assert.match(auth.stderr, /terminal/);
+  linkSync(path, join(home, 'hard-link'));
+  const linked = execute('cli/bin/kivri.mjs', ['whoami'], { HOME: home, USERPROFILE: home });
+  assert.equal(linked.status, 1);
+  assert.match(linked.stderr, /owner-only/);
 });

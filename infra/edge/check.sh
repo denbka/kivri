@@ -22,7 +22,7 @@ openssl req -newkey rsa:2048 -nodes -x509 -days 1 -subj /CN=updates.example.com 
   -addext subjectAltName=DNS:updates.example.com -keyout "$tmp/privkey.pem" \
   -out "$tmp/fullchain.pem" 2>"$tmp/openssl.log"
 
-upstream=$(docker run --rm -d -p 127.0.0.1::443 node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 node -e '
+upstream=$(docker run --rm -d -p 127.0.0.1::443 node:22.24.0-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 node -e '
   require("node:http").createServer(async (req,res)=>{
     let body="";
     for await(const part of req) body+=part;

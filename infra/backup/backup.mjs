@@ -2,20 +2,36 @@
 import { execFileSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { constants, createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, open, readFile, readdir, rename, rm } from 'node:fs/promises';
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+} from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Bucket } from './dist/infra/bucket.js';
 import { snapshot, verifySnapshot } from './snapshot.mjs';
+import { checkSqliteFiles, sqlitePath } from './sqlite.cjs';
 
+if (!process.geteuid() || !process.getegid()) throw new Error('Use a non-root UID and GID');
 process.umask(0o077);
 const env = process.env;
 const db = new URL(env.DATABASE_URL);
 const sqlite = db.protocol === 'file:';
 if (!sqlite && !['postgres:', 'postgresql:'].includes(db.protocol))
   throw new Error('Unsupported database');
-const local = decodeURIComponent(db.pathname);
+const local = sqlite ? sqlitePath(env.DATABASE_URL) : decodeURIComponent(db.pathname);
+const tools = { PATH: '/usr/bin', GLIBC_TUNABLES: 'glibc.pthread.stack_cache_size=0' };
 const pg = {
+  ...tools,
+  PATH: '/usr/lib/postgresql/17/bin',
+  PGGSSENCMODE: 'disable',
   PGDATABASE: local.slice(1),
   PGUSER: decodeURIComponent(db.username),
   PGPASSWORD: decodeURIComponent(db.password),
@@ -54,7 +70,9 @@ const metadata = JSON.stringify({
   storageKeyId: createHash('sha256').update(storageKey).digest('hex'),
 });
 
-const run = (cmd, ...args) => execFileSync(cmd, args, { env: pg, encoding: 'utf8' });
+// The archiver needs neither database credentials nor application secrets.
+const run = (cmd, ...args) =>
+  execFileSync(cmd, args, { env: cmd === 'tar' ? tools : pg, encoding: 'utf8' });
 const archives = async () =>
   (await readdir('/backups', { withFileTypes: true }))
     .filter((entry) => entry.isFile() && archivePattern.test(entry.name))
@@ -63,6 +81,7 @@ const archives = async () =>
 const objects = async () => (bucket ? bucket.list() : existsSync(dir) ? readdir(dir) : []);
 
 async function save(work) {
+  if (sqlite) checkSqliteFiles(local);
   await snapshot(work, sqlite ? local : null, run, metadata, storageKey);
   const name = 'codepush-' + Date.now() + '.ncp';
   const target = '/backups/' + name;
@@ -127,17 +146,43 @@ async function unpack(work, name) {
   const tar = work + '/snapshot.tar';
   await decrypt('/backups/' + name, createWriteStream(tar, { flags: 'wx' }));
   // Authenticated in full before extracting or touching any destination.
-  run('tar', '--no-same-owner', '-xf', tar, '-C', work);
+  run(
+    'tar',
+    '--no-same-owner',
+    '--no-same-permissions',
+    '--keep-old-files',
+    '-xf',
+    tar,
+    '-C',
+    work,
+  );
+  // Legacy archives can omit inventory.json. Never follow links out of the
+  // private directory, including when restoring such a snapshot.
+  const allowed = new Set(['database', 'metadata', 'inventory.json', 'packages', 'snapshot.tar']);
+  const regular = async (path) => {
+    const stat = await lstat(path);
+    return stat.isFile() && stat.nlink === 1;
+  };
+  for (const entry of await readdir(work, { withFileTypes: true })) {
+    if (
+      !allowed.delete(entry.name) ||
+      !(entry.name === 'packages' ? entry.isDirectory() : await regular(work + '/' + entry.name))
+    )
+      throw new Error('Invalid backup entry');
+  }
+  allowed.delete('inventory.json');
+  if (allowed.size) throw new Error('Incomplete backup');
+  for (const file of await readdir(work + '/packages'))
+    if (!(await regular(work + '/packages/' + file))) throw new Error('Invalid backup object');
   if ((await readFile(work + '/metadata', 'utf8')) !== metadata)
     throw new Error('Backup database provider or storage key mismatch');
   await verifySnapshot(work, storageKey);
 }
 
 async function restore(work, name) {
-  if (
-    sqlite
-      ? existsSync(local)
-      : run('psql', '-XAtc', "SELECT 1 FROM pg_tables WHERE schemaname='public' LIMIT 1").trim()
+  if (sqlite) checkSqliteFiles(local, { restore: true });
+  else if (
+    run('psql', '-XAtc', "SELECT 1 FROM pg_tables WHERE schemaname='public' LIMIT 1").trim()
   )
     throw new Error('Restore requires an empty database');
   for await (const name of await objects())
@@ -152,8 +197,10 @@ async function restore(work, name) {
       await bucket.put(name, bytes);
     } else await copyFile(from, dir + '/' + name, constants.COPYFILE_EXCL);
   }
-  if (sqlite) await copyFile(work + '/database', local, constants.COPYFILE_EXCL);
-  else
+  if (sqlite) {
+    checkSqliteFiles(local, { restore: true });
+    await copyFile(work + '/database', local, constants.COPYFILE_EXCL);
+  } else
     run(
       'pg_restore',
       '--single-transaction',

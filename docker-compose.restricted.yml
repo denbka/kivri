@@ -1,18 +1,9 @@
-# Use with the base file. Prepare bind mounts for this unprivileged user first.
-x-restricted: &restricted
+# The base profile already limits privileges. Require the exact bind-mount owner.
+x-owner: &owner
   user: "${CODEPUSH_RUN_AS:?set the non-root UID:GID that owns the data and backup directories}"
-  read_only: true
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
 
 services:
   codepush:
-    <<: *restricted
-    tmpfs:
-      - /tmp:noexec,nosuid,nodev,size=64m,mode=1777
-
+    <<: *owner
   backup:
-    <<: *restricted
-    # The temporary snapshot and its tar file coexist. Size for your dataset.
-    tmpfs:
-      - /tmp:noexec,nosuid,nodev,size=${BACKUP_TMPFS_SIZE:-1g},mode=1777
+    <<: *owner

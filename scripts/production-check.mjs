@@ -3,6 +3,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { parseArgs, parseEnv } from 'node:util';
 import alerts from '../server/src/infra/alerts.js';
 import environment from '../server/src/infra/environment.js';
+import { sqlitePath } from '../infra/images/sqlite.cjs';
 
 const { validEndpoint, startupProblems, secretConflicts } = environment;
 const hex = /^[a-f0-9]{64}$/i;
@@ -180,17 +181,11 @@ function checkDatabase(env, bundled, errors, warnings) {
     (provider === 'sqlite' ? 'file:/data/codepush.db?connection_limit=1' : '');
   const url = URL.canParse(database) ? new URL(database) : null;
   if (provider === 'sqlite') {
-    // Both the API and backup containers share only /data.
-    if (
-      !url ||
-      !/^file:\/(?:\/\/)?data\//.test(database) ||
-      url.hostname ||
-      url.hash ||
-      !url.pathname.startsWith('/data/') ||
-      url.pathname.endsWith('/') ||
-      /%2f|%5c/i.test(url.pathname)
-    )
+    try {
+      sqlitePath(database);
+    } catch {
       errors.push('Use an absolute SQLite DATABASE_URL under file:/data/ shared with backups');
+    }
     warnings.push('Measure SQLite write latency and plan capacity before sending traffic');
   } else if (
     provider !== 'postgresql' ||
@@ -213,15 +208,18 @@ function checkDatabase(env, bundled, errors, warnings) {
 
 function checkContainerUser(env, restricted, errors, warnings) {
   const identity = env.CODEPUSH_RUN_AS;
-  if (!restricted && !identity) return;
+  if (env.BACKUP_TMPFS_SIZE && !/^[1-9]\d{0,8}[mg]$/.test(env.BACKUP_TMPFS_SIZE))
+    errors.push('Set BACKUP_TMPFS_SIZE to a positive size such as 512m or 2g');
+  if (!restricted && !identity) {
+    warnings.push('Verify that UID:GID 1000:1000 can write to data and backup directories');
+    return;
+  }
   const nonRoot =
     /^[1-9]\d{0,9}:[1-9]\d{0,9}$/.test(identity ?? '') &&
     identity.split(':').every((id) => Number(id) < 4294967295);
   if (!nonRoot) errors.push('Set CODEPUSH_RUN_AS to a non-root numeric UID:GID');
-  if (env.BACKUP_TMPFS_SIZE && !/^[1-9]\d{0,8}[mg]$/.test(env.BACKUP_TMPFS_SIZE))
-    errors.push('Set BACKUP_TMPFS_SIZE to a positive size such as 512m or 2g');
   warnings.push(
-    'Include docker-compose.restricted.yml and verify writable mounts and backup scratch capacity at runtime',
+    'Use docker-compose.restricted.yml to require an explicit owner and verify writable mounts and backup scratch capacity at runtime',
   );
 }
 

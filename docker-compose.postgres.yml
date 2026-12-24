@@ -3,11 +3,20 @@ x-db: &db
 
 services:
   postgres:
-    image: ${CODEPUSH_DATABASE_IMAGE:-kivri-database:17.12}
+    image: ${CODEPUSH_DATABASE_IMAGE:-kivri-database:17.12-trixie}
     build:
       context: .
       target: database
     restart: unless-stopped
+    dns_search: ["."]
+    read_only: true
+    ulimits:
+      core: 0
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=64m,mode=1777
+      - /run/postgresql:noexec,nosuid,nodev,size=8m,uid=999,gid=999,mode=3775
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_DB: codepush
@@ -16,7 +25,7 @@ services:
       - postgres:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U codepush -d codepush"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "codepush", "-d", "codepush"]
       interval: 5s
       timeout: 3s
       retries: 15

@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import {
   cpSync,
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -20,6 +21,11 @@ import { inspectImages, inventoryOptions } from './image-inventory.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const host = { HOME: process.env.HOME, PATH: process.env.PATH };
+// Pass through only the requested architecture, never the operator's Compose settings.
+if (process.env.DOCKER_DEFAULT_PLATFORM) {
+  assert.match(process.env.DOCKER_DEFAULT_PLATFORM, /^linux\/(?:arm64|amd64)$/);
+  host.DOCKER_DEFAULT_PLATFORM = process.env.DOCKER_DEFAULT_PLATFORM;
+}
 const args = new Set(process.argv.slice(2));
 const inventory = inventoryOptions(args);
 const study = args.has('--sqlite-study');
@@ -29,7 +35,7 @@ assert(
   [...args].every((a) => ['--sqlite-study', '--console', '--restricted'].includes(a)) &&
     !(study && (withConsole || restricted)) &&
     (!inventory || withConsole),
-  'Usage: node infra/qa/production.mjs [--sqlite-study | --console --restricted [--inventory=DIR [--sbom]]]',
+  'Usage: node infra/qa/production.mjs [--sqlite-study | --console --restricted [--inventory=DIR [--sbom] [--readelf=PATH]]]',
 );
 if (restricted) assert(process.getuid?.() && process.getgid?.(), 'Use a non-root Unix account');
 if (inventory) mkdirSync(inventory.path, { mode: 0o700 });
@@ -114,7 +120,7 @@ function setup() {
           'admin/Dockerfile',
           'admin/nginx.conf',
           'admin/nginx-main.conf',
-          'admin/public',
+          ...(existsSync(join(root, 'admin/public')) ? ['admin/public'] : []),
           'admin/src',
           'admin/index.html',
           'admin/vite.config.ts',
@@ -131,7 +137,7 @@ function setup() {
     'infra/backup/backup.mjs',
     'infra/backup/snapshot.mjs',
     'infra/postgres/init.sql',
-    'infra/images/debian.sh',
+    'infra/images',
     'Dockerfile',
     '.dockerignore',
     'docker-compose.yml',
@@ -185,7 +191,11 @@ function setup() {
     volumes: [cert + ':/qa/objects.crt:ro'],
   };
   const store = (name) => ({
-    image: 'chrislusf/seaweedfs:3.96_large_disk',
+    // Only the six product images are under test. Keep the S3 fixture native
+    // when emulating another target on the local Docker daemon.
+    platform: { arm64: 'linux/arm64', x64: 'linux/amd64' }[process.arch],
+    image:
+      'chrislusf/seaweedfs:3.96_large_disk@sha256:e4230af81c7a1d442813247178ac739a4907bfa46ee6dee63e80c3866ed88f00',
     command: [
       'server',
       '-ip=' + name,
@@ -225,7 +235,9 @@ function createProject(mode, recovered) {
   const tag = 'kivri:' + name + '-' + mode;
   const env = {
     ...settings,
-    ...(restricted ? { CODEPUSH_RUN_AS: process.getuid() + ':' + process.getgid() } : {}),
+    ...(mode !== 'sqlite-volume' && process.getuid?.() && process.getgid?.()
+      ? { CODEPUSH_RUN_AS: process.getuid() + ':' + process.getgid() }
+      : {}),
     ...(pg ? s3 : {}),
     DATA_DIR: mode === 'sqlite-volume' ? 'qa_sqlite' : join(scratch, id),
     BACKUP_DIR: join(scratch, mode + '-backup'),
@@ -245,36 +257,75 @@ function createProject(mode, recovered) {
   if (mode === 'sqlite-volume') files.push('-f', 'volumes.json');
   const compose = (args, input) =>
     docker(['compose', '--env-file', empty, '-p', id, ...files, ...args], env, input);
-  const once = ['run', '-T', '--rm', '--no-deps'];
+  // Compose can emit BuildKit progress on stdout for multi-platform images.
+  const once = ['run', '-T', '--rm', '--no-deps', '--quiet-build', '--pull', 'never'];
   // Check effective kernel state, including the backup command that runs only once.
   const isolation = (service) => {
-    const read = (path) => {
-      if (service === 'backup') return compose([...once, '--entrypoint', 'cat', service, path]);
-      if (service === 'codepush') return compose(['exec', '-T', service, 'cat', path]);
+    const paths = [
+      '/proc/1/status',
+      '/proc/1/limits',
+      '/proc/1/mounts',
+      '/proc/sys/kernel/randomize_va_space',
+    ];
+    if (service !== 'admin') paths.push('/etc/resolv.conf');
+
+    // Take all measurements on the same invocation of the one-shot backup service.
+    const snapshot = () => {
+      if (service === 'postgres')
+        return Object.fromEntries(
+          paths.map((path) => [path, compose(['exec', '-T', service, 'cat', path])]),
+        );
+      const args = [
+        '-e',
+        `const fs = require('node:fs');
+         const options = process.env.NODE_OPTIONS.split(' ');
+         for (const flag of ['--disable-sigusr1', '--zero-fill-buffers', '--report-exclude-env', '--report-exclude-network'])
+           if (!options.includes(flag)) throw new Error('Missing runtime option ' + flag);
+         const files = process.argv.slice(1).map(path => [path, fs.readFileSync(path, 'utf8').trim()]);
+         console.log(JSON.stringify(Object.fromEntries(files)))`,
+        ...paths,
+      ];
+      if (service === 'backup')
+        return JSON.parse(compose([...once, '--entrypoint', 'node', service, ...args]));
+      if (service === 'codepush')
+        return JSON.parse(compose(['exec', '-T', service, 'node', ...args]));
 
       // The scratch-based console has no shell or cat. Read its kernel state from
       // an unprivileged process in the same PID namespace, without any mounts.
       const id = compose(['ps', '-q', 'admin']);
-      return docker([
-        'run',
-        '--rm',
-        '--pull=never',
-        '--network=none',
-        '--read-only',
-        '--user=101:101',
-        '--cap-drop=ALL',
-        '--security-opt=no-new-privileges:true',
-        '--pid=container:' + id,
-        '--entrypoint',
-        'cat',
-        tag,
-        path,
-      ]);
+      return JSON.parse(
+        docker([
+          'run',
+          '--rm',
+          '--pull=never',
+          '--network=none',
+          '--read-only',
+          '--user=101:101',
+          '--cap-drop=ALL',
+          '--security-opt=no-new-privileges:true',
+          '--pid=container:' + id,
+          '--entrypoint',
+          'node',
+          tag,
+          ...args,
+        ]),
+      );
     };
+    const kernel = snapshot();
+    const read = (path) => kernel[path];
+    if (service !== 'admin') {
+      const resolver = read('/etc/resolv.conf');
+      assert.doesNotMatch(resolver, /^(search|domain)\s+[^.\s]|^options\s+.*\bno-aaaa\b/m);
+    }
     const status = read('/proc/1/status');
     assert.match(status, /^Uid:\s+[1-9]\d*\s+[1-9]\d*/m);
     assert.match(status, /^NoNewPrivs:\s+1$/m);
+    assert.match(status, /^Gid:\s+[1-9]\d*\s+[1-9]\d*/m);
     assert.match(status, /^CapEff:\s+0+$/m);
+    assert.match(status, /^CapPrm:\s+0+$/m);
+    assert.match(status, /^Seccomp:\s+2$/m);
+    assert.match(read('/proc/1/limits'), /^Max core file size\s+0\s+0\s+bytes/m);
+    assert.equal(read('/proc/sys/kernel/randomize_va_space'), '2');
     assert.match(status, /^CapBnd:\s+0+$/m);
     const mounts = read('/proc/1/mounts')
       .split('\n')
@@ -288,7 +339,7 @@ function createProject(mode, recovered) {
     const temp = mounts.find((m) => m[1] === '/tmp');
     assert.equal(temp[2], 'tmpfs');
     for (const attr of ['nodev', 'noexec', 'nosuid']) assert(temp[3].split(',').includes(attr));
-    console.log(service + ' non-root, read-only filesystem, capabilities and tmpfs verified');
+    console.log(service + ' non-root, read-only, tmpfs, no caps/core, seccomp and ASLR verified');
   };
 
   const project = {
@@ -347,10 +398,9 @@ function createProject(mode, recovered) {
 
     start() {
       compose(['up', '--no-build', '--wait', '-d', '--wait-timeout', '90', 'codepush']);
-      if (restricted) {
-        isolation('codepush');
-        isolation('backup');
-      }
+      if (pg) isolation('postgres');
+      isolation('codepush');
+      isolation('backup');
       const address = compose(['port', 'codepush', '3000']);
       assert.match(address, /^127\.0\.0\.1:\d+$/);
       return 'http://' + address;
@@ -407,6 +457,10 @@ function createProject(mode, recovered) {
       const file = names[0];
       assert.match(compose([...once, 'backup', 'verify', file]), /Verified/);
       if (!pg) {
+        compose(
+          [...once, '--entrypoint', 'node', 'backup', '-', file],
+          readFileSync(new URL('./legacy-snapshot.cjs', import.meta.url)),
+        );
         const move = (action) =>
           compose(
             ['exec', '-T', '-e', 'QA_PROJECT=' + id, 'codepush', 'node', '-', action],
