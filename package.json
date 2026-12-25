@@ -1,6 +1,6 @@
 {
   "name": "kivri",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "license": "FSL-1.1-ALv2",
   "private": true,
   "description": "Self-hosted OTA updates for React Native with signed releases, staged rollouts, rollbacks and feature flags.",
@@ -31,6 +31,7 @@
     "docs:check": "node site/scripts/check-docs.mjs",
     "test:example": "node --test infra/qa/mobile/example.test.mjs",
     "test:init": "node --test infra/qa/mobile/init.test.mjs",
+    "test:upgrade": "node --test infra/qa/mobile/upgrade.test.mjs",
     "test:browser": "NODE_PATH=./site/node_modules node --test tests/console/*.cjs && node site/scripts/browser-check.cjs",
     "demo": "npm run build && npm run sdk:build && node src/demo.mjs",
     "demo:modules": "npm run build && npm run sdk:build && node src/demo-modules.mjs",

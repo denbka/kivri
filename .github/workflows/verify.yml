@@ -40,6 +40,14 @@ jobs:
         env:
           PLAYWRIGHT_CHANNEL: chrome
         run: npm run test:init
+      - name: Check upgrade from the pinned 0.3.0 local Console and SDK
+        run: |
+          set -euo pipefail
+          previous="$(mktemp -d)"
+          npm pack @kivri/cli@0.3.0 --ignore-scripts --silent --registry=https://registry.npmjs.org --pack-destination "$previous"
+          export KIVRI_PREVIOUS_CLI="$previous/kivri-cli-0.3.0.tgz"
+          echo "0c03b038674eef43dae3159fad1c741dee2baf2f2f4f955510842db605dd4617  $KIVRI_PREVIOUS_CLI" | sha256sum --check
+          npm run test:upgrade
       - run: node src/demo.mjs && node src/demo-modules.mjs
       - run: npm run site:build && npm run docs:build && npm run docs:check
       - run: npm run test:mcp
@@ -47,6 +55,13 @@ jobs:
         env:
           PLAYWRIGHT_CHANNEL: chrome
         run: npm run test:browser
+      - name: Verify the self-hosted kit on this runner
+        run: |
+          set -euo pipefail
+          npm run pack:kit
+          version=$(node -p "require('./package.json').version")
+          archive="artifacts/kivri-$version-kit.zip"
+          KIT_SHA256="$(sha256sum "$archive" | cut -d ' ' -f1)" bash infra/qa/kit.sh --inspect
       - name: Check release archives
         working-directory: artifacts
         run: |

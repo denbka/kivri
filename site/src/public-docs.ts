@@ -32,7 +32,7 @@ function prose(line: string, base: URL, lang: Guide['lang']) {
   return line
     .replace(/^(#{2,3} .+) \[#[a-z0-9-]+\]$/, '$1')
     .replace(/^import .* from ['"].+['"];?$/, '')
-    .replace(/^\s*<\/?(?:Steps|Tabs|CardGrid|Explorer)\b[^>]*>\s*$/, '')
+    .replace(/^\s*<\/?(?:Steps|Tabs|CardGrid|Explorer|Estimate)\b[^>]*>\s*$/, '')
     .replace(/^\s*<TabItem label="([^"]+)"[^>]*>\s*$/, '**$1**')
     .replace(/^\s*<Aside[^>]*>\s*$/, '**Note**')
     .replace(/^\s*<\/(?:TabItem|Aside)>\s*$/, '')

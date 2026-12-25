@@ -102,6 +102,10 @@ async function checkLanding(page, language, origin, prefix) {
     await page.locator('.hero .primary').getAttribute('href'),
     '/demo/?lang=' + language,
   );
+  assert.equal(
+    await page.locator('footer a[href$="server/#traffic-and-cost"]').evaluate((a) => a.href),
+    new URL('server/#traffic-and-cost', docs).href,
+  );
   const start = page.locator('.hero .start-local');
   const target = new URL('signed-ota/#run-the-local-demo', docs);
   assert.equal(await start.evaluate((a) => a.href), target.href);
@@ -109,6 +113,90 @@ async function checkLanding(page, language, origin, prefix) {
     await start.press('Enter');
     await page.waitForURL(target.href);
     await page.locator('#run-the-local-demo').waitFor();
+  }
+}
+
+async function checkEstimate(page, url, locale, standalone) {
+  // E2E DOC-23
+  await page.goto(url + 'server/#traffic-and-cost');
+  const root = page.locator('[data-estimate]');
+  await root.waitFor();
+  const field = (name) => root.locator('[data-field="' + name + '"]');
+  const value = (name) => root.locator('[data-result="' + name + '"]');
+  const local = (n) =>
+    new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
+      n,
+    );
+  const suffix = locale === 'ru' ? ' ГБ' : ' GB';
+  assert.equal(await value('totalGB').innerText(), local(1.9316736) + suffix);
+  const shares = await root
+    .locator('progress')
+    .evaluateAll((rows) => rows.map((row) => row.value));
+  assert.equal(shares.length, 3);
+  assert(Math.abs(shares.reduce((a, b) => a + b, 0) - 1) < 1e-8);
+  const requests = [];
+  const onRequest = (req) => {
+    if (['fetch', 'xhr', 'document', 'ping', 'websocket'].includes(req.resourceType()))
+      requests.push(req.resourceType());
+  };
+  page.on('request', onRequest);
+  try {
+    await field('updates').fill('1000001');
+    assert.equal(await field('updates').getAttribute('aria-invalid'), 'true');
+    assert(await root.locator('#traffic-problem').isVisible());
+    assert(await value('totalGB').isHidden());
+    await field('updates').fill('10000');
+    await field('fallbackPercent').fill('100');
+    assert.equal(await value('blocksGB').innerText(), local(5.24288) + suffix);
+    await field('fallbackPercent').fill('5');
+    await root.locator('summary').press('Enter');
+    assert(await root.locator('[data-incomplete]').isVisible());
+    assert(await value('monthly').isHidden());
+    for (const [name, input] of Object.entries({
+      perGB: '2,5',
+      fixed: '100',
+      hours: '4',
+      perHour: '25',
+      setup: '300',
+    }))
+      await field(name).fill(input);
+    const total = 1.9316736 * 2.5 + 200;
+    assert.equal(await value('monthly').innerText(), local(total));
+    assert.equal(await value('firstYear').innerText(), local(12 * total + 300));
+    await field('perGB').fill('-1');
+    assert(await value('monthly').isHidden());
+    assert(await value('totalGB').isVisible());
+    await field('perGB').fill('2.5');
+    for (const width of [320, 390, 1360]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (process.env.ADMIN_TEST_AXE && width === 320) {
+        if (!(await page.evaluate(() => !!window.axe)))
+          await page.addScriptTag({ path: process.env.ADMIN_TEST_AXE });
+        const errors = await page.evaluate(async () =>
+          (
+            await window.axe.run(document.querySelector('[data-estimate]'), {
+              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+            })
+          ).violations.map((v) => v.id),
+        );
+        assert.deepEqual(errors, []);
+      }
+      if (process.env.KIVRI_ESTIMATE_SHOTS && !standalone) {
+        await page.setViewportSize({ width, height: 2100 });
+        await root.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await root.screenshot({
+          path: join(process.env.KIVRI_ESTIMATE_SHOTS, locale + '-' + width + '.png'),
+        });
+        await page.setViewportSize({ width, height: 900 });
+      }
+    }
+    await root.locator('[data-reset]').press('Enter');
+    assert.equal(await field('perGB').inputValue(), '');
+    assert(await field('checks').evaluate((e) => e === document.activeElement));
+    assert.deepEqual(requests, []);
+  } finally {
+    page.off('request', onRequest);
   }
 }
 
@@ -262,6 +350,11 @@ async function checkLanguages(page, origin, standalone) {
     }
   }
   await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+
+  for (const [locale] of languages) {
+    const prefix = locale === 'en' ? '' : '/' + locale;
+    await checkEstimate(page, origin + prefix + root, locale, standalone);
+  }
 
   // E2E DOC-15
   for (const [language] of languages) {

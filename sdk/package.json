@@ -1,6 +1,9 @@
 {
   "name": "@kivri/react-native-sdk",
-  "version": "0.3.0",
+  "version": "1.0.0",
+  "swiftpmConfig": {
+    "name": "NowPush"
+  },
   "nowPush": {
     "localInit": true,
     "deviceApi": true,
@@ -21,6 +24,7 @@
     "android/src",
     "android/build.gradle",
     "scripts",
+    "Package.swift",
     "*.podspec",
     "react-native.config.js",
     "tsconfig.json"

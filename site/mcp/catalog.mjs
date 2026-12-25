@@ -142,6 +142,10 @@ export function createCatalog(snapshot) {
       help.bundle &&
       help.console &&
       help.connect &&
+      help.baseline &&
+      help.check &&
+      help.status &&
+      help.trace &&
       help.module &&
       help.push &&
       help.all,

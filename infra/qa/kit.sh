@@ -4,6 +4,16 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
 
+mode="${1:-}"
+if [[ $# -gt 1 || ( -n "$mode" && "$mode" != --inspect && "$mode" != --offline ) ]]; then
+  echo 'Usage: bash infra/qa/kit.sh [--inspect | --offline]' >&2
+  exit 1
+fi
+if [[ -n "$mode" && ! "${KIT_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]; then
+  echo 'Set KIT_SHA256 from an independent trusted source before opening this kit.' >&2
+  exit 1
+fi
+
 version=$(node -p "require('./package.json').version")
 react=$(node -p "require('./sdk/package.json').devDependencies.react")
 base="kivri-$version"
@@ -33,14 +43,40 @@ test -x cli/bin/kivri.mjs
 test -x sdk/scripts/bundle-ios.sh
 test -x example/android/gradlew
 
+node scripts/inspect-kit.mjs
+node scripts/check-dependencies.mjs --offline
+if [[ "$mode" == --inspect ]]; then
+  echo "Inventory verified for $base without installation or network audits"
+  exit 0
+fi
+
+# Give this consumer no warmed npm cache or reachable registry. Keep the
+# authenticated source copy untouched for the remaining checks.
+cp -R artifacts "$tmpdir/operator"
+(
+  cd "$tmpdir/operator"
+  export HOME="$tmpdir/operator-home" npm_config_cache="$tmpdir/empty-npm-cache"
+  export npm_config_registry=http://127.0.0.1:9 npm_config_update_notifier=false
+  npm ci --offline --ignore-scripts --no-audit --no-fund
+  test "$(node_modules/.bin/kivri --version)" = "$version"
+  node_modules/.bin/kivri check --help >"$tmpdir/check-help"
+  grep -Fq -- '--baseline' "$tmpdir/check-help"
+  node -e "require('node:assert').equal(typeof require('@kivri/react-native-sdk').createClient, 'function')"
+  echo 'Operator CLI and SDK installed with an empty offline cache'
+)
+
+if [[ "$mode" == --offline ]]; then
+  export npm_config_offline=true npm_config_update_notifier=false CHECKPOINT_DISABLE=1
+  export ASTRO_TELEMETRY_DISABLED=1 PRISMA_ENGINES_MIRROR=http://127.0.0.1:9
+  echo 'Offline cache run. Registry audits and signature lookups must be checked separately.'
+fi
 node --version
 npm --version
-npm run deps:check -- --offline
 for project in . site site/mcp sdk example; do
   (cd "$project" && npm ci --no-fund --no-audit --ignore-scripts)
 done
 
-npm run deps:check
+if [[ "$mode" != --offline ]]; then npm run deps:check; fi
 npm run deps:sbom
 npm run format:check
 npm --prefix example run tsc
@@ -49,6 +85,7 @@ npm --prefix example test -- --runInBand --watchman=false
 npm run verify
 npm run test:example
 npm run test:init
+if [[ -n "${KIVRI_PREVIOUS_CLI:-}" ]]; then npm run test:upgrade; fi
 node src/demo.mjs
 node src/demo-modules.mjs
 npm run site:build
@@ -99,6 +136,8 @@ grep -Fq -- '--expected-revision' "$tmpdir/bundle"
 grep -Fq 'kivri push Wallet 1.0.0' "$tmpdir/cli"
 node_modules/.bin/kivri push --help >"$tmpdir/push"
 grep -Fq 'kivri link Wallet' "$tmpdir/push"
+node_modules/.bin/kivri console --help >"$tmpdir/console"
+grep -Fq -- '--upgrade' "$tmpdir/console"
 node - <<'JS'
 const assert = require('node:assert/strict');
 const { createModuleHost, createClient } = require('@kivri/react-native-sdk');

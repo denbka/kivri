@@ -98,7 +98,7 @@ For the combined site use `$SITE_URL/mcp`. A GET returns 405. A foreign Origin, 
 
 `src/public-docs.ts` converts guides to Markdown for static files and MCP. Review the conversion when introducing a new MDX component. `scripts/build-mcp.mjs` packages the three languages, canonical links, section IDs and original CLI help. The runtime reads `mcp-docs.json` once at startup.
 
-Use `search_docs` with `lang` set to `en` (default), `ru` or `de`. Pass the returned slug to `read_doc`, for example `ru/sdk`. The service also exposes `get_cli_help` (topics `overview`, `deploy`, `bundle`, `console`, `push`, `module` and `all`) and published Markdown resources. It has no project reader, network fetcher, shell or OTA credentials. Keep queries free of private information.
+Use `search_docs` with `lang` set to `en` (default), `ru` or `de`. Pass the returned slug to `read_doc`, for example `ru/sdk`. The service also exposes `get_cli_help` (topics `overview`, `deploy`, `bundle`, `console`, `connect`, `baseline`, `check`, `status`, `trace`, `push`, `module` and `all`) and published Markdown resources. It has no project reader, network fetcher, shell or OTA credentials. Keep queries free of private information.
 
 The pinned [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) handles [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) and [2025 initialization](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). This listener accepts one POST per message, up to 16 KiB, without persistent sessions. `npm run test:mcp` checks both revisions. `npm run test:browser` covers the client chooser and fallback.
 

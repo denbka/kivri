@@ -26,6 +26,7 @@ export function checkTestCatalog({
     'concepts/modules/check-composition.mjs',
     'infra/qa/mobile/example.test.mjs',
     'infra/qa/mobile/init.test.mjs',
+    'infra/qa/mobile/upgrade.test.mjs',
   ];
   for (const dir of ['tests', 'tests/console', 'site/mcp/tests']) {
     for (const name of list(dir).filter((name) => /\.[mc]js$/.test(name)))

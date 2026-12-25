@@ -25,7 +25,16 @@ test('both indexes use the published URLs, section IDs and packaged CLI help', (
     assert.equal(catalog.version, version);
     assert.equal(snapshot.help.overview + '\n', cli());
     assert.equal(snapshot.help.module + '\n', cli('module'));
-    for (const command of ['deploy', 'bundle', 'console', 'connect']) {
+    for (const command of [
+      'deploy',
+      'bundle',
+      'console',
+      'connect',
+      'baseline',
+      'check',
+      'status',
+      'trace',
+    ]) {
       assert.equal(snapshot.help[command] + '\n', cli(command));
     }
     assert.match(snapshot.help.bundle, /--expected-revision 1 --dry-run/);

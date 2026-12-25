@@ -9,6 +9,8 @@ import { inventories } from './dependency-projects.mjs';
 import { checkTestCatalog } from './check-test-catalog.mjs';
 import { checkGradle } from './gradle-check.mjs';
 import { checkPackageLicense, checkSiteLicenses } from './check-licenses.mjs';
+import { verifyReleaseArchives } from './pack-release.mjs';
+import { cachedTarball, operatorFiles } from './operator.mjs';
 import { checkDiscovery } from '../site/scripts/check-discovery.mjs';
 import { checkSearch } from '../site/scripts/check-search.mjs';
 
@@ -47,6 +49,7 @@ const roots = [
   'LICENSE',
   'LICENSES',
   'README.md',
+  'SECURITY.md',
   'AGENTS.md',
   'PRODUCT.md',
   'ARCHITECTURE.md',
@@ -59,6 +62,8 @@ const roots = [
   'DEVELOPMENT.md',
   'DECISIONS.md',
   'VERIFICATION.md',
+  'research/ota-market.md',
+  'experiments/ota-pilot.md',
   'admin',
   'cli',
   'sdk',
@@ -90,8 +95,9 @@ for (const folder of ['console', 'native']) {
   const path = 'artifacts/' + folder + '-' + version;
   if (existsSync(path)) roots.push(path);
 }
-const releaseNotes = 'releases/v' + version + '.md';
-if (existsSync(releaseNotes)) roots.push(releaseNotes);
+for (const entry of readdirSync('releases').sort()) {
+  if (/^v\d+\.\d+\.\d+(?:-rc\.\d+)?\.md$/.test(entry)) roots.push('releases/' + entry);
+}
 
 const excluded = new Set([
   'node_modules',
@@ -146,6 +152,8 @@ function* files(path) {
 function localPayload(snapshot) {
   const expected = new Map([
     ['package/local/sdk.tgz', tarballs[0]],
+    ['package/local/workspace.lock', 'package-lock.json'],
+    ['package/local/scripts/local-service.mjs', 'src/local-service.mjs'],
     ['package/local/server/prisma/schema.prisma', 'server/prisma/schema.prisma'],
   ]);
   for (const path of snapshot.keys()) {
@@ -287,6 +295,12 @@ checkTestCatalog({
   },
 });
 for (const [path, data] of snapshot) inspect(path, data, snapshot);
+verifyReleaseArchives(snapshot);
+for (const [path, data] of operatorFiles((file) => snapshot.get(file), cachedTarball)) {
+  assert(!snapshot.has(path), 'Duplicate operator file ' + path);
+  kit.addFile(name + '/' + path, data, '', 0o644);
+  contents.push(hash(data) + '  ' + path);
+}
 kit.addFile(name + '/CONTENTS.sha256', Buffer.from(contents.join('\n') + '\n'));
 // ZIP stores local wall time. Use the same representable date in every zone.
 const timestamp = new Date(1980, 0, 1, 12);
