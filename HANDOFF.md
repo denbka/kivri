@@ -4,7 +4,7 @@
 
 До передачи комплекта согласуйте проверенную сумму ZIP по независимому каналу. Сверьте [состав](site/src/content/docs/ru/docs/production.md#verify-a-kit) и [порядок обновления](site/src/content/docs/ru/docs/production.md#upgrade-and-return). Для локальной Console отдельно выполните [предпросмотр перехода](site/src/content/docs/ru/docs/cli.md#upgrade-local-staging). Согласуйте RTO и RPO, место для изолированного восстановления, способ учёта отзывов после снимка и проверку входа после сброса сессий. Проверьте два независимых восстановления и получение тревог за пределами стека Kivri.
 
-Если на macOS Docker Desktop добавляет `/host_mnt`, для [сверки запущенного хоста](site/src/content/docs/ru/docs/production.md#running-host) возьми проверенный комплект с исправлением после тега v1.0.0. Утилита из исходников тега может остановить проверку корректного подключения. Профиль и пути менять не нужно. CLI и SDK остаются версии 1.0.0.
+Если на macOS Docker Desktop добавляет `/host_mnt`, для [сверки запущенного хоста](site/src/content/docs/ru/docs/production.md#running-host) возьми проверенный комплект с [исправлением после тега v1.0.0](https://github.com/madreir/kivri/commit/9c469c105ff9f94bf47d11524b102d612151f834). Утилита из исходников тега может остановить проверку корректного подключения. Профиль и пути менять не нужно. CLI и SDK остаются версии 1.0.0.
 
 Сверь [усиленные настройки](#переход-на-усиленную-защиту-в-исходниках) и [переход на Debian 13](#volumes) до обновления. Восстанови PostgreSQL в отдельный новый том. Используй согласованный комплект 1.0.0. Зафиксируй прежнюю версию SDK отдельно для совместимых бинарников.
 
@@ -57,7 +57,7 @@
 
 ## Следующие публикации в npm
 
-[Автопубликация 0.2.0](https://github.com/madreir/kivri/actions/runs/51367950837) прошла с первой попытки для [SDK](https://www.npmjs.com/package/@kivri/react-native-sdk) и [CLI](https://www.npmjs.com/package/@kivri/cli). В npm сохрани привязку Trusted Publisher к `madreir/kivri` для `publish.yml` в окружении `npm-production`.
+[Автопубликация 1.0.0](https://github.com/madreir/kivri/actions/runs/51787859598) прошла для [SDK](https://www.npmjs.com/package/@kivri/react-native-sdk/v/1.0.0) и [CLI](https://www.npmjs.com/package/@kivri/cli/v/1.0.0). [Результаты сверки](VERIFICATION.md#local-one) включают контрольные суммы и установку. В npm сохрани привязку Trusted Publisher к `madreir/kivri` для `publish.yml` в окружении `npm-production`.
 
 Для следующего выпуска согласуй новую версию. Администратор репозитория отправляет [подготовленный тег](DEVELOPMENT.md#github-и-проверка-сайта) вида `vX.Y.Z`. GitHub Actions выпустит архивы и опубликует оба пакета автоматически. Храни доступ к 2FA у себя. Если одна публикация прервётся, открой [Release Kivri](https://github.com/madreir/kivri/actions/workflows/publish.yml) и повтори только упавшие задания на том же теге.
 
