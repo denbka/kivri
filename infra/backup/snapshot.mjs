@@ -1,12 +1,27 @@
 import { PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { collectReferences, checkIndex } from './dist/infra/inventory.js';
+import { revokeBatch } from './dist/infra/restore-keys.js';
 import { open, seal, StorageService } from './dist/packages/storage.service.js';
 import { Directory } from './dist/packages/directory.js';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+// Only called after a successful import into an empty, isolated destination.
+// Credentials supplied by the deployment must be rotated by its operator.
+export async function revokeRestoredKeys() {
+  const client = new PrismaClient();
+  try {
+    return await client.$transaction(revokeBatch, {
+      isolationLevel: 'Serializable',
+      timeout: 60000,
+    });
+  } finally {
+    await client.$disconnect();
+  }
+}
 
 async function hashFile(path) {
   const hash = createHash('sha256');
@@ -46,11 +61,13 @@ async function database(dump, sqlitePath, run) {
 }
 
 export async function snapshot(work, sqlitePath, run, metadata, key) {
+  // Count from before the consistent read, never from the end of a long copy.
+  const startedAt = Date.now();
   const dump = work + '/database';
   const { live, unused } = await database(dump, sqlitePath, run);
   // A later upload can reuse a previously indexed, currently unused chunk.
   for (const [id, expected] of unused) live.set(id, { expected });
-  const inventory = { database: await hashFile(dump), packages: [] };
+  const inventory = { startedAt, database: await hashFile(dump), packages: [] };
   const storage = new StorageService();
   try {
     await mkdir(work + '/packages');
@@ -75,12 +92,21 @@ export async function snapshot(work, sqlitePath, run, metadata, key) {
 export async function verifySnapshot(work, key) {
   const path = work + '/inventory.json';
   const inventory = existsSync(path) ? JSON.parse(await readFile(path, 'utf8')) : null;
+  if (existsSync(path) && !Array.isArray(inventory?.packages))
+    throw Error('Invalid backup inventory');
+  if (
+    inventory &&
+    Object.hasOwn(inventory, 'startedAt') &&
+    (!Number.isSafeInteger(inventory.startedAt) || inventory.startedAt <= 0)
+  )
+    throw Error('Invalid backup time');
   if (inventory && inventory.database !== (await hashFile(work + '/database')))
     throw Error('Database digest mismatch');
   const expected = new Map(inventory?.packages);
   const packages = work + '/packages';
   const directory = new Directory(packages);
   const files = await readdir(packages);
+  let objectBytes = 0;
   if (
     inventory &&
     (files.length !== expected.size || expected.size !== inventory.packages.length)
@@ -90,6 +116,7 @@ export async function verifySnapshot(work, key) {
     if (!/^[a-zA-Z0-9-]+\.zip$/.test(file)) throw Error('Invalid backup object name');
     const id = file.slice(0, -4);
     const raw = await directory.get(file);
+    objectBytes += raw.length;
     const sealed = raw.subarray(0, 5).toString() === 'NCPE1';
     if (
       !sealed &&
@@ -105,4 +132,11 @@ export async function verifySnapshot(work, key) {
     console.warn(
       'Legacy snapshot without a reference inventory. Check storage before opening traffic.',
     );
+  return {
+    startedAt: inventory?.startedAt ?? null,
+    inventory: Boolean(inventory),
+    databaseBytes: (await stat(work + '/database')).size,
+    objects: files.length,
+    objectBytes,
+  };
 }

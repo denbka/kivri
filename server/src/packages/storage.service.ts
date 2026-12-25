@@ -32,7 +32,20 @@ export class StorageService {
   private readonly primary: Directory | Bucket;
   private readonly replica?: Directory | Bucket;
   private readonly timeout = Number(process.env.REPLICA_READ_TIMEOUT_MS || 5000);
-  readonly stats = { failovers: 0, unavailable: 0, replicationErrors: 0 };
+  private readonly pendingChunks = new Map<string, Promise<Buffer>>();
+  readonly stats = {
+    failovers: 0,
+    unavailable: 0,
+    replicationErrors: 0,
+    writeErrors: 0,
+    sharedChunkReads: 0,
+  };
+  readonly lastEvent = { ...this.stats };
+
+  private record(event: keyof typeof this.stats) {
+    this.stats[event]++;
+    this.lastEvent[event] = Math.floor(Date.now() / 1000);
+  }
 
   constructor() {
     const { PACKAGES_DIR, S3_BUCKET, S3_REPLICA_BUCKET, PACKAGES_REPLICA_DIR } = process.env;
@@ -88,18 +101,44 @@ export class StorageService {
     const blobId = randomUUID();
     const name = this.filename(blobId);
     const raw = this.key ? seal(this.key, blobId, buffer) : buffer;
-    await this.primary.put(name, raw);
+    try {
+      await this.primary.put(name, raw);
+    } catch (error) {
+      this.record('writeErrors');
+      throw error;
+    }
     if (this.replica) {
       try {
         await this.replica.put(name, raw);
       } catch (error) {
-        this.stats.replicationErrors++;
+        this.record('replicationErrors');
         // No release or artifact may reference a half-written pair.
         await Promise.allSettled([this.primary.remove(name), this.replica.remove(name)]);
         throw error;
       }
     }
     return blobId;
+  }
+
+  // Only immutable device chunks can share a read. Each request still looks
+  // up the current blob and checks its expected hash before sending any bytes.
+  async readChunk(blobId: string): Promise<Buffer> {
+    const pending = this.pendingChunks.get(blobId);
+    if (pending) {
+      this.record('sharedChunkReads');
+      return pending;
+    }
+
+    // Keep a fixed bound on the index even if every request is for a
+    // different chunk. Never cache resolved bytes, failures or missing blobs.
+    const read = this.read(blobId);
+    if (this.pendingChunks.size >= 256) return read;
+    this.pendingChunks.set(blobId, read);
+    try {
+      return await read;
+    } finally {
+      this.pendingChunks.delete(blobId);
+    }
   }
 
   async read(blobId: string): Promise<Buffer> {
@@ -110,15 +149,18 @@ export class StorageService {
         this.replica ? AbortSignal.timeout(this.timeout) : undefined,
       );
     } catch (primaryError) {
-      if (!this.replica) throw primaryError;
+      if (!this.replica) {
+        this.record('unavailable');
+        throw primaryError;
+      }
       try {
         const bytes = await this.readFrom('replica', blobId);
-        this.stats.failovers++;
+        this.record('failovers');
         if (this.stats.failovers === 1)
           this.logger.warn('Serving authenticated blobs from secondary storage');
         return bytes;
       } catch (secondaryError) {
-        this.stats.unavailable++;
+        this.record('unavailable');
         if (
           primaryError instanceof NotFoundException &&
           secondaryError instanceof NotFoundException

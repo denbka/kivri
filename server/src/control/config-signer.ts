@@ -1,8 +1,8 @@
 import { initializeKeys } from '../modules/keys';
 import { PrismaService } from '../prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
-import { createPrivateKey, createPublicKey, KeyObject, sign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createPublicKey, KeyObject, sign } from 'node:crypto';
+import { configKey } from '../infra/config-key';
 import { keyFingerprint, normalizePublicKeyPem, parsePublicKey } from '../packages/signing.util';
 import { ensure } from '../device/rules';
 
@@ -27,7 +27,7 @@ export class ConfigSigner {
       if (strict === 'true') throw new Error('Missing configuration signing key');
       return;
     }
-    const key = createPrivateKey(file ? readFileSync(file) : Buffer.from(encoded!, 'base64'));
+    const { key } = configKey(file, encoded);
     this.configPublicKey = normalizePublicKeyPem(createPublicKey(key));
     this.configKeyId = keyFingerprint(parsePublicKey(this.configPublicKey));
     this.key = key;

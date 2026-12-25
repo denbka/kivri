@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const cliPath = fileURLToPath(new URL('../../cli/bin/kivri.mjs', import.meta.url));
@@ -12,6 +13,14 @@ const prefix = '/management/apps/Fixture/deployments/Stage/';
 const asset = Buffer.alloc(32 * 1024, 23);
 const shared = Array.from({ length: 2048 }, (_, i) => '// ' + sha(String(i)) + '\n').join('');
 const bundle = (sequence) => Buffer.from(shared + 'export default ' + sequence + ';\n');
+
+// Synchronous Docker and CLI jobs can outlast an idle HTTP connection.
+// Let the I/O loop consume close notifications before reusing the pool.
+// Never retry a delivery, a write or a failed sample.
+export async function afterLocalCommands() {
+  await setImmediate();
+  await setImmediate();
+}
 
 async function measure(n, concurrency, action) {
   let index = 0,
@@ -49,7 +58,7 @@ async function measure(n, concurrency, action) {
   return report;
 }
 
-export async function exercise(source, target, dir, admin, configKey) {
+export async function exercise(source, target, dir, admin, configKey, measurement, quarantine) {
   let origin = source.start();
   const asKey =
     (key) =>
@@ -91,6 +100,11 @@ export async function exercise(source, target, dir, admin, configKey) {
   cli('app', 'add', 'Fixture');
   cli('app', 'signing', 'Fixture', '--public-key', join(dir, 'codepush-public.pem'));
   const { key: deploymentKey } = cli('deployment', 'add', 'Fixture', 'Stage');
+  const viewer = cli('keys', 'create', 'temporary-reader', '--role', 'viewer');
+  assert.equal((await api('/management/me', undefined, 'GET', viewer.token)).id, viewer.id);
+  cli('keys', 'revoke', viewer.id);
+  const revoked = () => api('/management/me', undefined, 'GET', viewer.token, 401);
+  await revoked();
   const { token: reviewer } = cli(
     'keys',
     'create',
@@ -130,6 +144,17 @@ export async function exercise(source, target, dir, admin, configKey) {
     );
     assert.equal(result.status, 'approved');
   }
+  if (measurement) {
+    const { capacity } = await import('./capacity.mjs');
+    await capacity({ origin, dir, cli, profile, configKey, releaseKey }, measurement, source);
+    return {
+      capacitySeconds: measurement.seconds,
+      replica: measurement.replica,
+      selected: measurement.selected ?? 'all',
+      passed: true,
+    };
+  }
+
   const resolve = async (id, sequence = 2, label = 'v' + sequence) => {
     const payload = { ...profile, nonce: randomUUID(), clientUniqueId: id };
     const { update, values, configProof } = await api('/device/resolve', payload);
@@ -277,11 +302,17 @@ export async function exercise(source, target, dir, admin, configKey) {
     deploymentKey,
   });
   split.registry();
+  console.error('Checking storage failover and module delivery');
+  const initialFailovers = await source.storageEvents(origin, 'failovers');
   const { assembled, readMs } = await source.readThroughReplica(async () => {
+    await afterLocalCommands();
     const startRead = performance.now();
     const assembled = await split.launch(origin, 1);
     return { assembled, readMs: Math.round(performance.now() - startRead) };
   });
+  const failovers = await source.storageEvents(origin, 'failovers');
+  if (failovers !== null) assert(failovers > initialFailovers);
+  console.error('Verifying source objects and saving the closed installation');
   source.verifyStorage();
   const original = source.inspect();
   assert.deepEqual(original.archives.slice(0, 2), archives);
@@ -289,21 +320,50 @@ export async function exercise(source, target, dir, admin, configKey) {
   assert.equal(original.running, 513);
   assert.equal(original.settings, 12);
   assert.equal(original.reports, 53);
+  assert.equal(original.version, source.previous ? '0.3.0' : source.version);
+  source.sessions(true);
+  const startIsolation = performance.now();
+  source.stop();
+  const before = source.state();
   const snapshot = await source.readThroughReplica(() => source.save());
+  source.sessions();
+  console.error('Checking archive rejection and restoring to the isolated target');
   target.badArchive(snapshot);
   const startRestore = performance.now();
   target.prepare();
-  target.restore(snapshot);
-  origin = target.start();
+  const recovery = target.restore(snapshot);
   target.verifyStorage();
-  assert.deepEqual(target.inspect(), original);
+  target.sessions();
+  const compared = target.state(before);
+  assert.deepEqual(compared.resume, before.resume);
+  assert(compared.resume.usableApiKeys > 0);
+  const copiedMs = Math.round(performance.now() - startRestore);
+  let returnMs;
+  if (source.previous) {
+    // Rehearse a switch back while the destination is still closed to writes.
+    // The source is not overwritten by an older snapshot of the destination.
+    const startReturn = performance.now();
+    origin = source.start();
+    assert.equal((await api('/health')).db, 'ok');
+    await revoked();
+    assert.deepEqual(source.inspect(), original);
+    source.stop();
+    returnMs = Math.round(performance.now() - startReturn);
+  }
+  origin = target.start();
+  assert.deepEqual(target.inspect(), { ...original, version: target.version });
   assert.equal((await api('/health')).db, 'ok');
+  await revoked();
   await comparison();
   await settings();
   await reconstruct(2);
   split.registry();
   assert.equal(await split.launch(origin, 1), assembled);
   const restoreMs = Math.round(performance.now() - startRestore);
+  // Includes quiescing the source, the final snapshot, negative checks,
+  // optional return drill and verified reads through the new API.
+  const isolatedMs = Math.round(performance.now() - startIsolation);
+  assert(isolatedMs < 3600000, 'Fixture exceeded the one-hour recovery budget');
   split.finish();
   assert.notEqual(await split.launch(origin, 2), assembled);
   // A larger multipart request exercises Nginx's writable temporary path on
@@ -320,16 +380,64 @@ export async function exercise(source, target, dir, admin, configKey) {
     proxyUploadBytes = size;
     console.log('Verified signed upload and all reconstructed blocks through the console proxy');
   }
+  // Exercise the same reporting queries on restored SQLite and PostgreSQL.
+  // Attach only after checking that the saved state survived unchanged.
+  const fixture = (await api('/management/apps')).find((app) => app.name === 'Fixture');
+  const project = cli('project', 'add', 'Restored');
+  cli('project', 'attach', project.id, 'android', fixture.id, '--revision', '1');
+  const report = cli('project', 'coverage', 'Restored');
+  const row = report.rows.find((item) => item.runtime === profile.runtime && !item.contract);
+  assert.equal(row.deployment, 'Stage');
+  assert.equal(row.release.label, proxy ? 'v5' : 'v2');
+  assert(row.observed > 0 && row.confirmed >= 0);
+  assert.equal(row.confirmed + row.unconfirmed, row.observed);
+  assert.equal(cli('whoami').matchingVersion, true);
+  console.log('Checked version coverage and CLI compatibility on the restored API');
+  // A separate fresh destination rehearses the loss of the external revocation
+  // ledger. It must not change the normal restore, the snapshot or the source.
+  let revokedOnIsolatedCopy;
+  if (quarantine) {
+    console.error('Checking login and key invalidation on a separate restored copy');
+    quarantine.prepare();
+    revokedOnIsolatedCopy = quarantine.restore(snapshot).revokedApiKeys;
+    quarantine.sessions();
+    quarantine.verifyStorage();
+    const compared = quarantine.state(before);
+    assert.equal(compared.revokedApiKeys, revokedOnIsolatedCopy);
+    const restored = await quarantine.state();
+    assert.equal(restored.resume.usableApiKeys, 0);
+    const groups = restored.state.groups;
+    const previous = before.state.groups;
+    assert.equal(groups.access.count, previous.access.count);
+    assert.notEqual(groups.access.sha256, previous.access.sha256);
+    assert.equal(groups.audit.count, previous.audit.count + 1);
+    assert.deepEqual({ ...groups, access: previous.access, audit: previous.audit }, previous);
+    origin = quarantine.start();
+    await revoked();
+    await api('/management/me', undefined, 'GET', reviewer, 401);
+    assert.equal((await api('/management/me')).role, 'admin');
+  }
   const { archives: digests, ...info } = original;
   return {
     ...info,
+    version: target.version,
+    upgradedFrom: source.previous ? original.version : undefined,
+    returnMs,
+    copiedMs,
     verifiedArchives: digests.length,
     restored: true,
     verifiedBackup: true,
+    verifiedRevocation: true,
+    verifiedRestoreState: true,
+    sessionsCleared: true,
+    revokedOnIsolatedCopy,
+    recovery,
     resumedReview: true,
     proxyUploadBytes,
     readMs,
+    failovers,
     restoreMs,
+    isolatedMs,
     latency,
   };
 }

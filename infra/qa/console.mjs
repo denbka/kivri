@@ -12,7 +12,7 @@ function checkHeaders(response) {
   assert.match(values.get('content-security-policy'), /frame-ancestors 'none'/);
 }
 
-export async function verifyConsole(origin, token) {
+export async function verifyConsole(origin, token, { portable = false } = {}) {
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
   const api = origin + '/api/management/apps';
   const unauthorized = await fetch(api);
@@ -58,7 +58,8 @@ export async function verifyConsole(origin, token) {
     await button('training').waitFor();
     assert.equal(await button('Upload release').count(), 0);
     const docs = page.locator('a[href^="https://docs.example.invalid"]');
-    assert.match(await docs.getAttribute('rel'), /noopener/);
+    if (portable) assert.equal(await page.locator('a[href^="https://"]').count(), 0);
+    else assert.match(await docs.getAttribute('rel'), /noopener/);
     await button('Flags & config').click();
     await page.getByText('k11', { exact: true }).first().waitFor();
     await button('Releases').click();

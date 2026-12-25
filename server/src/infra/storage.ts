@@ -3,6 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../packages/storage.service';
 import { checkIndex, collectReferences, LiveObjects } from './inventory';
 import { sha256Hex } from '../packages/hash.util';
+import { changedGroups, readComparison, restoreState, resumeReview } from './restore-state';
+import { readBatch } from './restore-keys';
 
 type Side = 'primary' | 'replica';
 const names: Side[] = ['primary', 'replica'];
@@ -12,8 +14,19 @@ const digest = /^[a-f0-9]{64}$/;
 type Copy = { side: Side; size?: number; modified?: string };
 type Candidate = { id: string; chunk?: string; locations: Copy[]; content: string };
 
-function references(db: PrismaService) {
-  return db.$transaction(collectReferences, { isolationLevel: 'Serializable', timeout: 300000 });
+function references(db: PrismaService, includeState: boolean, afterRevocation: boolean) {
+  return db.$transaction(
+    async (tx) => {
+      const revoked = afterRevocation ? await readBatch(tx) : undefined;
+      return {
+        ...(await collectReferences(tx)),
+        state: includeState ? await restoreState(tx, revoked) : undefined,
+        resume: includeState ? await resumeReview(tx) : undefined,
+        revokedApiKeys: revoked?.count,
+      };
+    },
+    { isolationLevel: 'Serializable', timeout: 300000 },
+  );
 }
 
 async function verified(
@@ -169,18 +182,38 @@ export async function maintain(
   storage: StorageService,
   [action, flag, value, ...rest]: string[],
 ) {
+  const afterRevocation = flag === '--compare-revoked';
+  const compare = flag === '--compare' || afterRevocation;
+  const stateCheck = action === 'check' && (flag === '--state' || compare) && value === undefined;
   if (
     rest.length ||
     !['check', 'repair', 'prune'].includes(action) ||
     (flag !== undefined &&
+      !stateCheck &&
       !(action === 'prune' && flag === '--apply' && value && digest.test(value)))
   )
-    throw Error('Use storage check, repair, or prune [--apply PLAN_HASH]');
-  const refs = await references(db);
+    throw Error(
+      'Use storage check [--state | --compare | --compare-revoked], repair, or prune [--apply PLAN_HASH]',
+    );
+  const expected = compare ? await readComparison() : undefined;
+  const refs = await references(db, stateCheck, afterRevocation);
   if (action === 'prune') return prune(db, storage, refs, value);
   // Backup includes every indexed block, including currently unused ones.
   for (const [id, expected] of refs.unused) refs.live.set(id, { expected });
-  return checkCopies(storage, refs.live, action === 'repair');
+  const copies = await checkCopies(storage, refs.live, action === 'repair');
+  if (!refs.state) return copies;
+  if (!copies.ok)
+    return { ok: false, checked: copies.checked, damagedCount: copies.damaged.length };
+  if (!expected)
+    return { ok: true, checked: copies.checked, state: refs.state, resume: refs.resume };
+  const changed = changedGroups(refs.state, expected);
+  return {
+    ok: !changed.length,
+    checked: copies.checked,
+    changed,
+    resume: refs.resume,
+    revokedApiKeys: refs.revokedApiKeys,
+  };
 }
 
 async function main() {

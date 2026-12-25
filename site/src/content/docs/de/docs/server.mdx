@@ -3,31 +3,32 @@ title: Server einrichten
 description: Starten Sie API und Console mit Docker Compose und schätzen Sie den Ressourcenbedarf.
 ---
 
+import Estimate from '../../../../components/Estimate.astro';
+
 ## Lokale Einrichtung [#minimal-local-setup]
 
-Verwenden Sie für eine neue Installation ein leeres Datenverzeichnis. Erstellen Sie im Projektverzeichnis eine geschützte `.env`. Ersetzen Sie jeden Platzhalter durch einen eigenen Wert aus `openssl rand -hex 32`. Sichern Sie den Speicherschlüssel separat. Erzeugen Sie einen separaten RSA-Schlüssel für Einstellungen. Übergeben Sie die private PEM-Datei vor dem Start von Compose in Base64 als `CONFIG_SIGNING_KEY_BASE64`. Folgen Sie der [Produktionsanleitung](/de/docs/production/) und bewahren Sie den Schlüssel für Neustarts sicher auf.
-
-```ini
-ADMIN_ACCESS_KEY=REPLACE_ADMIN
-STORAGE_ENCRYPTION_KEY=REPLACE_STORAGE
-PUBLIC_BASE_URL=https://updates.example.org
-STRICT_DELIVERY=true
-REQUIRE_SIGNED_CONFIG=true
-REQUIRE_SETTING_REVIEW=true
-```
-
-Setzen Sie `PUBLIC_BASE_URL` auf die HTTPS-Adresse für Geräte. Richten Sie vor dem Verbinden einen [Geräte-Proxy](/de/docs/production/#separate-public-and-private-routes) ein. Für [ältere ZIP-Clients](/de/docs/quick-start/) ist eine eigene Installation nötig.
-
-Führen Sie die Befehle bei der Erstinstallation unter Unix ohne Root-Rechte aus. API und Sicherungsdienst nutzen standardmäßig `1000:1000`. Tragen Sie die numerische UID und GID des Eigentümers beider Verzeichnisse in `CODEPUSH_RUN_AS` ein und behalten Sie den Wert bei. Prüfen Sie vor einem Upgrade die Rechte an einer Kopie Ihrer Daten.
+Für eine kurze Vorschau reicht `npm run demo:console`. Richten Sie einen neuen lokalen Server im geprüften Paket unter Unix mit Node 24, Docker Compose v2 und einem Konto ohne root-Rechte ein. Ersetzen Sie die Geräteadresse durch Ihre endgültige HTTPS-Adresse. Wählen Sie ein neues Verzeichnis außerhalb des Repositorys. Für PostgreSQL oder bestehende Installationen siehe [Host und Upgrade](/de/docs/production/#new-host).
 
 ```sh
-export CODEPUSH_RUN_AS="$(id -u):$(id -g)"
-mkdir -m 700 data backups
-docker compose up -d --build
+KIVRI_HOST="$HOME/.kivri-local-host"
+node scripts/prepare-host.mjs https://updates.example.org "$KIVRI_HOST" --sqlite
+```
+
+Prüfen Sie den Plan vor `--write`. Die private Datei `kivri.env` enthält getrennte Schlüssel. Sichern Sie eine geschützte Kopie separat. Das Beispiel startet nur API und Console. Geplante Sicherungen und Monitoring bleiben aus.
+
+```sh
+node scripts/prepare-host.mjs https://updates.example.org "$KIVRI_HOST" --sqlite --write &&
+  env -i HOME="$HOME" PATH="$PATH" docker compose --env-file "$KIVRI_HOST/kivri.env" up -d --build codepush admin
 curl -fsS http://127.0.0.1:3000/health
 ```
 
-Prüfen Sie, ob `db` den Wert `ok` hat. Öffnen Sie die [Console](/de/docs/admin/) unter `http://127.0.0.1:8080`. Die interne API nutzt Port 3000. Compose synchronisiert beim Start das Schema. [Sichern Sie](/de/docs/operations/#back-up-and-restore) SQLite und Pakete in `./data` vor Updates gemeinsam.
+Prüfen Sie den Wert `ok` im Feld `db`. Öffnen Sie die [Console](/de/docs/admin/) unter `http://127.0.0.1:8080` mit dem `ADMIN_ACCESS_KEY` aus der geschützten Datei. Prüfen Sie vor der Abschaltung einen zweiten Administrationszugang. Richten Sie vor dem Anschluss von Geräten einen [Geräteproxy](/de/docs/production/#separate-public-and-private-routes) ein. Für [ältere ZIP-Clients](/de/docs/quick-start/) verwenden Sie einen eigenen Server.
+
+Die interne API läuft auf Port 3000. Compose synchronisiert beim Start das Schema. [Sichern](/de/docs/operations/#back-up-and-restore) Sie SQLite und die Pakete vor dem Upgrade gemeinsam. Verwenden Sie beim Stoppen des lokalen Servers dasselbe Profil.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" docker compose --env-file "$KIVRI_HOST/kivri.env" stop admin codepush
+```
 
 ## Serverkapazität [#server-sizing]
 
@@ -42,9 +43,25 @@ Die Schätzungen gelten für jeweils ein ZIP mit 10–20 MiB. Planen Sie Builds,
 - 10.000 Downloads zu je 5 MiB in 15 Minuten erfordern rund 466 Mbit/s ohne Protokollaufwand. Verteilen Sie die Last mit [Rollout-Stufen](/de/docs/rollout/).
 - Ein 4-GiB-Abbild braucht im [Sicherungsdienst](/de/docs/production/#restrict-container-privileges) über 8 GiB temporären Speicher. Stellen Sie zusätzlichen RAM oder einen separaten Sicherungsdienst bereit.
 
+### Traffic und Kosten [#traffic-and-cost]
+
+Schätzen Sie einen Monat mit eigenen Messwerten. Das Beispiel enthält fiktive Zahlen. Die Eingaben bleiben im Tab. Mitteln Sie die Größe der signierten Antwort über **alle** Prüfungen. Ein Download beginnt mit einem Patch oder mit Blöcken. Scheitert der Patch nach dem Transfer, kommen die fehlenden Blöcke hinzu. Zählen Sie eingebettete Patches nur in der Antwort. Bei reiner Blockübertragung geben Sie 0 Prozent Patch-Anteil an.
+
+Die mittlere Größe einer `resolve`-Antwort erhalten Sie aus [Prometheus](/de/docs/operations/#monitoring). Die API zählt abgeschlossene Antworten vor der Kompression am Proxy.
+
+<Estimate />
+
+Das Beispiel ergibt rund 1,93 GB ausgehende Nutzdaten. 450 Downloads nutzen beide Wege. Ein GB umfasst 10⁹ Byte. Berücksichtigen Sie Header, TLS, Wiederholungen, Quittungen, Backups und Mindestabrechnungseinheiten separat in den sonstigen Kosten. Im ersten Jahr rechnen wir mit zwölf gleichen Monaten und der Einrichtung. Für die Offline-Berechnung mit Node 24 im Quellverzeichnis verwenden Sie nur eine Währung.
+
+```sh
+node scripts/estimate.mjs <<'JSON'
+{"checks":1000000,"responseBytes":1024,"updates":10000,"patchPercent":90,"patchKiB":16,"fallbackPercent":5,"blocksKiB":512,"perGB":2,"fixed":100,"hours":4,"perHour":25,"setup":300}
+JSON
+```
+
 ## Start ohne Docker [#running-without-docker]
 
-Exportieren Sie die genannten [Variablen](/de/docs/configuration/) in einer Shell mit Node 24. Verwenden Sie ein leeres Verzeichnis `data`.
+Exportieren Sie die [Variablen](/de/docs/configuration/) in einer Shell mit Node 24. Verwenden Sie ein leeres Verzeichnis `data`.
 
 ```sh
 npm ci --ignore-scripts

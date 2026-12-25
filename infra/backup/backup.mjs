@@ -10,19 +10,29 @@ import {
   open,
   readFile,
   readdir,
-  rename,
+  link,
   rm,
 } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Bucket } from './dist/infra/bucket.js';
-import { snapshot, verifySnapshot } from './snapshot.mjs';
+import { revokeRestoredKeys, snapshot, verifySnapshot } from './snapshot.mjs';
 import { checkSqliteFiles, sqlitePath } from './sqlite.cjs';
 
 if (!process.geteuid() || !process.getegid()) throw new Error('Use a non-root UID and GID');
 process.umask(0o077);
 const env = process.env;
-const db = new URL(env.DATABASE_URL);
+function database() {
+  try {
+    const url = new URL(env.DATABASE_URL);
+    // Fail without echoing any credentials from malformed configuration.
+    for (const piece of [url.username, url.password, url.pathname]) decodeURIComponent(piece);
+    return url;
+  } catch {
+    throw Error('Check DATABASE_URL');
+  }
+}
+const db = database();
 const sqlite = db.protocol === 'file:';
 if (!sqlite && !['postgres:', 'postgresql:'].includes(db.protocol))
   throw new Error('Unsupported database');
@@ -45,6 +55,7 @@ if (db.searchParams.has('schema') && db.searchParams.get('schema') !== 'public')
 const dir = env.PACKAGES_DIR;
 const bucket = env.S3_BUCKET ? new Bucket(env.S3_BUCKET) : undefined;
 const archivePattern = /^codepush-\d{13}\.ncp$/;
+const archiveTime = (name) => Number(name.slice(9, 22));
 const interval = Number(env.BACKUP_INTERVAL_SECONDS);
 const keep = Number(env.BACKUP_KEEP);
 if (
@@ -71,13 +82,36 @@ const metadata = JSON.stringify({
 });
 
 // The archiver needs neither database credentials nor application secrets.
-const run = (cmd, ...args) =>
-  execFileSync(cmd, args, { env: cmd === 'tar' ? tools : pg, encoding: 'utf8' });
+function run(cmd, ...args) {
+  try {
+    return execFileSync(cmd, args, {
+      env: cmd === 'tar' ? tools : pg,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
+  } catch {
+    // Neither the command line nor the database diagnostic belongs in logs.
+    throw Error(cmd === 'tar' ? 'Archive command failed' : 'PostgreSQL command failed');
+  }
+}
 const archives = async () =>
   (await readdir('/backups', { withFileTypes: true }))
     .filter((entry) => entry.isFile() && archivePattern.test(entry.name))
     .map((entry) => entry.name)
     .sort();
+// Include invalid directory entries when selecting the newest candidate.
+// Never silently fall back to yesterday's copy during a readiness check.
+async function latestArchive() {
+  const name = (await readdir('/backups'))
+    .filter((item) => archivePattern.test(item))
+    .sort()
+    .at(-1);
+  if (!name || !(await lstat('/backups/' + name)).isFile())
+    throw Error('No regular backup at the latest archive name');
+  if (archiveTime(name) > Date.now()) throw Error('Backup time is in the future');
+  return name;
+}
+
 const objects = async () => (bucket ? bucket.list() : existsSync(dir) ? readdir(dir) : []);
 
 async function save(work) {
@@ -99,7 +133,7 @@ async function save(work) {
         yield* chunks;
         yield cipher.getAuthTag();
       },
-      createWriteStream(temp, { flags: 'wx', flush: true }),
+      createWriteStream(temp, { flags: 'wx', flush: true, mode: 0o600 }),
     );
     // Reopen and authenticate the result before it can count towards retention.
     await decrypt(temp, async (chunks) => {
@@ -107,12 +141,14 @@ async function save(work) {
         /* discard */
       }
     });
-    await rename(temp, target);
+    // Never replace an existing archive on a clock collision.
+    await link(temp, target);
   } finally {
     await rm(temp, { force: true });
   }
   console.log('Saved', name);
-  for (const old of (await archives()).slice(0, -keep)) await rm('/backups/' + old);
+  const older = (await archives()).filter((file) => file < name);
+  for (const old of older.reverse().slice(keep - 1)) await rm('/backups/' + old);
 }
 
 async function decrypt(path, destination) {
@@ -126,25 +162,47 @@ async function decrypt(path, destination) {
     if (!stat.isFile() || size <= 28) throw new Error('Truncated backup');
     const iv = Buffer.alloc(12),
       tag = Buffer.alloc(16);
-    await archive.read(iv, 0, 12, 0);
-    await archive.read(tag, 0, 16, size - 16);
+    if (
+      (await archive.read(iv, 0, 12, 0)).bytesRead !== 12 ||
+      (await archive.read(tag, 0, 16, size - 16)).bytesRead !== 16
+    )
+      throw new Error('Truncated backup');
     const decipher = createDecipheriv('aes-256-gcm', key, iv);
     decipher.setAuthTag(tag);
-    await pipeline(
-      archive.createReadStream({ start: 12, end: size - 17 }),
-      decipher,
-      destination,
-    );
+    // Identify exactly the encrypted bytes that were authenticated, even if
+    // the file at the same path changes between verification and restore.
+    const digest = createHash('sha256').update(iv);
+    try {
+      await pipeline(
+        archive.createReadStream({ start: 12, end: size - 17 }),
+        async function* record(chunks) {
+          for await (const chunk of chunks) {
+            digest.update(chunk);
+            yield chunk;
+          }
+        },
+        decipher,
+        destination,
+      );
+      return digest.update(tag).digest('hex');
+    } catch {
+      throw Error('Cannot read or authenticate data. Check the archive, key and scratch space');
+    }
   } finally {
     await archive.close();
   }
 }
 
-async function unpack(work, name) {
+async function unpack(work, name, expected) {
   if (!archivePattern.test(name))
     throw new Error('Pass the archive filename, e.g. codepush-1730000000000.ncp');
   const tar = work + '/snapshot.tar';
-  await decrypt('/backups/' + name, createWriteStream(tar, { flags: 'wx' }));
+  const archiveSha256 = await decrypt(
+    '/backups/' + name,
+    createWriteStream(tar, { flags: 'wx' }),
+  );
+  if (expected && expected !== archiveSha256)
+    throw Error('Archive differs from the verified copy');
   // Authenticated in full before extracting or touching any destination.
   run(
     'tar',
@@ -176,10 +234,48 @@ async function unpack(work, name) {
     if (!(await regular(work + '/packages/' + file))) throw new Error('Invalid backup object');
   if ((await readFile(work + '/metadata', 'utf8')) !== metadata)
     throw new Error('Backup database provider or storage key mismatch');
-  await verifySnapshot(work, storageKey);
+  const result = await verifySnapshot(work, storageKey);
+  const tarBytes = (await lstat(tar)).size;
+  return {
+    ...result,
+    archiveSha256,
+    // Excludes allocation rounding, filesystem metadata and other processes.
+    scratchMinBytes: tarBytes + result.databaseBytes + result.objectBytes,
+  };
 }
 
-async function restore(work, name) {
+function checkAge({ startedAt, ...counts }, maxAge) {
+  const checkedAt = Date.now();
+  if (startedAt !== null && startedAt > checkedAt) throw Error('Backup time is in the future');
+  const ageSeconds = startedAt === null ? null : Math.ceil((checkedAt - startedAt) / 1000);
+  if (maxAge !== undefined && ageSeconds === null) throw Error('Backup age is unknown');
+  if (maxAge !== undefined && ageSeconds > maxAge) throw Error('Backup is too old');
+  return {
+    ...counts,
+    snapshotStartedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
+    checkedAt: new Date(checkedAt).toISOString(),
+    ageSeconds,
+  };
+}
+
+// A restored login or pending callback can revive access withdrawn since
+// the snapshot. Invalidate sessions only in the isolated restore, never on save.
+async function clearLocalSessions(copy) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(copy);
+  try {
+    if (
+      db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='OidcSession'").get()
+    ) {
+      db.exec('PRAGMA trusted_schema=OFF');
+      db.exec('DELETE FROM "OidcSession"');
+    }
+  } finally {
+    db.close();
+  }
+}
+
+async function restore(work, verified, maxAge, revoke) {
   if (sqlite) checkSqliteFiles(local, { restore: true });
   else if (
     run('psql', '-XAtc', "SELECT 1 FROM pg_tables WHERE schemaname='public' LIMIT 1").trim()
@@ -187,6 +283,9 @@ async function restore(work, name) {
     throw new Error('Restore requires an empty database');
   for await (const name of await objects())
     throw new Error('Restore requires an empty object prefix or directory');
+  if (sqlite) await clearLocalSessions(work + '/database');
+  // A slow destination check may have used the remaining age budget.
+  const evidence = checkAge(verified, maxAge);
   if (!bucket) await mkdir(dir, { recursive: true });
   for (const name of await readdir(work + '/packages')) {
     const from = work + '/packages/' + name;
@@ -200,7 +299,7 @@ async function restore(work, name) {
   if (sqlite) {
     checkSqliteFiles(local, { restore: true });
     await copyFile(work + '/database', local, constants.COPYFILE_EXCL);
-  } else
+  } else {
     run(
       'pg_restore',
       '--single-transaction',
@@ -211,32 +310,185 @@ async function restore(work, name) {
       pg.PGDATABASE,
       work + '/database',
     );
-  console.log('Restored', name);
+    // The target was empty. Keep the API stopped until this step succeeds.
+    run(
+      'psql',
+      '-X',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      `DO $restore$ BEGIN
+        IF to_regclass('public."OidcSession"') IS NOT NULL THEN
+          DELETE FROM public."OidcSession";
+        END IF;
+      END; $restore$;`,
+    );
+  }
+  const revokedApiKeys = revoke ? await revokeRestoredKeys() : undefined;
+  return { ...evidence, loginRequired: true, revokedApiKeys };
 }
 
-const [, , action, name] = process.argv;
-if (action === 'health') {
-  const latest = (await archives()).at(-1);
-  const age = latest ? Date.now() - Number(latest.split('-')[1].split('.')[0]) : Infinity;
-  process.exit(age <= interval * 1500 ? 0 : 1);
+const usage =
+  'Use save, schedule, health, verify <filename|latest> or restore <filename> [--max-age-seconds N] [--json]. Only restore accepts --revoke-api-keys or --match-report < verified.json';
+
+function options([action, ...args]) {
+  if (['health', 'save', 'schedule'].includes(action) && !args.length) return { action };
+  const name = args.shift();
+  const latest = action === 'verify' && name === 'latest';
+  if (!['restore', 'verify'].includes(action) || (!latest && !archivePattern.test(name)))
+    throw Error(usage);
+  let maxAge,
+    json = false;
+  let revoke = false;
+  let match = false;
+  while (args.length) {
+    const option = args.shift();
+    if (option === '--json' && !json) json = true;
+    else if (action === 'restore' && option === '--revoke-api-keys' && !revoke) revoke = true;
+    else if (action === 'restore' && option === '--match-report' && !match) match = true;
+    else if (option === '--max-age-seconds' && maxAge === undefined) {
+      const seconds = args.shift();
+      if (!/^[1-9]\d*$/.test(seconds) || !Number.isSafeInteger(Number(seconds)))
+        throw Error(usage);
+      maxAge = Number(seconds);
+    } else throw Error(usage);
+  }
+  return { action, name, json, maxAge, revoke, match };
 }
-if (!['save', 'schedule', 'restore', 'verify'].includes(action))
-  throw new Error('Use save, schedule, verify <filename> or restore <filename>');
-do {
+
+// Only the digest identifies the expected archive. Authentication, provider,
+// inventory and age are checked again, independently of fields in the report.
+async function readVerifiedDigest() {
+  const invalid = 'Pass a trusted successful backup verify --json report on stdin';
+  if (process.stdin.isTTY) throw Error(invalid);
+  const parts = [];
+  let size = 0;
+  for await (const bytes of process.stdin) {
+    size += bytes.length;
+    if (size > 16384) throw Error(invalid);
+    parts.push(bytes);
+  }
+  try {
+    const report = JSON.parse(Buffer.concat(parts).toString('utf8'));
+    if (
+      report.ok === true &&
+      report.action === 'verify' &&
+      report.provider === (sqlite ? 'sqlite' : 'postgresql') &&
+      typeof report.archiveSha256 === 'string' &&
+      /^[a-f0-9]{64}$/.test(report.archiveSha256)
+    )
+      return report.archiveSha256;
+  } catch {
+    // The supplied JSON can contain secrets. Report a fixed error only.
+  }
+  throw Error(invalid);
+}
+
+// This inexpensive probe checks scheduling only. Full verification authenticates
+// the encrypted inventory and checks the snapshot time inside it.
+async function scheduled() {
+  const latest = await latestArchive();
+  const age = Date.now() - archiveTime(latest);
+  const stat = await lstat('/backups/' + latest);
+  return age >= 0 && age <= interval * 1500 && stat.isFile() && stat.size > 28;
+}
+
+async function job({ action, name, json, maxAge, revoke, match }) {
+  if (action === 'health') {
+    if (!(await scheduled())) process.exitCode = 1;
+    return;
+  }
+  const start = performance.now();
   const work = await mkdtemp('/tmp/codepush-');
   try {
-    if (action === 'restore' || action === 'verify') {
-      await unpack(work, name);
-      if (action === 'restore') await restore(work, name);
-      else console.log('Verified', name);
-    } else await save(work);
-  } catch (error) {
-    console.error('Backup job failed:', error.message);
-    if (action !== 'schedule') process.exitCode = 1;
+    if (action === 'schedule' || action === 'save') return await save(work);
+    if (action === 'verify' && name === 'latest') name = await latestArchive();
+    const expected = match ? await readVerifiedDigest() : undefined;
+    const verified = await unpack(work, name, expected);
+    const check = checkAge(verified, maxAge);
+    const result = action === 'restore' ? await restore(work, verified, maxAge, revoke) : check;
+    if (json)
+      console.log(
+        JSON.stringify({
+          ok: true,
+          action,
+          provider: sqlite ? 'sqlite' : 'postgresql',
+          ...(match && { matched: true }),
+          ...result,
+          elapsedMs: Math.round(performance.now() - start),
+        }),
+      );
+    else {
+      console.log(action === 'restore' ? 'Restored' : 'Verified', name);
+      console.log('Snapshot age at check (seconds)', result.ageSeconds ?? 'unknown');
+      if (revoke)
+        console.log('Revoked issued API keys on the restored copy', result.revokedApiKeys);
+    }
   } finally {
     await rm(work, { recursive: true, force: true });
   }
-  if (action !== 'schedule') break;
-  await sleep(interval * 1000);
-} while (true);
-bucket?.close();
+}
+
+// File, object store, database and archive errors can contain private paths,
+// object names or SQL. Only fixed messages may cross this boundary.
+const errors = new Map([
+  [usage, 'usage'],
+  ['No regular backup at the latest archive name', 'missing_archive'],
+  ['Pass a trusted successful backup verify --json report on stdin', 'report_invalid'],
+  ['Archive differs from the verified copy', 'archive_changed'],
+  ['Backup age is unknown', 'age_unknown'],
+  ['Backup is too old', 'expired'],
+  ['Backup time is in the future', 'clock_skew'],
+  ['Invalid backup time', 'invalid_time'],
+  ['Restore requires an empty database', 'database_not_empty'],
+  ['Restore requires an empty database without sidecars', 'database_not_empty'],
+  ['Restore requires an empty object prefix or directory', 'storage_not_empty'],
+  ['Backup database provider or storage key mismatch', 'profile_mismatch'],
+  ['Archive command failed', 'archive_failed'],
+  ['PostgreSQL command failed', 'postgres_failed'],
+  ['Truncated backup', 'truncated'],
+  ['Invalid backup entry', 'entry_invalid'],
+  ['Invalid backup object', 'object_invalid'],
+  ['package blob not found', 'object_missing'],
+  [
+    'Cannot read or authenticate data. Check the archive, key and scratch space',
+    'archive_unreadable',
+  ],
+  ['Invalid backup inventory', 'inventory_invalid'],
+  ['Incomplete backup inventory', 'inventory_invalid'],
+  ['Database digest mismatch', 'inventory_invalid'],
+  ['Object digest mismatch', 'inventory_invalid'],
+  ['Unsealed backup object', 'object_invalid'],
+  ['Use a private SQLite directory owned by the container user', 'database_permissions'],
+  ['SQLite requires private regular files without links', 'database_permissions'],
+  ['SQLite journal without a database. Recover a verified backup', 'database_incomplete'],
+]);
+
+function reportError(error, json) {
+  const reason = errors.get(error?.message);
+  if (json) console.log(JSON.stringify({ ok: false, error: reason ?? 'backup_failed' }));
+  else
+    console.error(
+      'Backup job failed:',
+      reason ? error.message : 'Check the backup, keys, access and disk capacity.',
+    );
+}
+
+try {
+  const command = options(process.argv.slice(2));
+  if (command.action === 'schedule') {
+    while (true) {
+      try {
+        await job(command);
+      } catch (error) {
+        reportError(error, false);
+      }
+      await sleep(interval * 1000);
+    }
+  } else await job(command);
+} catch (error) {
+  reportError(error, process.argv.includes('--json'));
+  process.exitCode = 1;
+} finally {
+  bucket?.close();
+}

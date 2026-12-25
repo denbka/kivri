@@ -97,3 +97,106 @@ tests:
       - eval_time: 30s
         alertname: CodePushNotificationFailed
         exp_alerts: []
+  - interval: 15s
+    input_series:
+      - series: 'codepush_storage_last_event_timestamp_seconds{event="failovers"}'
+        values: '0 12+0x24'
+      - series: 'codepush_storage_last_event_timestamp_seconds{event="unavailable"}'
+        values: '0 0 25+0x24'
+      - series: 'codepush_storage_last_event_timestamp_seconds{event="writeErrors"}'
+        values: '0 0 27+0x24'
+      - series: 'codepush_storage_last_event_timestamp_seconds{event="replicationErrors"}'
+        values: '0 0 30+0x24'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: CodePushStorageFailover
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: CodePushStorageFailover
+        exp_alerts:
+          - exp_labels: { severity: warning, event: failovers }
+            exp_annotations:
+              summary: Storage served a verified replica in the last five minutes
+      - eval_time: 15s
+        alertname: CodePushStorageFailure
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: CodePushStorageFailure
+        exp_alerts:
+          - exp_labels: { severity: critical, event: unavailable }
+            exp_annotations:
+              summary: Storage read or write failed in the last five minutes (unavailable)
+          - exp_labels: { severity: critical, event: writeErrors }
+            exp_annotations:
+              summary: Storage read or write failed in the last five minutes (writeErrors)
+          - exp_labels: { severity: critical, event: replicationErrors }
+            exp_annotations:
+              summary: Storage read or write failed in the last five minutes (replicationErrors)
+      - eval_time: 5m15s
+        alertname: CodePushStorageFailover
+        exp_alerts: []
+      - eval_time: 5m30s
+        alertname: CodePushStorageFailure
+        exp_alerts: []
+
+  - interval: 15s
+    input_series:
+      - series: 'codepush_server_time_seconds{instance="ahead"}'
+        values: '21+15x4 75+15x2'
+      - series: 'codepush_server_time_seconds{instance="behind"}'
+        values: '-25+15x4 75+15x2'
+      - series: 'codepush_server_time_seconds{instance="boundary"}'
+        values: '20+15x6'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: CodePushClockSkew
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: CodePushClockSkew
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: ahead }
+            exp_annotations:
+              summary: Check UTC on API and collector before signed delivery
+          - exp_labels: { severity: warning, instance: behind }
+            exp_annotations:
+              summary: Check UTC on API and collector before signed delivery
+      - eval_time: 75s
+        alertname: CodePushClockSkew
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'codepush_device_response_bytes_sum{operation="resolve",instance="first"}'
+        values: '0+60000x15'
+      - series: 'codepush_device_response_bytes_count{operation="resolve",instance="first"}'
+        values: '0+60x15'
+      - series: 'codepush_device_response_bytes_sum{operation="resolve",instance="second"}'
+        values: '0+30000x15'
+      - series: 'codepush_device_response_bytes_count{operation="resolve",instance="second"}'
+        values: '0+15x15'
+      - series: 'codepush_device_response_bytes_sum{operation="chunk"}'
+        values: '0+240000x15'
+      - series: 'codepush_device_response_bytes_count{operation="chunk"}'
+        values: '0+2x15'
+      - series: 'codepush_device_response_bytes_sum{operation="events"}'
+        values: '0x15'
+      - series: 'codepush_device_response_bytes_count{operation="events"}'
+        values: '0x15'
+      - series: 'codepush_device_unmeasured_responses_total{operation="resolve"}'
+        values: '0+1x15'
+    promql_expr_test:
+      - expr: 'sum by (operation) (rate(codepush_device_response_bytes_sum[5m]))'
+        eval_time: 15m
+        exp_samples:
+          - { labels: '{operation="resolve"}', value: 1500 }
+          - { labels: '{operation="chunk"}', value: 4000 }
+          - { labels: '{operation="events"}', value: 0 }
+      - expr: 'sum by (operation) (rate(codepush_device_response_bytes_sum[5m])) / (sum by (operation) (rate(codepush_device_response_bytes_count[5m])) > 0)'
+        eval_time: 15m
+        exp_samples:
+          - { labels: '{operation="resolve"}', value: 1200 }
+          - { labels: '{operation="chunk"}', value: 120000 }
+      - expr: 'sum(increase(codepush_device_unmeasured_responses_total[15m]))'
+        eval_time: 15m
+        exp_samples:
+          - { labels: '{}', value: 15 }

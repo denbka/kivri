@@ -27,6 +27,12 @@ upstream=$(docker run --rm -d -p 127.0.0.1::443 node:22.24.0-trixie-slim@sha256:
     let body="";
     for await(const part of req) body+=part;
     const h=req.headers;
+    res.setHeader("Set-Cookie","check=synthetic-only");
+    res.setHeader("Refresh","0; url=https://example.invalid/");
+    if(req.url==="/device/resolve" && /^30[0123578]$/.test(body)){
+      res.writeHead(Number(body), {Location:"https://example.invalid/"});
+      return res.end();
+    }
     if(h.authorization || h.cookie || h["x-now-session"] || h["x-forwarded-proto"]!=="https" ||
        (req.method==="POST" && (h["content-type"]!=="application/json" || body!=="{}"))) res.statusCode=400;
     res.end("fixture");
@@ -54,7 +60,12 @@ expect() {
 
 sleep 1
 chunk=/device/chunks/$(printf '%064d' 0)
-expect 200 /device/resolve -d '{}'
+expect 200 /device/resolve -d '{}' -D "$tmp/headers"
+if grep -Eiq '^(Set-Cookie|Refresh|Location):' "$tmp/headers"; then exit 1; fi
+for code in 300 301 302 303 305 307 308; do
+  expect 502 /device/resolve -d "$code" -D "$tmp/headers"
+  if grep -Eiq '^(Set-Cookie|Refresh|Location):' "$tmp/headers"; then exit 1; fi
+done
 expect 200 /device/events -d '{}'
 expect 200 "$chunk"
 for path in / /health /metrics /management/me /auth/oidc /device/resolve /device/events /device/chunks/short; do
@@ -74,4 +85,4 @@ for i in $(seq 1 50); do
 done
 test "$limit" = 1
 test -z "$(docker logs "$proxy" 2>&1)"
-echo 'TLS, routing, header filtering, size and rate limits and log suppression passed'
+echo 'TLS, routing, header filtering, redirect rejection, size and rate limits and log suppression passed'

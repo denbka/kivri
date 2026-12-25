@@ -22,6 +22,53 @@ afterEach(() => {
 });
 
 describe('private object storage', () => {
+  it('only indexes a bounded number of overlapping chunk reads', async () => {
+    const store = new StorageService();
+    const read = jest.spyOn(store, 'read').mockResolvedValue(Buffer.alloc(1));
+    try {
+      const first = Array.from({ length: 256 }, (_, i) => store.readChunk(String(i)));
+      await Promise.all([
+        ...first,
+        store.readChunk('0'),
+        store.readChunk('next'),
+        store.readChunk('next'),
+      ]);
+      expect(read).toHaveBeenCalledTimes(258);
+      expect(store.stats.sharedChunkReads).toBe(1);
+      await Promise.all([store.readChunk('next'), store.readChunk('next')]);
+      expect(read).toHaveBeenCalledTimes(259);
+    } finally {
+      store.onModuleDestroy();
+    }
+  });
+
+  it('forgets failed reads and never merges different blobs or archive reads', async () => {
+    const store = new StorageService();
+    const bytes = randomBytes(32);
+    const read = jest
+      .spyOn(store, 'read')
+      .mockResolvedValue(bytes)
+      .mockRejectedValueOnce(Error('storage unavailable'));
+    try {
+      const burst = await Promise.allSettled([
+        store.readChunk('a'),
+        store.readChunk('a'),
+        store.readChunk('b'),
+        store.read('a'),
+      ]);
+      expect(burst.map((r) => r.status)).toEqual([
+        'rejected',
+        'rejected',
+        'fulfilled',
+        'fulfilled',
+      ]);
+      expect(read).toHaveBeenCalledTimes(3);
+      await expect(store.readChunk('a')).resolves.toEqual(bytes);
+      expect(read).toHaveBeenCalledTimes(4);
+    } finally {
+      store.onModuleDestroy();
+    }
+  });
   it('requires an encryption key and refuses cleartext endpoints in strict mode', () => {
     process.env.STORAGE_ENCRYPTION_KEY = '';
     expect(() => new StorageService()).toThrow('STORAGE_ENCRYPTION_KEY');
@@ -40,6 +87,7 @@ describe('private object storage', () => {
     });
     jest.spyOn(Bucket.prototype, 'get').mockImplementation(async (name) => blobs.get(name)!);
     const store = new StorageService();
+    expect(store.lastEvent.unavailable).toBe(0);
     const bytes = randomBytes(256);
     const id = await store.save(bytes);
     const sealed = blobs.get(id + '.zip')!;
@@ -52,6 +100,12 @@ describe('private object storage', () => {
     sealed[sealed.length - 1] ^= 1;
     blobs.set(id + '.zip', sealed);
     await expect(store.read(id)).rejects.toThrow(InternalServerErrorException);
+    expect(store.stats.unavailable).toBe(3);
+    expect(store.lastEvent.unavailable).toBeGreaterThan(0);
+    jest.spyOn(Bucket.prototype, 'put').mockRejectedValueOnce(new Error('Unavailable'));
+    await expect(store.save(bytes)).rejects.toThrow('Unavailable');
+    expect(store.stats.writeErrors).toBe(1);
+    expect(store.lastEvent.writeErrors).toBeGreaterThan(0);
     store.onModuleDestroy();
   });
 });
@@ -88,14 +142,18 @@ describe('metrics', () => {
     const token = randomBytes(32).toString('hex');
     const url = await start(token);
     expect((await fetch(url)).status).toBe(401);
+    const before = Date.now();
     const response = await fetch(url, { headers: { authorization: 'Bearer ' + token } });
     expect(response.status).toBe(200);
     const report = await response.text();
     expect(report).toContain('codepush_reports_15m{status="DeploymentFailed"} 4');
     expect(report).toContain('codepush_auto_stops_15m 1');
+    const sample = Number(report.match(/^codepush_server_time_seconds ([\d.]+)$/m)?.[1]);
+    expect(sample).toBeGreaterThanOrEqual(before / 1000);
+    expect(sample).toBeLessThanOrEqual(Date.now() / 1000);
     expect(report).toContain('codepush_delivery_failed{channel="webhook"} 2');
     expect(report).toMatch(/codepush_delivery_oldest_seconds\{channel="webhook"\} 6/);
-    for (const event of ['failovers', 'unavailable', 'replicationErrors']) {
+    for (const event of ['failovers', 'unavailable', 'replicationErrors', 'sharedChunkReads']) {
       expect(report).toContain(`codepush_storage_events{event="${event}"} 0`);
     }
     expect(report).not.toContain(token);

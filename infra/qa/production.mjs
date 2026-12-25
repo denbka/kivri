@@ -2,7 +2,7 @@
 // No endpoint or credential overrides: both projects and all keys are disposable.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import {
   cpSync,
   existsSync,
@@ -16,7 +16,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { exercise } from './workload.mjs';
+import { afterLocalCommands, exercise } from './workload.mjs';
+import { previousBuild } from './upgrade-source.mjs';
+import { exportImages } from './export-images.mjs';
+import { version } from '../../scripts/images.mjs';
+import { capacityStats, trafficStats } from './capacity-stats.mjs';
 import { inspectImages, inventoryOptions } from './image-inventory.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -28,19 +32,57 @@ if (process.env.DOCKER_DEFAULT_PLATFORM) {
 }
 const args = new Set(process.argv.slice(2));
 const inventory = inventoryOptions(args);
+const portable = args.delete('--export-images');
+if (portable)
+  assert(
+    inventory?.sbom && inventory.readelf && args.has('--restricted'),
+    'Use --export-images with --console --restricted --inventory=DIR --sbom --readelf=PATH',
+  );
 const study = args.has('--sqlite-study');
+const upgrade = args.delete('--upgrade-from-030');
+if (upgrade)
+  assert(
+    args.has('--restricted') &&
+      !study &&
+      !inventory &&
+      !args.has('--capacity') &&
+      !args.has('--capacity-smoke'),
+    'Use --upgrade-from-030 with --restricted on its own or with --console.',
+  );
+const capacitySeconds = args.has('--capacity') ? 900 : args.has('--capacity-smoke') ? 8 : 0;
+const replica = args.delete('--capacity-replica');
+const selected = [...args].find((arg) => arg.startsWith('--capacity-case='));
+if (replica)
+  assert(
+    capacitySeconds && args.has('--restricted') && !selected,
+    'Add --capacity-replica only to --restricted --capacity or --restricted --capacity-smoke.',
+  );
+if (selected) {
+  assert(
+    capacitySeconds && /^--capacity-case=(current|patch|blocks)-(50|100)$/.test(selected),
+    'Use --capacity or --capacity-smoke with one --capacity-case=current-50, current-100, patch-50, patch-100, blocks-50 or blocks-100.',
+  );
+  args.delete(selected);
+}
 const withConsole = args.has('--console');
 const restricted = args.has('--restricted');
 assert(
-  [...args].every((a) => ['--sqlite-study', '--console', '--restricted'].includes(a)) &&
+  [...args].every((a) =>
+    ['--sqlite-study', '--console', '--restricted', '--capacity', '--capacity-smoke'].includes(a),
+  ) &&
     !(study && (withConsole || restricted)) &&
+    !(
+      capacitySeconds &&
+      (study || withConsole || (args.has('--capacity') && args.has('--capacity-smoke')))
+    ) &&
     (!inventory || withConsole),
-  'Usage: node infra/qa/production.mjs [--sqlite-study | --console --restricted [--inventory=DIR [--sbom] [--readelf=PATH]]]',
+  'Usage: node infra/qa/production.mjs [--sqlite-study | --upgrade-from-030 --restricted | --capacity --restricted | --capacity-smoke --restricted | --console --restricted [--inventory=DIR [--sbom] [--readelf=PATH] [--export-images]]]',
 );
 if (restricted) assert(process.getuid?.() && process.getgid?.(), 'Use a non-root Unix account');
 if (inventory) mkdirSync(inventory.path, { mode: 0o700 });
 const secret = () => randomBytes(32).toString('hex');
 const name = 'nowqa' + secret().slice(0, 12);
+const prefix = 'kivri:' + (portable ? version + '-' + name.slice(5) : name) + '-';
 const docker = (args, env = {}, input) => {
   const result = spawnSync('docker', args, {
     cwd: context,
@@ -73,9 +115,11 @@ const cert = join(scratch, 'objects.crt');
 const config = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const settings = {
   ADMIN_ACCESS_KEY: secret(),
+  METRICS_TOKEN: secret(),
   STORAGE_ENCRYPTION_KEY: secret(),
   BACKUP_ENCRYPTION_KEY: secret(),
   BACKUP_KEEP: '1',
+  BACKUP_INTERVAL_SECONDS: '43200',
   STRICT_DELIVERY: 'true',
   REQUIRE_SIGNED_CONFIG: 'true',
   REQUIRE_SETTING_REVIEW: 'true',
@@ -110,7 +154,7 @@ function setup() {
   ]);
   assert.match(endpoint, /^(unix|npipe):\/\//, 'Requires a local Docker daemon');
   // Copy only build inputs, never the operator's data, Compose overrides or .env.
-  for (const file of [
+  const inputs = [
     'LICENSE',
     'package.json',
     'package-lock.json',
@@ -143,8 +187,10 @@ function setup() {
     'docker-compose.yml',
     'docker-compose.postgres.yml',
     'docker-compose.restricted.yml',
-  ])
-    cpSync(join(root, file), join(context, file), { recursive: true });
+  ];
+  for (const file of inputs) cpSync(join(root, file), join(context, file), { recursive: true });
+  if (upgrade)
+    previousBuild(process.env.KIVRI_SOURCE_REPOSITORY || root, context, scratch, inputs);
   writeFileSync(empty, '');
   if (study) {
     writeFileSync(join(context, 'volumes.json'), JSON.stringify({ volumes: { qa_sqlite: {} } }));
@@ -229,10 +275,12 @@ function setup() {
   );
 }
 
-function createProject(mode, recovered) {
+function createProject(mode, recovered, revoke = false) {
   const pg = mode === 'postgres';
-  const id = name + mode + (recovered ? 'restore' : 'source');
-  const tag = 'kivri:' + name + '-' + mode;
+  const id = name + mode + (revoke ? 'quarantine' : recovered ? 'restore' : 'source');
+  const previous = upgrade && !recovered;
+  const currentTag = prefix + mode;
+  const tag = currentTag + (previous ? '-previous' : '');
   const env = {
     ...settings,
     ...(mode !== 'sqlite-volume' && process.getuid?.() && process.getgid?.()
@@ -243,11 +291,11 @@ function createProject(mode, recovered) {
     BACKUP_DIR: join(scratch, mode + '-backup'),
     CODEPUSH_IMAGE: tag,
     ADMIN_PORT: '0',
-    VITE_DOCS_URL: 'https://docs.example.invalid',
-    ADMIN_IMAGE: 'kivri:' + name + '-admin',
+    VITE_DOCS_URL: portable ? '' : 'https://docs.example.invalid',
+    ADMIN_IMAGE: prefix + 'admin',
     CODEPUSH_PG_IMAGE: tag,
-    CODEPUSH_DATABASE_IMAGE: 'kivri:' + name + '-database',
-    BACKUP_IMAGE: 'kivri:' + name + '-backup-' + mode,
+    CODEPUSH_DATABASE_IMAGE: prefix + 'database',
+    BACKUP_IMAGE: prefix + 'backup-' + mode + (previous ? '-previous' : ''),
   };
   if (mode !== 'sqlite-volume') mkdirSync(env.DATA_DIR);
   mkdirSync(env.BACKUP_DIR, { recursive: true });
@@ -255,8 +303,13 @@ function createProject(mode, recovered) {
   if (pg) files.push('-f', 'docker-compose.postgres.yml', '-f', 'objects.json');
   if (restricted) files.push('-f', 'docker-compose.restricted.yml');
   if (mode === 'sqlite-volume') files.push('-f', 'volumes.json');
-  const compose = (args, input) =>
-    docker(['compose', '--env-file', empty, '-p', id, ...files, ...args], env, input);
+  if (previous) files.push('-f', 'previous.json');
+  const compose = (args, input, checkWithCurrent = false) => {
+    const images = checkWithCurrent
+      ? { ...env, CODEPUSH_IMAGE: currentTag, CODEPUSH_PG_IMAGE: currentTag }
+      : env;
+    return docker(['compose', '--env-file', empty, '-p', id, ...files, ...args], images, input);
+  };
   // Compose can emit BuildKit progress on stdout for multi-platform images.
   const once = ['run', '-T', '--rm', '--no-deps', '--quiet-build', '--pull', 'never'];
   // Check effective kernel state, including the backup command that runs only once.
@@ -344,12 +397,16 @@ function createProject(mode, recovered) {
 
   const project = {
     id,
-
+    previous,
+    version: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version,
+    stop() {
+      compose(['stop', '-t', '5', 'codepush']);
+    },
     build() {
       images.add(tag);
       images.add(env.BACKUP_IMAGE);
-      if (pg) images.add(env.CODEPUSH_DATABASE_IMAGE);
-      compose(['build', 'codepush', 'backup', ...(pg ? ['postgres'] : [])]);
+      if (pg && !previous) images.add(env.CODEPUSH_DATABASE_IMAGE);
+      compose(['build', 'codepush', 'backup', ...(pg && !previous ? ['postgres'] : [])]);
       if (withConsole && !images.has(env.ADMIN_IMAGE)) {
         images.add(env.ADMIN_IMAGE);
         compose(['build', 'admin']);
@@ -380,7 +437,7 @@ function createProject(mode, recovered) {
       });
       assert(response.ok, 'Could not create fixture viewer');
       const { token } = await response.json();
-      await verifyConsole(origin, token);
+      await verifyConsole(origin, token, { portable });
       console.error(
         'Console headers, scoped sign-in, modules, settings and release history passed',
       );
@@ -406,23 +463,81 @@ function createProject(mode, recovered) {
       return 'http://' + address;
     },
 
+    async capacityStats(origin) {
+      const state = capacityStats(compose);
+      const lines = await this.metricLines(origin);
+      const read = this.storageSample(lines);
+      return {
+        ...state,
+        traffic: trafficStats(lines),
+        sharedChunkReads: read('sharedChunkReads'),
+        failovers: read('failovers'),
+        lastFailover: read('failovers', true),
+        unavailable: read('unavailable'),
+        lastUnavailable: read('unavailable', true),
+      };
+    },
+    async storageEvents(origin, event) {
+      if (!pg) return null;
+      const read = await this.storageMetrics(origin);
+      return read(event);
+    },
+    async storageMetrics(origin) {
+      return this.storageSample(await this.metricLines(origin));
+    },
+    async metricLines(origin) {
+      assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+      await afterLocalCommands();
+      const response = await fetch(origin + '/metrics', {
+        redirect: 'error',
+        headers: { authorization: 'Bearer ' + env.METRICS_TOKEN, connection: 'close' },
+        signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(response.status, 200);
+      return (await response.text()).split('\n');
+    },
+    storageSample(lines) {
+      return (event, last = false) => {
+        assert(['failovers', 'sharedChunkReads', 'unavailable'].includes(event));
+        const gauge = last ? 'last_event_timestamp_seconds' : 'events';
+        const prefix = 'codepush_storage_' + gauge + '{event="' + event + '"} ';
+        const value = lines.find((line) => line.startsWith(prefix));
+        const count = Number(value?.slice(prefix.length));
+        assert(Number.isSafeInteger(count) && count >= 0);
+        return count;
+      };
+    },
+
     async readThroughReplica(launch) {
       if (!pg) return launch();
-      compose(['stop', '-t', '2', 'objects']);
+      return this.withoutStorage(['objects'], launch);
+    },
+    async withoutStorage(stores, launch) {
+      assert(pg && stores.length && stores.every((name) => ['objects', 'mirror'].includes(name)));
+      compose(['stop', '-t', '2', ...stores]);
       try {
+        await afterLocalCommands();
         return await launch();
       } finally {
-        compose(['up', '--wait', '-d', '--wait-timeout', '90', 'objects']);
+        compose(['up', '--wait', '-d', '--wait-timeout', '90', ...stores]);
         // Compose reports running before the HTTPS endpoint is ready to serve.
         compose(
-          ['exec', '-T', 'codepush', 'node', '-', 'probe'],
+          [...once, 'codepush', 'node', '-', 'probe'],
           readFileSync(new URL('./bucket.cjs', import.meta.url)),
         );
       }
     },
     verifyStorage() {
       const run = (command) =>
-        JSON.parse(compose(['exec', '-T', 'codepush', 'node', 'dist/infra/storage.js', command]));
+        JSON.parse(
+          compose([
+            ...(recovered ? once : ['exec', '-T']),
+            'codepush',
+            'node',
+            'dist/infra/storage.js',
+            command,
+          ]),
+        );
       if (pg && recovered) {
         const repaired = run('repair');
         assert(repaired.repaired > 0 && repaired.repaired === repaired.checked);
@@ -438,6 +553,37 @@ function createProject(mode, recovered) {
         assert.equal(run('repair').repaired, 1);
         assert(run('check').ok);
       }
+    },
+    sessions(seed = false) {
+      compose(
+        [...once, '-e', 'QA_PROJECT=' + id, 'codepush', 'node', '-', seed ? 'seed' : 'verify'],
+        readFileSync(new URL('./restore-sessions.cjs', import.meta.url)),
+      );
+    },
+    state(source) {
+      const flag = revoke ? '--compare-revoked' : '--compare';
+      const report = JSON.parse(
+        compose(
+          [
+            ...once,
+            'codepush',
+            'node',
+            'dist/infra/storage.js',
+            'check',
+            source ? flag : '--state',
+          ],
+          source && JSON.stringify(source),
+          true,
+        ),
+      );
+      assert(report.ok && report.checked > 2);
+      if (source) assert.deepEqual(report.changed, []);
+      else {
+        assert.equal(report.state.groups.releases.count, 4);
+        assert.equal(report.state.groups.decisions.count, 12);
+        assert(report.state.groups.access.count >= 2);
+      }
+      return report;
     },
     inspect() {
       return JSON.parse(
@@ -455,7 +601,50 @@ function createProject(mode, recovered) {
       );
       assert.equal(names.length, 1);
       const file = names[0];
+      compose([...once, 'backup', 'health']);
       assert.match(compose([...once, 'backup', 'verify', file]), /Verified/);
+      if (previous) return { file };
+      const report = JSON.parse(
+        compose([...once, 'backup', 'verify', 'latest', '--max-age-seconds', '900', '--json']),
+      );
+      assert(report.ok && report.inventory && report.action === 'verify');
+      assert.equal(
+        report.archiveSha256,
+        createHash('sha256')
+          .update(readFileSync(join(env.BACKUP_DIR, file)))
+          .digest('hex'),
+      );
+      assert.equal(report.provider, pg ? 'postgresql' : 'sqlite');
+      assert(report.objects > 2 && report.databaseBytes > 0 && report.objectBytes > 0);
+      assert.equal(
+        report.ageSeconds,
+        Math.ceil((Date.parse(report.checkedAt) - Date.parse(report.snapshotStartedAt)) / 1000),
+      );
+      assert(!JSON.stringify(report).includes(file));
+      assert(report.scratchMinBytes >= 2 * (report.databaseBytes + report.objectBytes));
+      const reportFile = join(scratch, id + '-verified.json');
+      writeFileSync(reportFile, JSON.stringify(report), { mode: 0o600, flag: 'wx' });
+      const guard = spawnSync(
+        process.execPath,
+        [
+          join(root, 'scripts/production-check.mjs'),
+          '--json',
+          '--backup-report',
+          reportFile,
+          '--rpo-seconds',
+          '86400',
+          ...(pg ? ['--bundled-postgres'] : []),
+          ...(restricted ? ['--restricted'] : []),
+        ],
+        {
+          encoding: 'utf8',
+          env: { ...env, AWS_REGION: 'us-east-1', GRAFANA_ADMIN_PASSWORD: secret() },
+        },
+      );
+      const result = JSON.parse(guard.stdout);
+      assert(result.ok && guard.status === 0, result.errors.join(', '));
+      assert.equal(result.backup.scratchMinBytes, report.scratchMinBytes);
+      assert(result.backup.ageSeconds >= report.ageSeconds);
       if (!pg) {
         compose(
           [...once, '--entrypoint', 'node', 'backup', '-', file],
@@ -463,7 +652,7 @@ function createProject(mode, recovered) {
         );
         const move = (action) =>
           compose(
-            ['exec', '-T', '-e', 'QA_PROJECT=' + id, 'codepush', 'node', '-', action],
+            [...once, '-e', 'QA_PROJECT=' + id, 'codepush', 'node', '-', action],
             readFileSync(new URL('./backup-object.cjs', import.meta.url)),
           );
         move('hold');
@@ -474,11 +663,11 @@ function createProject(mode, recovered) {
           move('return');
         }
       }
-      return file;
+      return { file, report };
     },
 
-    badArchive(archive) {
-      const bad = 'codepush-1730000000000.ncp';
+    badArchive({ file: archive }) {
+      const bad = 'codepush-' + (Number(archive.slice(9, 22)) + 1) + '.ncp';
       const path = join(env.BACKUP_DIR, bad);
       const bytes = readFileSync(join(env.BACKUP_DIR, archive));
       bytes[bytes.length - 1] ^= 1;
@@ -487,12 +676,95 @@ function createProject(mode, recovered) {
         for (const command of ['verify', 'restore']) {
           assert.throws(() => compose([...once, 'backup', command, bad]), /authenticate data/);
         }
+        assert.throws(
+          () => compose([...once, 'backup', 'verify', 'latest']),
+          /authenticate data/,
+        );
+        assert.throws(
+          () => compose([...once, 'backup', 'restore', 'latest']),
+          /Only restore accepts/,
+        );
       } finally {
         rmSync(path);
       }
     },
-    restore(archive) {
-      compose([...once, 'backup', 'restore', archive]);
+    restore({ file, report }) {
+      const limit = ['--max-age-seconds', '900'];
+      assert.throws(
+        () => compose([...once, 'backup', 'verify', file, '--revoke-api-keys']),
+        /Only restore accepts/,
+      );
+      if (upgrade) {
+        for (const action of ['verify', 'restore'])
+          assert.throws(
+            () => compose([...once, 'backup', action, file, ...limit]),
+            /Backup age is unknown/,
+          );
+        report = JSON.parse(compose([...once, 'backup', 'verify', file, '--json']));
+        assert(
+          report.ok &&
+            report.inventory &&
+            report.ageSeconds === null &&
+            report.snapshotStartedAt === null,
+        );
+      }
+      const restoreWithReport = [...once, 'backup', 'restore', file, '--match-report'];
+      assert.throws(
+        () =>
+          compose(
+            restoreWithReport,
+            JSON.stringify({ ...report, archiveSha256: '0'.repeat(64) }),
+          ),
+        /differs from the verified copy/,
+      );
+      assert.throws(
+        () => compose(restoreWithReport, JSON.stringify({ ...report, action: 'restore' })),
+        /trusted successful backup/,
+      );
+      const result = JSON.parse(
+        compose(
+          [
+            ...restoreWithReport,
+            '--json',
+            ...(upgrade ? [] : limit),
+            ...(revoke ? ['--revoke-api-keys'] : []),
+          ],
+          JSON.stringify(report),
+        ),
+      );
+      assert(result.matched && result.archiveSha256 === report.archiveSha256);
+      if (revoke) assert(result.revokedApiKeys > 0);
+      else assert(!Object.hasOwn(result, 'revokedApiKeys'));
+      assert.throws(
+        () => compose([...once, 'backup', 'restore', file, '--revoke-api-keys']),
+        /empty database/,
+      );
+      assert(
+        result.ok &&
+          result.action === 'restore' &&
+          result.loginRequired === true &&
+          (upgrade ? result.ageSeconds === null : result.ageSeconds >= report.ageSeconds),
+      );
+      for (const field of [
+        'provider',
+        'snapshotStartedAt',
+        'inventory',
+        'objects',
+        'objectBytes',
+        'databaseBytes',
+        'scratchMinBytes',
+      ])
+        assert.equal(result[field], report[field]);
+      return {
+        ageSeconds: result.ageSeconds,
+        databaseBytes: result.databaseBytes,
+        objects: result.objects,
+        objectBytes: result.objectBytes,
+        scratchMinBytes: report.scratchMinBytes,
+        verifyMs: report.elapsedMs,
+        importMs: result.elapsedMs,
+        revokedApiKeys: result.revokedApiKeys,
+      };
     },
 
     cleanup() {
@@ -505,10 +777,12 @@ function createProject(mode, recovered) {
 
 try {
   setup();
-  for (const mode of ['sqlite', study ? 'sqlite-volume' : 'postgres']) {
+  const modes = capacitySeconds ? ['postgres'] : ['sqlite', study ? 'sqlite-volume' : 'postgres'];
+  for (const mode of modes) {
     console.error('Building and testing', mode, 'in', name);
     const source = createProject(mode, false),
       target = createProject(mode, true);
+    if (upgrade) target.build();
     source.build();
     source.prepare();
     const dir = join(scratch, mode + '-fixture');
@@ -519,18 +793,34 @@ try {
       dir,
       settings.ADMIN_ACCESS_KEY,
       config.publicKey,
+      capacitySeconds
+        ? {
+            seconds: capacitySeconds,
+            replica,
+            selected: replica ? 'blocks-100' : selected?.split('=')[1],
+          }
+        : undefined,
+      restricted && !capacitySeconds ? createProject(mode, true, true) : undefined,
     );
     console.log(JSON.stringify({ mode, ...report }));
   }
-  if (inventory) inspectImages(docker, images, 'kivri:' + name + '-', inventory);
+  if (inventory) inspectImages(docker, images, prefix, inventory);
+  if (portable) await exportImages(docker, inventory, scratch, prefix);
 } finally {
   let failed = false;
   for (const project of projects.reverse()) {
     try {
       project.cleanup();
     } catch {
-      failed = true;
-      console.error('Check temporary project', project.id);
+      // Docker Desktop can still be waking up. Only retry destruction of
+      // this same disposable Compose project, never a measurement.
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        project.cleanup();
+      } catch {
+        failed = true;
+        console.error('Check temporary project', project.id);
+      }
     }
   }
   for (const tag of images) {

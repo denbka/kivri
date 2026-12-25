@@ -3,31 +3,32 @@ title: Установка сервера
 description: Запустите API и Console через Docker Compose и оцените ресурсы.
 ---
 
+import Estimate from '../../../../components/Estimate.astro';
+
 ## Локальная установка [#minimal-local-setup]
 
-Для новой установки используйте пустой каталог данных. В корне проекта создайте закрытый файл `.env`. Замените каждую заглушку отдельным результатом `openssl rand -hex 32`. Сохраните копию ключа хранилища отдельно. Для настроек создайте отдельный ключ RSA. До запуска Compose передайте закрытый PEM в base64 через `CONFIG_SIGNING_KEY_BASE64` по [инструкции для продакшена](/ru/docs/production/). Сохраните ключ для следующих запусков в хранилище секретов.
-
-```ini
-ADMIN_ACCESS_KEY=REPLACE_ADMIN
-STORAGE_ENCRYPTION_KEY=REPLACE_STORAGE
-PUBLIC_BASE_URL=https://updates.example.org
-STRICT_DELIVERY=true
-REQUIRE_SIGNED_CONFIG=true
-REQUIRE_SETTING_REVIEW=true
-```
-
-В `PUBLIC_BASE_URL` укажите доступный устройствам адрес HTTPS. До подключения телефонов настройте [прокси для устройств](/ru/docs/production/#separate-public-and-private-routes). Для [старых ZIP-клиентов](/ru/docs/quick-start/) используйте отдельную установку.
-
-При первой установке на Unix выполните команды от обычного пользователя. API и копирование по умолчанию работают от `1000:1000`. Укажите в `CODEPUSH_RUN_AS` числовые UID и GID владельца обоих каталогов и сохраните их для следующих запусков. Перед обновлением проверьте доступ к существующим данным на копии.
+Для короткой пробы запустите `npm run demo:console`. Для нового локального сервера откройте корень проверенного комплекта. Нужны Unix, Node 24, Docker Compose v2 и учётная запись без root. Замените адрес устройств на свой конечный адрес HTTPS. Выберите новый каталог вне репозитория. Для PostgreSQL и существующих установок см. [подготовку хоста и обновление](/ru/docs/production/#new-host).
 
 ```sh
-export CODEPUSH_RUN_AS="$(id -u):$(id -g)"
-mkdir -m 700 data backups
-docker compose up -d --build
+KIVRI_HOST="$HOME/.kivri-local-host"
+node scripts/prepare-host.mjs https://updates.example.org "$KIVRI_HOST" --sqlite
+```
+
+Перед `--write` сверьте план. Закрытый файл `kivri.env` содержит отдельные ключи. Сохраните защищённую резервную копию. В этом примере запускаются только API и Console. Копирование по расписанию и мониторинг остаются выключенными.
+
+```sh
+node scripts/prepare-host.mjs https://updates.example.org "$KIVRI_HOST" --sqlite --write &&
+  env -i HOME="$HOME" PATH="$PATH" docker compose --env-file "$KIVRI_HOST/kivri.env" up -d --build codepush admin
 curl -fsS http://127.0.0.1:3000/health
 ```
 
-Проверьте, что поле `db` равно `ok`. Откройте [Console](/ru/docs/admin/) по адресу `http://127.0.0.1:8080`. Закрытый API доступен на порту 3000. Compose синхронизирует схему при запуске. Перед обновлением [сохраните вместе](/ru/docs/operations/#back-up-and-restore) SQLite и пакеты из `./data`.
+Проверьте, что поле `db` равно `ok`. Откройте [Console](/ru/docs/admin/) по адресу `http://127.0.0.1:8080` с ключом `ADMIN_ACCESS_KEY` из закрытого файла. До его отключения проверьте доступ второго администратора. Перед подключением телефонов настройте [прокси для устройств](/ru/docs/production/#separate-public-and-private-routes). Для [старых клиентов ZIP](/ru/docs/quick-start/) используйте отдельный сервер.
+
+Закрытый API доступен на порту 3000. Compose синхронизирует схему при запуске. Перед обновлением сделайте общую [копию](/ru/docs/operations/#back-up-and-restore) SQLite и пакетов. Для остановки локального сервера используйте тот же профиль.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" docker compose --env-file "$KIVRI_HOST/kivri.env" stop admin codepush
+```
 
 ## Ресурсы сервера [#server-sizing]
 
@@ -42,9 +43,25 @@ curl -fsS http://127.0.0.1:3000/health
 - 10 000 загрузок по 5 МиБ за 15 минут потребуют около 466 Мбит/с без служебного трафика. Распределите нагрузку [по этапам](/ru/docs/rollout/).
 - Для снимка 4 ГиБ [заданию копирования](/ru/docs/production/#restrict-container-privileges) нужно больше 8 ГиБ временного пространства. Добавьте память или выделите отдельный узел резервного копирования.
 
+### Трафик и расходы [#traffic-and-cost]
+
+Задайте объёмы за месяц. В примере условные числа. Данные остаются во вкладке. Возьмите средний размер подписанного ответа по **всем** проверкам. Загрузка начинается с патча или блоков. Если после получения патч не применился, добавляется объём недостающих блоков. Встроенный патч учитывайте только в ответе. Если все загрузки идут блоками, укажите долю патчей 0.
+
+Средний размер ответа `resolve` возьмите из [Prometheus](/ru/docs/operations/#monitoring). API учитывает завершённые ответы до сжатия на прокси.
+
+<Estimate />
+
+Пример даёт около 1,93 ГБ исходящих данных. В 450 загрузках использованы оба пути. В одном ГБ 10⁹ байт. Отдельно учтите заголовки, TLS, повторы, подтверждения, резервное копирование и минимальный объём тарификации. Добавьте их стоимость к другим расходам за месяц. За первый год считаем 12 одинаковых месяцев и внедрение. Для повторения расчёта без сети передайте суммы в одной валюте в Node 24 из каталога исходников.
+
+```sh
+node scripts/estimate.mjs <<'JSON'
+{"checks":1000000,"responseBytes":1024,"updates":10000,"patchPercent":90,"patchKiB":16,"fallbackPercent":5,"blocksKiB":512,"perGB":2,"fixed":100,"hours":4,"perHour":25,"setup":300}
+JSON
+```
+
 ## Запуск без Docker [#running-without-docker]
 
-В оболочке с Node 24 экспортируйте указанные выше [переменные](/ru/docs/configuration/). Используйте пустой каталог `data`.
+В оболочке с Node 24 экспортируйте из хранилища секретов [переменные](/ru/docs/configuration/). Используйте пустой каталог `data`.
 
 ```sh
 npm ci --ignore-scripts

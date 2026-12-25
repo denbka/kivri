@@ -1,6 +1,6 @@
 {
   "uid": "codepush",
-  "title": "CodePush operations",
+  "title": "Kivri operations",
   "schemaVersion": 40,
   "refresh": "15s",
   "time": {
@@ -195,6 +195,93 @@
           "refId": "A",
           "expr": "max by(status) (codepush_reports_15m)",
           "legendFormat": "{{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Device response bodies per second",
+      "description": "Completed HTTP 200 response bodies at the API. Excludes HEAD, proxy compression, headers and TLS.",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 10,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "codepush-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation) (rate(codepush_device_response_bytes_sum[5m]))",
+          "legendFormat": "{{operation}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Mean response size",
+      "description": "Completed HTTP 200 response bodies at the API. Excludes HEAD, proxy compression, headers and TLS.",
+      "gridPos": {
+        "x": 10,
+        "y": 21,
+        "w": 10,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "codepush-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation) (rate(codepush_device_response_bytes_sum[5m])) / (sum by (operation) (rate(codepush_device_response_bytes_count[5m])) > 0)",
+          "legendFormat": "{{operation}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Unknown sizes · 15 min",
+      "description": "Completed HTTP 200 response bodies at the API. Excludes HEAD, proxy compression, headers and TLS.",
+      "gridPos": {
+        "x": 20,
+        "y": 21,
+        "w": 4,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "codepush-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(codepush_device_unmeasured_responses_total[15m]))",
+          "legendFormat": "Responses"
         }
       ],
       "fieldConfig": {

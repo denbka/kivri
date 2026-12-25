@@ -7,6 +7,12 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: CodePush API or metrics database query unavailable
+      - alert: CodePushClockSkew
+        expr: abs(codepush_server_time_seconds - timestamp(codepush_server_time_seconds)) > 20
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: Check UTC on API and collector before signed delivery
       - alert: CodePushServerErrors
         expr: |
           sum(rate(codepush_http_request_duration_seconds_count{status=~"5.."}[5m]))
@@ -45,3 +51,17 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: Check failed notifications on {{ $labels.channel }}
+      - alert: CodePushStorageFailover
+        expr: |
+          codepush_storage_last_event_timestamp_seconds{event="failovers"} > time() - 300
+          and codepush_storage_last_event_timestamp_seconds > 0
+        labels: { severity: warning }
+        annotations:
+          summary: Storage served a verified replica in the last five minutes
+      - alert: CodePushStorageFailure
+        expr: |
+          codepush_storage_last_event_timestamp_seconds{event=~"unavailable|writeErrors|replicationErrors"} > time() - 300
+          and codepush_storage_last_event_timestamp_seconds > 0
+        labels: { severity: critical }
+        annotations:
+          summary: Storage read or write failed in the last five minutes ({{ $labels.event }})

@@ -1,0 +1,288 @@
+---
+import { sampleTraffic, costs } from '../estimate.mjs';
+import { estimateLabels } from '../i18n/estimate';
+import type { Language } from '../i18n/languages';
+
+const lang = Astro.locals.starlightRoute.lang as Language;
+const labels = estimateLabels[lang];
+const traffic = Object.keys(sampleTraffic) as (keyof typeof sampleTraffic)[];
+const totals = ['responsesGB', 'patchesGB', 'blocksGB', 'totalGB'] as const;
+---
+
+<div
+  class="not-content estimate"
+  hidden
+  data-estimate
+  data-lang={lang}
+  data-gb={labels.gb}
+  data-small={labels.small}
+  data-invalid={labels.invalid}
+  data-positive={labels.positive}
+>
+  <div class="inputs">
+    {traffic.map((name) => (
+      <label>
+        <span>{labels[name]}</span>
+        <input
+          data-field={name}
+          type="text"
+          inputmode={['checks', 'updates'].includes(name) ? 'numeric' : 'decimal'}
+          autocomplete="off"
+          maxlength="24"
+          value={sampleTraffic[name]}
+        />
+      </label>
+    ))}
+  </div>
+  <div class="totals" aria-live="polite" aria-atomic="true" data-totals>
+    {totals.map((name) => (
+      <div class:list={{ part: name !== 'totalGB' }}>
+        <span>{labels[name]}</span>
+        {name !== 'totalGB' && (
+          <progress aria-hidden="true" data-share={name} value="0" max="1"></progress>
+        )}
+        <strong data-result={name}></strong>
+      </div>
+    ))}
+  </div>
+  <p data-problem id="traffic-problem" role="status" hidden></p>
+  <details>
+    <summary>{labels.cost}</summary>
+    <p>{labels.note}</p>
+    <div class="inputs">
+      {costs.map((name) => (
+        <label>
+          <span>{labels[name as keyof typeof labels]}</span>
+          <input
+            type="text"
+            data-field={name}
+            inputmode="decimal"
+            autocomplete="off"
+            maxlength="24"
+          />
+        </label>
+      ))}
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      <p data-incomplete>{labels.incomplete}</p>
+      <p data-problem id="cost-problem" hidden></p>
+      <div class="totals" data-cost hidden>
+        <div>
+          <span>{labels.monthly}</span>
+          <strong data-result="monthly"></strong>
+        </div>
+        <div>
+          <span>{labels.firstYear}</span>
+          <strong data-result="firstYear"></strong>
+        </div>
+      </div>
+    </div>
+  </details>
+  <button type="button" data-reset>
+    {labels.reset}
+  </button>
+</div>
+
+<script>
+  import { estimate, costs } from '../estimate.mjs';
+  const root = document.querySelector<HTMLElement>('[data-estimate]');
+  if (root) bind(root);
+
+  function bind(root: HTMLElement) {
+    const find = (selector: string) => root.querySelector<HTMLElement>(selector)!;
+    const inputs = Array.from(root.querySelectorAll<HTMLInputElement>('[data-field]'));
+    const number = new Intl.NumberFormat(root.dataset.lang, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const render = (name: string, value: number, unit = '') => {
+      find('[data-result="' + name + '"]').textContent =
+        (value > 0 && value < 0.01 ? root.dataset.small : number.format(value)) + unit;
+    };
+
+    function refresh() {
+      const fields = Object.fromEntries(
+        inputs.map((field) => [field.dataset.field!, field.value.trim()]),
+      );
+      const result = estimate(fields);
+      const costError = costs.includes(result.error ?? '');
+      const traffic = costError
+        ? estimate(
+            Object.fromEntries(Object.entries(fields).filter(([key]) => !costs.includes(key))),
+          ).traffic
+        : result.traffic;
+      const problem = find(costError ? '#cost-problem' : '#traffic-problem');
+      for (const field of inputs) {
+        field.removeAttribute('aria-invalid');
+        field.removeAttribute('aria-describedby');
+      }
+      find('#traffic-problem').hidden = true;
+      find('#cost-problem').hidden = true;
+      if (result.error) {
+        const field = inputs.find((item) => item.dataset.field === result.error);
+        field?.setAttribute('aria-invalid', 'true');
+        field?.setAttribute('aria-describedby', problem.id);
+        const size = ['responseBytes', 'patchKiB', 'blocksKiB'].includes(result.error);
+        problem.textContent = (
+          size && Number(field?.value) === 0 ? root.dataset.positive : root.dataset.invalid
+        )!;
+        problem.hidden = false;
+      }
+      find('[data-totals]').hidden = !traffic;
+      if (traffic)
+        for (const [name, value] of Object.entries(traffic)) {
+          render(name, value, ' ' + root.dataset.gb);
+          const bar = root.querySelector<HTMLProgressElement>('[data-share="' + name + '"]');
+          if (bar) bar.value = traffic.totalGB ? value / traffic.totalGB : 0;
+        }
+      find('[data-incomplete]').hidden = !result.missing;
+      find('[data-cost]').hidden = !result.costs;
+      if (result.costs)
+        for (const [name, value] of Object.entries(result.costs)) render(name, value);
+    }
+    root.addEventListener('input', refresh);
+    find('[data-reset]').addEventListener('click', () => {
+      for (const field of inputs) field.value = field.defaultValue;
+      refresh();
+      inputs[0].focus();
+    });
+    refresh();
+    root.hidden = false;
+  }
+</script>
+
+<style>
+  .estimate {
+    color: var(--sl-color-white);
+    font-size: 15px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    container-type: inline-size;
+    margin-block: 1.5rem;
+  }
+  .estimate [hidden],
+  .estimate[hidden] {
+    display: none;
+  }
+  label,
+  .totals > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, 32%);
+    align-items: center;
+    gap: 1rem;
+    padding-block: 0.25rem;
+    overflow-wrap: anywhere;
+  }
+  input {
+    min-width: 0;
+    width: 100%;
+    font: inherit;
+    font-size: 16px;
+    text-align: right;
+    color: inherit;
+    border: 1px solid var(--sl-color-gray-4);
+    border-radius: 4px;
+    background: var(--sl-color-black);
+    padding: 0.45rem 0.6rem;
+  }
+  input[aria-invalid] {
+    border: 2px solid currentColor;
+    padding: calc(0.45rem - 1px) calc(0.6rem - 1px);
+    background: var(--sl-color-gray-6);
+  }
+  :is(input, summary, button) {
+    scroll-margin-block: 8rem 2rem;
+  }
+  input:focus-visible,
+  summary:focus-visible,
+  button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+  .totals {
+    border-block: 1px solid var(--sl-color-gray-5);
+    margin-block: 1rem;
+    padding-block: 0.5rem;
+  }
+  .totals > div {
+    grid-template-columns: 1fr minmax(0, auto);
+  }
+  .totals > div.part {
+    grid-template-columns: minmax(0, 39%) 1fr minmax(0, 25%);
+  }
+  progress {
+    width: 100%;
+    height: 0.35rem;
+    appearance: none;
+    border: 0;
+    background: var(--sl-color-gray-6);
+  }
+  progress::-webkit-progress-bar {
+    background: var(--sl-color-gray-6);
+  }
+  progress::-webkit-progress-value {
+    background: var(--sl-color-gray-2);
+  }
+  progress::-moz-progress-bar {
+    background: var(--sl-color-gray-2);
+  }
+  strong {
+    text-align: right;
+    font-size: 1rem;
+    font-weight: 500;
+  }
+  .totals > div:last-child {
+    border-top: 1px solid var(--sl-color-gray-5);
+    padding-top: 0.65rem;
+    margin-top: 0.4rem;
+    font-weight: 600;
+  }
+  .totals > div:last-child strong {
+    font-size: 1.35rem;
+    font-weight: 600;
+  }
+  summary,
+  button {
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    padding-block: 0.7rem;
+  }
+  button {
+    background: none;
+    padding-inline: 0;
+    border: 0;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    font-weight: 400;
+  }
+  p {
+    color: var(--sl-color-gray-3);
+    margin: 0.5rem 0 1rem;
+  }
+  p[data-problem] {
+    color: inherit;
+    font-weight: 600;
+  }
+  @container (max-width:26rem) {
+    label {
+      grid-template-columns: 1fr;
+      gap: 0.25rem;
+      padding-block: 0.4rem;
+    }
+    input {
+      text-align: left;
+    }
+    .totals > div.part progress {
+      grid-column: 1/-1;
+      grid-row: 2;
+      margin-bottom: 0.25rem;
+    }
+    .totals > div,
+    .totals > div.part {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
+      gap: 0.5rem;
+    }
+  }
+</style>

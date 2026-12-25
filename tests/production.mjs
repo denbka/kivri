@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  randomBytes,
+} from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
@@ -412,4 +418,164 @@ test('CLI verifies the piped key, persists only the URL and refuses to replace i
   const linked = execute('cli/bin/kivri.mjs', ['whoami'], { HOME: home, USERPROFILE: home });
   assert.equal(linked.status, 1);
   assert.match(linked.stderr, /owner-only/);
+});
+
+// E2E PROD-17
+test('offline readiness checks the original snapshot time, provider and scratch lower bound', (t) => {
+  const { valid, check } = profile();
+  const file = join(workspace(t), 'verification.json');
+  const args = ['--backup-report', file, '--rpo-seconds', '300'];
+  const env = { ...valid, BACKUP_INTERVAL_SECONDS: '120' };
+  const now = Date.now() - 10000;
+  const report = {
+    ok: true,
+    action: 'verify',
+    archiveSha256: 'a'.repeat(64),
+    provider: 'sqlite',
+    inventory: true,
+    objects: 16,
+    databaseBytes: 1024,
+    objectBytes: 1024,
+    scratchMinBytes: 12288,
+    ageSeconds: 5,
+    checkedAt: new Date(now).toISOString(),
+    snapshotStartedAt: new Date(now - 5000).toISOString(),
+  };
+  const write = (changes = {}) => writeFileSync(file, JSON.stringify({ ...report, ...changes }));
+  write();
+  const summary = check(env, true, args);
+  assert(summary.backup.ageSeconds >= 15);
+  assert.equal(summary.backup.scratchMinBytes, 12288);
+  assert(!JSON.stringify(summary).includes(file));
+  check({ ...env, BACKUP_INTERVAL_SECONDS: '300' }, false, args);
+  check({ ...env, BACKUP_INTERVAL_SECONDS: '301' }, false, ['--rpo-seconds', '300']);
+  check(env, false, ['--rpo-seconds', '1e6']);
+  check(env, true, ['--rpo-seconds', '300']);
+  for (const changes of [
+    { ok: false },
+    { action: 'restore' },
+    { archiveSha256: undefined },
+    { archiveSha256: '0'.repeat(63) },
+    { archiveSha256: ['0'.repeat(64)] },
+    { inventory: false },
+    { provider: 'postgresql' },
+    { ageSeconds: null },
+    { ageSeconds: 1 },
+    { objects: -1 },
+    { scratchMinBytes: 1 },
+    { scratchMinBytes: 2 ** 30 },
+    { snapshotStartedAt: null },
+    { checkedAt: new Date(Date.now() + 3600000).toISOString() },
+    {
+      checkedAt: new Date(now - 400000).toISOString(),
+      snapshotStartedAt: new Date(now - 405000).toISOString(),
+    },
+  ]) {
+    write(changes);
+    check(env, false, args);
+  }
+  write({ provider: 'postgresql' });
+  check({ ...env, POSTGRES_PASSWORD: secret() }, true, [...args, '--bundled-postgres']);
+  const privateValue = secret();
+  writeFileSync(file, privateValue);
+  assert(!JSON.stringify(check(env, false, args)).includes(privateValue));
+  writeFileSync(file, ' '.repeat(17000));
+  check(env, false, args);
+});
+
+// E2E PROD-20
+test('a host check matches one shareable public key and keeps deployment files private', (t) => {
+  const { valid, check, pem } = profile();
+  const dir = workspace(t);
+  const privateFile = join(dir, 'kivri.env');
+  const publicFile = join(dir, 'config-public.pem');
+  const env = { ...valid, CODEPUSH_RUN_AS: '10001:10001' };
+  const pub = createPublicKey(pem);
+  const text = pub.export({ type: 'spki', format: 'pem' });
+  const args = ['--restricted', '--env-file', privateFile, '--config-public-key', publicFile];
+  writeFileSync(
+    privateFile,
+    Object.entries(env)
+      .map(([k, v]) => k + '=' + v)
+      .join('\n'),
+    { mode: 0o600 },
+  );
+  const mismatch = () => {
+    const report = check({}, false, args);
+    assert(report.errors.some((s) => s.includes('matching public configuration key')));
+    assert(!report.configKeyId && !JSON.stringify(report).includes(dir));
+  };
+  mismatch();
+  for (const bad of [
+    pem,
+    text + text,
+    text + pem,
+    createPublicKey(profile().pem).export({ type: 'spki', format: 'pem' }),
+  ]) {
+    writeFileSync(publicFile, bad);
+    mismatch();
+  }
+  writeFileSync(publicFile, text.replaceAll('\n', '\r\n'));
+  const verified = check({}, true, args);
+  assert.equal(
+    verified.configKeyId,
+    createHash('sha256')
+      .update(pub.export({ type: 'spki', format: 'der' }))
+      .digest('hex')
+      .slice(0, 16),
+  );
+  if (!process.geteuid) return;
+  chmodSync(privateFile, 0o640);
+  assert(check({}, false, args).errors.some((s) => s.includes('0600')));
+  chmodSync(privateFile, 0o600);
+  symlinkSync(privateFile, join(dir, 'indirect'));
+  check({}, false, ['--restricted', '--env-file', join(dir, 'indirect')]);
+  linkSync(privateFile, join(dir, 'shared'));
+  check({}, false, args);
+});
+
+// E2E PROD-25
+test('rotation accepts one private config key and protects restricted mounts', (t) => {
+  const { valid, check, pem } = profile();
+  const env = { ...valid, CODEPUSH_RUN_AS: '10001:10001' };
+  const pkcs1 = createPrivateKey(pem).export({ type: 'pkcs1', format: 'pem' });
+  const dir = workspace(t);
+  const file = join(dir, 'config.pem');
+  const mounted = { ...env, CONFIG_SIGNING_KEY_BASE64: '', CONFIG_SIGNING_KEY_FILE: file };
+  const args = ['--restricted'];
+  for (const body of [pem, pkcs1.replaceAll('\n', '\r\n')]) {
+    writeFileSync(file, body, { mode: 0o600 });
+    check(mounted, true, args);
+    check(
+      { ...env, CONFIG_SIGNING_KEY_BASE64: Buffer.from(body).toString('base64') },
+      true,
+      args,
+    );
+  }
+  for (const body of [
+    pem + pkcs1,
+    pem + pem,
+    'unexpected\n' + pem,
+    pem + 'trailing',
+    pem.replace('END PRIVATE', 'END RSA PRIVATE'),
+    pem + '\x00',
+  ]) {
+    writeFileSync(file, body);
+    const report = check(mounted, false, args);
+    assert(report.errors.some((s) => s.includes('one readable RSA config key')));
+    assert(!JSON.stringify(report).includes(dir));
+    check({ ...env, CONFIG_SIGNING_KEY_BASE64: Buffer.from(body).toString('base64') }, false);
+  }
+  check({ ...env, CONFIG_SIGNING_KEY_BASE64: valid.CONFIG_SIGNING_KEY_BASE64 + '!' }, false);
+  writeFileSync(file, pem);
+  if (!process.geteuid) return;
+  chmodSync(file, 0o640);
+  assert(check(mounted, false, args).errors.some((s) => s.includes('0600')));
+  chmodSync(file, 0o600);
+  symlinkSync(file, join(dir, 'active'));
+  const rotated = { ...mounted, CONFIG_SIGNING_KEY_FILE: join(dir, 'active') };
+  check(rotated, true);
+  check(rotated, false, args);
+  linkSync(file, join(dir, 'uncontrolled'));
+  check(mounted, false, args);
 });
