@@ -12,6 +12,8 @@ kivri doctor Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
   --strict --json
 ```
 
+Vergleichen Sie bei unklarer Version die [gebaute App](/de/docs/fingerprint/#built-version) mit dem Profil. `doctor` führt weder Build-Skripte noch den [installierten Loader](/de/docs/sdk/#installed-version) aus.
+
 ## Paket lokal prüfen [#validate-a-package-locally]
 
 Legen Sie `main.jsbundle` oder `index.android.bundle` und Ressourcen in `prepared` ab. Verwenden Sie den [App-Signaturschlüssel](/de/docs/cli/#signing-keys) außerhalb des Projekts. Prüfen Sie `packageHash`, `signingKeyId` und Warnungen. Das temporäre ZIP wird gelöscht.
@@ -35,6 +37,8 @@ kivri push Wallet-iOS 1.0.0 --input ./prepared --kms-key-id "$KEY_ARN" --dry-run
 ```
 
 Ersetzen Sie für die Rollback-Datei `v41` durch das vertrauenswürdige Label. Zum Signieren ist ein KMS-Zugriff nötig.
+
+Das Beispiel setzt kompatible signierte Formate voraus. Bei fehlenden Angaben [prüfen Sie die Daten](/de/docs/signed-ota/#saved-data), bevor Sie `--data-compatible` hinzufügen. Der Betreiber benötigt Leserechte für den aktuellen Verlauf.
 
 ```sh
 kivri rollback Wallet-iOS Staging --target v41 --kms-key-id "$KEY_ARN" --out rollback.jwt

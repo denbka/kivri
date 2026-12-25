@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { isolated } from './fixtures/isolated.mjs';
@@ -302,4 +303,123 @@ test('overview, analytics, comparison and recovery share a UTC day at the report
   const { db } = await isolated(t);
   const { checkReportWindow } = await import('./fixtures/report-window.mjs');
   await checkReportWindow(db, 'TimeWindow');
+});
+
+// E2E PROJECT-18 PROJECT-19
+test('coverage isolates eight release targets and counts only matching recent installations', async (t) => {
+  const { db, manage, scoped, cli } = await isolated(t, { empty: true });
+  const project = await manage(
+    'project',
+    'add',
+    'Atlas',
+    '--set',
+    JSON.stringify([
+      { platform: 'ios', name: 'Wallet' },
+      { platform: 'android', name: 'Companion' },
+    ]),
+  );
+  const digest = (value) => createHash('sha256').update(value).digest('hex');
+  const identity = await manage('whoami');
+  assert(identity.matchingVersion);
+  assert.equal(identity.cliVersion, identity.serverVersion);
+  const overview = async () => manage('project', 'coverage', 'Atlas');
+  assert.equal((await overview()).rows.length, 0);
+  const members = await db.projectPlatform.findMany({
+    where: { projectId: project.id },
+    include: { app: { include: { deployments: true } } },
+  });
+  const data = [];
+  for (const member of members)
+    for (const deployment of member.app.deployments)
+      for (const n of [1, 2]) {
+        const runtime = member.platform + '-' + n;
+        const label = 'v' + n;
+        const dep = deployment.id;
+        const base = {
+          deploymentId: dep,
+          runtime,
+          label,
+          appVersion: n + '.0.x',
+          packageHash: digest(runtime + dep),
+          size: 11,
+          blobId: 'hidden-blob',
+          approval: n === 1 ? 'pending' : 'approved',
+          signed: true,
+        };
+        if (member.platform === 'android' && deployment.name === 'Production' && n === 2)
+          continue;
+        data.push({
+          ...base,
+          ...(member.platform === 'android' && n === 2
+            ? { stoppedAt: new Date(), isDisabled: true }
+            : {}),
+        });
+        if (n === 2) continue;
+        const device = 'secret-installation';
+        const match = {
+          deploymentId: dep,
+          device,
+          platform: member.platform,
+          runtimeDigest: digest(runtime),
+          appVersion: '1.0.4',
+        };
+        await db.reach.createMany({
+          data: [
+            match,
+            { ...match, device: 'unconfirmed' },
+            { ...match, device: 'different', appVersion: '2.0.0' },
+            { ...match, device: 'old', seenAt: new Date(Date.now() - 8 * 86400000) },
+            { ...match, device: 'module', contractDigest: digest('one') },
+            {
+              ...match,
+              device: 'other-platform',
+              platform: member.platform === 'ios' ? 'android' : 'ios',
+            },
+          ],
+        });
+        for (const id of [
+          device,
+          'old',
+          'different',
+          'other-platform',
+          'module',
+          'no-observation',
+        ])
+          await db.event.create({
+            data: { deploymentId: dep, device: id, type: 'ready', subject: label },
+          });
+      }
+  await db.release.createMany({ data });
+  const result = await overview();
+  assert.equal(result.rows.length, 8);
+  assert.equal(result.rows.filter((r) => r.state === 'missing').length, 1);
+  assert.equal(result.rows.filter((r) => r.state === 'stopped').length, 1);
+  assert.equal(result.rows.filter((r) => r.state === 'pending').length, 4);
+  for (const row of result.rows) {
+    const sample = [row.observed, row.confirmed, row.unconfirmed];
+    assert.deepEqual(sample, row.runtime.endsWith('-1') ? [2, 1, 1] : [null, null, null]);
+  }
+  assert(
+    !/secret-installation|hidden-blob|runtimeDigest|deploymentKey/.test(JSON.stringify(result)),
+  );
+  const read = cli(await scoped('observer', 'viewer', undefined, ['Staging']));
+  const scopedView = await read('project', 'coverage', 'Atlas');
+  assert.equal(scopedView.rows.length, 2);
+  assert(scopedView.rows.every((r) => r.app === 'Wallet' && r.deployment === 'Staging'));
+  assert(!/Companion|Production/.test(JSON.stringify(scopedView)));
+  const ci = cli(await scoped('machine', 'ci', undefined, ['Staging']));
+  await assert.rejects(ci('project', 'coverage', 'Atlas'), /403/);
+  await assert.rejects(read('project', 'coverage', 'Unknown'), /404/);
+  const enabled = process.env.PREVIEW_REACH_ENABLED;
+  try {
+    process.env.PREVIEW_REACH_ENABLED = 'false';
+    const off = await overview();
+    assert(!off.enabled);
+    assert(off.rows.every((r) => r.observed === null && r.confirmed === null));
+  } finally {
+    if (enabled === undefined) delete process.env.PREVIEW_REACH_ENABLED;
+    else process.env.PREVIEW_REACH_ENABLED = enabled;
+  }
+  assert.equal(await db.release.count(), 7);
+  assert.deepEqual((await overview()).rows, result.rows);
 });

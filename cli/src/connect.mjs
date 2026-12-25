@@ -7,6 +7,12 @@ import { writeKeyPair } from './commands.mjs';
 import { api, resolveAuth, endpoint } from './config.mjs';
 import { deliveryOptions, supportsAndroidDelivery } from './delivery.mjs';
 import { init } from './init.mjs';
+import {
+  describeIntegration,
+  integrationInfo,
+  iosStep,
+  requireIntegration,
+} from './integration.mjs';
 import { checkoutLink, consoleLinks } from './links.mjs';
 import { keyDirectory, managedKey } from './local-files.mjs';
 import { applyMobile } from './local/mobile.mjs';
@@ -168,6 +174,9 @@ export async function connect([id], flags) {
   const root = realpathSync(flags['project-dir'] ?? '.');
   stateDirectory(root);
   const dryRun = !!flags['dry-run'];
+  const integration = integrationInfo(root);
+  console.log(describeIntegration(integration));
+  requireIntegration(integration, !integration.sdkDeclared);
   const ctx = { root, ...(await selection(id, flags)) };
   check(
     dryRun ||
@@ -205,6 +214,7 @@ export async function connect([id], flags) {
       existingEntry: Object.keys(existing).length > 0,
     },
     flags,
+    integration,
   );
   check(
     !plan.install || existsSync(join(adminDir, 'sdk.tgz')),
@@ -213,7 +223,7 @@ export async function connect([id], flags) {
   consoleLinks(ctx, plan.platforms);
   await prepare(ctx, plan);
   const steps = [];
-  if (selected.includes('ios')) steps.push('iOS: run pod install in ios/ and build in Release.');
+  if (selected.includes('ios')) steps.push('iOS: ' + iosStep(integration) + ' Build in Release.');
   if (selected.includes('android')) {
     if (ctx.loopback) {
       const port = ctx.device.port || '80';
@@ -261,6 +271,7 @@ export async function connect([id], flags) {
   return {
     ok: true,
     dryRun,
+    integration,
     project: ctx.project.name,
     revision: ctx.project.revision,
     server: ctx.server,

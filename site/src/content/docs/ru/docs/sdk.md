@@ -47,7 +47,11 @@ import { useReportRuntimeFailure } from '@kivri/react-native-sdk/react';
 
 function Checkout() {
   const reportFailure = useReportRuntimeFailure();
-  return <CheckoutBoundary onError={reportFailure}><PaymentScreen /></CheckoutBoundary>;
+  return (
+    <CheckoutBoundary onError={reportFailure}>
+      <PaymentScreen />
+    </CheckoutBoundary>
+  );
 }
 ```
 
@@ -91,50 +95,76 @@ npm run demo:example -- both
 
 На машине, где запускали `kivri keygen Wallet-iOS`, команда `init` найдёт открытый ключ релиза. В остальных случаях добавьте `--public-key "$RELEASE_PUBLIC_PEM"` с путём к открытому ключу.
 
-Установите [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) из npm. Если используете [архив с GitHub](https://github.com/madreir/kivri/releases/tag/v0.3.0), сверьте контрольную сумму `kivri-react-native-sdk-0.3.0.tgz` с `SHA256SUMS` и укажите в команде установки путь к архиву вместо имени и версии пакета.
+Используйте [CLI](/ru/docs/cli/#install-and-log-in) и SDK версии 1.0.0. После установки пересоберите нативное приложение.
 
-При обновлении с 0.1.0 удалите прежнюю зависимость SDK перед установкой `@kivri/react-native-sdk`. Обновите импорты, включая точку входа `/react`, переустановите pods для iOS и пересоберите нативные приложения. Сохраните ключи окружения и подписи.
+При обновлении с 0.1.0 удалите прежнюю зависимость SDK перед установкой `@kivri/react-native-sdk`. Обновите импорты, включая точку входа `/react`, обновите нативные зависимости iOS и пересоберите нативные приложения. Сохраните ключи окружения и подписи.
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.3.0
+npm install --ignore-scripts --save-exact @kivri/react-native-sdk@1.0.0
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
-(cd ios && pod install)
 ```
 
+Для iOS выполните только команду из подсказки CLI. При SwiftPM запустите `npx --no-install react-native spm update` в корне приложения. При CocoaPods выполните `(cd ios && pod install)`. В React Native 0.89 файл Podfile может остаться после перехода на SwiftPM. CLI проверяет маркер `.spm-injected.json` в проекте Xcode.
+
 С `--dry-run` проверьте изменения в `nowpush.config.json` и загрузчике Swift или Kotlin. Для Android повторите `init` с `-p android`, своим приложением, ключами и runtime. Проверьте нестандартный загрузчик вручную, запустите [doctor](/ru/docs/doctor/) и пересоберите приложение. Изменения нативного кода требуют нового runtime и сборки.
+
+### Версия установленного приложения [#installed-version]
+
+Загрузчик 1.0.0 передаёт `CFBundleShortVersionString` на iOS и `versionName` на Android. SDK сверяет значение с `appVersion` перед запросом идентификатора установки. Используйте числовую версию вроде `1.0.0`. Для этого профиля подойдёт и нативная `1.0`. Пустое значение или суффикс блокируют подключение. Исправьте профиль или сборку и выберите новый runtime.
+
+В новый журнал попадает точное нативное значение. После замены приложения отличающееся или отсутствующее значение в журнале того же runtime оставляет приложение на встроенном бандле. Загруженные версии и нижняя граница sequence сохраняются на диске. Оставьте каталог на месте. При переходе с 0.3.0 или изменении нативного кода пересоберите приложение с новым runtime, даже если версия та же. Проверка не сравнивает номера сборок, зависимости и архитектуру. В установленных бинарниках 0.3.0 остаётся прежний загрузчик. Пользовательское хранилище без `binaryVersion` пропускает эту проверку.
+
+[Версия из собранного приложения](/ru/docs/fingerprint/#built-version)
 
 ## Подключение React 18+ [#connect-react-18]
 
 Создайте один клиент на среду JS. В `getInstallationId` возвращайте сохранённый случайный ID установки. Подставьте свой `Screen` и задайте `healthy` только после того, как первый рабочий экран загрузит локальные данные.
 
 ```tsx
-import { useEffect, useState } from 'react'
-import { NativeModules, Platform } from 'react-native'
+import { useEffect, useState } from 'react';
+import { NativeModules, Platform } from 'react-native';
 import {
-  createNativeClient, useOTA, useFeatureFlag, useRemoteConfig,
-} from '@kivri/react-native-sdk/react'
-import config from './nowpush.config.json'
+  createNativeClient,
+  useOTA,
+  useFeatureFlag,
+  useRemoteConfig,
+} from '@kivri/react-native-sdk/react';
+import config from './nowpush.config.json';
 
 const startup = createNativeClient(config, {
   platform: Platform.OS,
   debug: __DEV__,
   module: NativeModules.NowPush,
   installationId: getInstallationId,
-}).catch(() => null)
+}).catch(() => null);
 
 function Home({ healthy }: { healthy: boolean }) {
-  const [client, setClient] = useState<Awaited<typeof startup>>(null)
-  useEffect(() => { void startup.then(setClient) }, [])
-  const updates = useOTA(client, healthy)
-  const enabled = useFeatureFlag(client, 'newHome', false)
-  const title = useRemoteConfig(client, 'welcome', 'Welcome',
-    value => typeof value === 'string' && value.length <= 80)
+  const [client, setClient] = useState<Awaited<typeof startup>>(null);
+  useEffect(() => {
+    void startup.then(setClient);
+  }, []);
+  const updates = useOTA(client, healthy);
+  const enabled = useFeatureFlag(client, 'newHome', false);
+  const title = useRemoteConfig(
+    client,
+    'welcome',
+    'Welcome',
+    (value) => typeof value === 'string' && value.length <= 80,
+  );
 
-  return <Screen title={title} enabled={enabled} retry={updates.sync} />
+  return <Screen title={title} enabled={enabled} retry={updates.sync} />;
 }
 ```
+
+### Запросы устройства [#device-requests]
+
+Сервер подписывает настройки на пять минут. SDK отклоняет просроченный ответ и срок окончания дальше чем через 330 секунд по часам устройства. При сообщении о времени проверьте UTC на устройстве и сервере, задержку сети и [правило мониторинга](/ru/docs/operations/#monitoring). До следующего проверенного ответа сохраняйте локальные значения по умолчанию.
+
+Задайте конечный адрес HTTPS для устройств отдельно от Console и страниц входа. Для `resolve`, `events` и блоков SDK задаёт `credentials: 'omit'` и `redirect: 'error'`. Если транспорт сообщает о перенаправлении или смене итогового адреса, SDK отклоняет ответ до разбора тела. В [React Native](https://reactnative.dev/docs/network) переход возможен до возврата в JavaScript. Запретите перенаправления на каждом прокси. Доставка не требует cookies или токена пользователя.
+
+Если приложение передаёт `fetch` в `createClient` или `createNativeClient`, сохраните отмену, тайм-ауты и запреты на отправку учётных данных и перенаправления. Исключите добавление заголовков авторизации, идентификаторов аналитики и сессионных cookies. На обеих платформах проверьте перехватчики сети.
 
 ## Восстановление при запуске [#launch-recovery]
 
@@ -149,10 +179,10 @@ function Home({ healthy }: { healthy: boolean }) {
 - `foreground` завершает долгую загрузку и проверяет обновления при активации и каждые три минуты работы. Поздний патч дождётся перезапуска. Без этой опции запрос при старте прервётся по тайм-ауту.
 
 ```tsx
-import { useEffect, useState } from 'react'
-import { AppState, NativeModules, Platform } from 'react-native'
-import { createNativeClient, useLaunch, useOTA } from '@kivri/react-native-sdk/react'
-import config from './nowpush.config.json'
+import { useEffect, useState } from 'react';
+import { AppState, NativeModules, Platform } from 'react-native';
+import { createNativeClient, useLaunch, useOTA } from '@kivri/react-native-sdk/react';
+import config from './nowpush.config.json';
 
 const startup = createNativeClient(config, {
   platform: Platform.OS,
@@ -160,25 +190,27 @@ const startup = createNativeClient(config, {
   module: NativeModules.NowPush,
   installationId: getInstallationId,
   onError: recordLocalError,
-}).catch(error => {
-  recordLocalError(error)
-  return null
-})
+}).catch((error) => {
+  recordLocalError(error);
+  return null;
+});
 
 export function Root() {
-  const [client, setClient] = useState<Awaited<typeof startup>>()
-  const [healthy, setHealthy] = useState(false)
-  useEffect(() => { void startup.then(setClient) }, [])
+  const [client, setClient] = useState<Awaited<typeof startup>>();
+  const [healthy, setHealthy] = useState(false);
+  useEffect(() => {
+    void startup.then(setClient);
+  }, []);
 
-  const opened = useLaunch(client, AppState)
-  useOTA(client, opened && healthy, AppState)
-  if (!opened) return null
-  return <App onUsable={() => setHealthy(true)} />
+  const opened = useLaunch(client, AppState);
+  useOTA(client, opened && healthy, AppState);
+  if (!opened) return null;
+  return <App onUsable={() => setHealthy(true)} />;
 }
 
 export async function onPushData(data: unknown) {
-  const client = await startup
-  await client?.handlePush(data)
+  const client = await startup;
+  await client?.handlePush(data);
 }
 ```
 
@@ -203,8 +235,8 @@ SDK учитывает автоматические попытки при вкл
 Используйте [закреплённый ключ конфигурации](/ru/docs/access/#pin-configuration-responses) и постоянный случайный ID установки. Этому примеру для Node не нужно нативное хранилище. [Обновляйте настройки](/ru/docs/settings-review/#refresh-on-active-devices) отдельно от кода.
 
 ```js
-import { verify } from 'node:crypto'
-import { createClient } from '@kivri/react-native-sdk'
+import { verify } from 'node:crypto';
+import { createClient } from '@kivri/react-native-sdk';
 
 const client = createClient({
   server: 'https://updates.example.org',
@@ -214,11 +246,11 @@ const client = createClient({
   configPublicKey: pinnedPem,
   verifyConfig: async (key, message, signature) =>
     verify('sha256', Buffer.from(message), key, Buffer.from(signature, 'base64')),
-})
+});
 
-await client.refresh({ tier: 'pro' })
-const showPreview = client.flag('routePreview', false)
-await client.flush()
+await client.refresh({ tier: 'pro' });
+const showPreview = client.flag('routePreview', false);
+await client.flush();
 ```
 
 ## Hermes и холодный старт [#hermes-and-cold-starts]
@@ -232,3 +264,14 @@ SDK сравнивает размер патча с объёмом блоков,
 При быстром обновлении на старте отчёт о загрузке отправляет новый экземпляр приложения после перезапуска JS. Успешный запуск подтверждает только `ready`. В `bytes` попадают данные патча и блоков, включая патч внутри подписанного ответа. `saved` равен размеру собранных файлов за вычетом этих байтов, минимум ноль. Служебный трафик в счётчики не входит.
 
 В локальном тесте первого обновления мы изменили таймер примера с 25 до 26 минут. На симуляторе iOS **патч в 6 035 байт** восстановил бандл Hermes размером 1 468 892 байта. На эмуляторе Android понадобилось **4 866 байт** при размере бандла 1 175 260 байт. Ответ проверки обновления занял ещё 3 696 и 3 354 байт соответственно. Размеры зависят от приложения и сборки.
+
+## Контекст запуска [#launch-context]
+
+Вызовите `client.getReleaseContext()` после того, как `launch()` разрешил отрисовку, и ещё раз после `ready()` на видимом экране. Метод работает локально и не требует системы мониторинга. Результат можно сохранить как JSON. Если Sentry уже подключён, добавьте метки к контексту запуска. При перезагрузке пересоздайте этот контекст, чтобы не смешать два запуска.
+
+```ts
+const context = await client.getReleaseContext();
+Sentry.setTags(context.tags);
+```
+
+`unknown` означает, что исполняемый код определить не удалось. `embedded` указывает на встроенный бандл. `trial` означает пробный запуск, `starting` показывает запуск ранее принятого бандла до подтверждения, `confirmed` — успешный старт OTA на этом клиенте. Ожидающая загрузка не меняет метку. Неизвестные идентификаторы отсутствуют. Отдельно настройте состав данных и согласия в системе мониторинга. JS не зафиксирует гибель процесса до своего старта. Сохраните нативный мониторинг. [Сопоставить строку локально](/ru/docs/signed-ota/#incident).

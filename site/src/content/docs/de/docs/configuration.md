@@ -3,7 +3,7 @@ title: Umgebungsvariablen
 description: Konfigurieren Sie Server, Auslieferung und Console.
 ---
 
-Beginnen Sie mit der [Servereinrichtung](/de/docs/server/). Halten Sie Geheimnisse aus dem Repository heraus. Erstellen Sie betroffene Container nach Änderungen neu. In Version 0.3.0 sind strikte Auslieferung, signierte Konfiguration und globale Freigabe standardmäßig aktiv. Node lauscht ohne Docker standardmäßig auf `127.0.0.1`.
+Beginnen Sie mit der [Servereinrichtung](/de/docs/server/). Halten Sie Geheimnisse aus dem Repository heraus. Erstellen Sie betroffene Container nach Änderungen neu. In Version 1.0.0 sind strikte Auslieferung, signierte Konfiguration und globale Freigabe standardmäßig aktiv. Node lauscht ohne Docker standardmäßig auf `127.0.0.1`.
 
 - `ADMIN_ACCESS_KEY` — Startschlüssel mit mindestens 32 zufälligen Zeichen. Prüfen Sie einen zweiten Admin-Zugang, bevor Sie die Variable entfernen und `DISABLE_BOOTSTRAP_KEY=true` setzen.
 - `PUBLIC_BASE_URL` — HTTPS-Adresse für Downloads der Geräte.

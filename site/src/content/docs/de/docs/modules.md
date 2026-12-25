@@ -17,8 +17,10 @@ Wählen Sie `bundle`, um einen kompatiblen signierten Build weiterzuverwenden. B
 
 Veröffentlichen Sie für `split` einen neuen Build mit eigener Laufzeit und versioniertem Host-Vertrag. Verwenden Sie Metro-JavaScript, CommonJS-Module und integrierte Ersatzansichten. Native Abhängigkeiten bleiben im Host. Hinterlegen Sie die Schlüssel über die [geprüfte Richtlinie](/de/docs/module-release/#1-register-trusted-keys).
 
+Verwenden Sie [CLI](/de/docs/cli/#install-and-log-in) und SDK in Version 1.0.0. Erstellen Sie die native App nach der Installation neu.
+
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.3.0
+npm install --ignore-scripts --save-exact @kivri/react-native-sdk@1.0.0
 kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
   --policy @policy.json \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
@@ -28,15 +30,13 @@ kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
 Registrieren Sie Routen einmal mit dem [SDK-Client](/de/docs/sdk/). Bestätigen Sie den Start erst, wenn die wichtigen Ansichten funktionieren.
 
 ```tsx
-import React from 'react'
-import { Text, View } from 'react-native'
-import { moduleScreen } from '@kivri/react-native-sdk/react'
-import { LocalTraining } from './LocalTraining'
+import React from 'react';
+import { Text, View } from 'react-native';
+import { moduleScreen } from '@kivri/react-native-sdk/react';
+import { LocalTraining } from './LocalTraining';
 
-const host = client?.modules({ react: React, 'react-native': { Text, View } })
-const Training = host
-  ? moduleScreen(host, 'training', LocalTraining)
-  : LocalTraining
+const host = client?.modules({ react: React, 'react-native': { Text, View } });
+const Training = host ? moduleScreen(host, 'training', LocalTraining) : LocalTraining;
 ```
 
 ## Grenzen [#operating-limits]

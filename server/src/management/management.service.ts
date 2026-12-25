@@ -9,6 +9,7 @@ import { requestReview, schedule, withProtection, protectedByDefault } from '../
 import { bindKey } from '../modules/keys';
 import { ConfigSigner } from '../control/config-signer';
 import { outcomes } from '../control/comparison';
+import { rollbackAuthorization, assertRollbackData, rollbackChecks } from '../device/saved-data';
 import { historyFields, releaseView } from './release-view';
 import { recordDecision } from '../control/release-review';
 import { audience, ensure, requireRange, normalizeRollout } from '../device/rules';
@@ -625,6 +626,7 @@ export class ManagementService {
 
     ensure(['none', 'approved'].includes(target.approval), 'Target release is not approved');
     ensure(target.id !== latest.id, 'Select an earlier release');
+    let grant: ReturnType<typeof rollbackAuthorization> | undefined;
     if (target.runtime) {
       ensure(
         typeof proof === 'string' && deployment.app.signingPublicKey,
@@ -636,10 +638,12 @@ export class ManagementService {
           parsePublicKey(deployment.app.signingPublicKey),
         );
         ensure(claims.contentHash === target.packageHash, 'Wrong package');
+        grant = rollbackAuthorization(target, claims.ota);
         target.proof = proof;
         target.signingKeyId = deployment.app.signingKeyId;
         target.sequence = claims.ota.sequence;
-      } catch {
+      } catch (error) {
+        if (error instanceof BadRequestException) throw error;
         throw new BadRequestException('Invalid rollback authorization');
       }
     }
@@ -657,6 +661,7 @@ export class ManagementService {
       }
       await this.assertSigningKey(tx, deployment.app);
       await this.assertSource(tx, target);
+      if (grant) await assertRollbackData(tx, target, grant);
       await assertPlainRelease(tx, deployment.id, target);
       await this.assertNewer(tx, deployment.id, target.runtime, target.sequence);
       const count = await tx.release.count({
@@ -821,8 +826,11 @@ export class ManagementService {
           })
         : [];
     const counts = new Map(incidents.map((r) => [r.subject, r._count._all]));
-    const history = releases.map((r) => ({
-      ...releaseView(r, deployment),
+    const rows = releases.map((r) => releaseView(r, deployment));
+    const checks = rollbackChecks(rows);
+    const history = rows.map((r) => ({
+      ...r,
+      rollbackData: checks.get(r.label),
       ...(counts.has(r.label) && { runtimeFailures: counts.get(r.label) }),
     }));
     const head = history[0];

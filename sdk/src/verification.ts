@@ -21,6 +21,19 @@ export const assert = (ok: unknown, why: string) => {
   if (!ok) throw new VerificationError(why);
 };
 
+export function assertBinaryVersion(expected: string, actual?: string) {
+  // Older binaries and custom stores may have no native version source.
+  if (actual === undefined) return;
+  const numeric = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*))?$/;
+  assert(
+    typeof actual === 'string' &&
+      actual.length <= 64 &&
+      numeric.test(actual) &&
+      (actual === expected || (actual.split('.').length === 2 && actual + '.0' === expected)),
+    'check appVersion against the installed app and rebuild with a new runtime',
+  );
+}
+
 export async function signatureOK(
   keys: string[],
   verify: NonNullable<Options['verifyConfig']>,

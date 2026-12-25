@@ -151,7 +151,10 @@ export function checkServer(expected, actual) {
   );
 }
 
-export async function api(path, { method = 'GET', json, form, expectedServer } = {}) {
+export async function api(
+  path,
+  { method = 'GET', json, form, expectedServer, observeDate } = {},
+) {
   const { server, key: suppliedKey, verify } = resolveAuth();
   checkServer(expectedServer, server);
   if (verify) await verify();
@@ -171,6 +174,7 @@ export async function api(path, { method = 'GET', json, form, expectedServer } =
   if (!target.href.startsWith(server + '/')) throw new Error('Invalid API path');
 
   let res;
+  const started = Date.now();
   try {
     res = await fetch(target, {
       method,
@@ -182,6 +186,7 @@ export async function api(path, { method = 'GET', json, form, expectedServer } =
   } catch (e) {
     throw new Error(`cannot reach ${server}: ${e.message}`);
   }
+  if (res.ok && observeDate) observeDate(res.headers.get('date'), started, Date.now());
 
   const text = await res.text();
   let data;

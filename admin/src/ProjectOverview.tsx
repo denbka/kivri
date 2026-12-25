@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { type ProjectApp, type Project, type DeploymentStats } from './api';
 import { useI18n } from './i18n';
 import { useAccess } from './access';
@@ -9,6 +9,8 @@ import { ProjectStart, starting } from './ProjectStart';
 import { ProjectChart } from './ProjectChart';
 import { ManualRollout } from './ManualRollout';
 import { recoveryPath, releasePath, screenLink } from './routes';
+
+const ProjectCoverage = lazy(() => import('./ProjectCoverage'));
 
 type Props = {
   slot: HTMLElement | null;
@@ -23,6 +25,7 @@ type Props = {
 export function ProjectOverview({ project, apps, period, days, asOf, slot, refresh }: Props) {
   const { t, fmt } = useI18n();
   const { admin, operate } = useAccess();
+  const [coverage, setCoverage] = useState(false);
   const [chosen, setChosen] = useState('');
   const [environment, setEnvironment] = useState('');
   const [bundle, setBundle] = useState(false);
@@ -275,6 +278,21 @@ export function ProjectOverview({ project, apps, period, days, asOf, slot, refre
             ) : (
               <ProjectChart apps={targets} days={days} asOf={asOf} />
             ))}
+          {apps.some((a) => a.deployments.some((d) => d.hasReleases || d.active.length > 0)) && (
+            <details
+              className="version-coverage"
+              onToggle={(e) => setCoverage(e.currentTarget.open)}
+            >
+              <summary>
+                {t.coverage.title} · {fmt.days(7)}
+              </summary>
+              {coverage && (
+                <Suspense fallback={<p role="status">{t.loading}</p>}>
+                  <ProjectCoverage key={project.id} project={project} apps={targets} />
+                </Suspense>
+              )}
+            </details>
+          )}
           {reviews.length > 0 && (
             <div className="review-queue">
               <span className="queue-title">

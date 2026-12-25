@@ -8,6 +8,12 @@ import {
 } from './delivery.mjs';
 import { publicPem, runtimeId, validName } from './checks.mjs';
 import { deviceEndpoint } from './profiles.mjs';
+import {
+  describeIntegration,
+  integrationInfo,
+  iosStep,
+  requireIntegration,
+} from './integration.mjs';
 import { xcodeCapture } from './xcode.mjs';
 import { managedKey } from './local-files.mjs';
 import { moduleOptions, verifyProfileKeys } from './module-policy.mjs';
@@ -85,22 +91,7 @@ export function findHosts(dir, ios) {
   });
 }
 
-export function nativeVersions(root, ios) {
-  const base = join(root, 'ios');
-  const files = ios
-    ? readdirSync(base)
-        .filter((name) => name.endsWith('.xcodeproj'))
-        .map((name) => join(base, name, 'project.pbxproj'))
-    : ['build.gradle', 'build.gradle.kts'].map((name) => join(root, 'android/app', name));
-  const pattern = ios
-    ? /\bMARKETING_VERSION\s*=\s*"?([\d.]+)"?\s*;/g
-    : /\bversionName\s*(?:=\s*)?["']([\d.]+)["']/g;
-  return new Set(
-    files
-      .filter((file) => existsSync(file) && realpathSync(file).startsWith(root + sep))
-      .flatMap((file) => [...read(file).matchAll(pattern)].map((match) => match[1])),
-  );
-}
+export { nativeVersions } from './native-version.mjs';
 
 export function patchHost(code, ios, runtime, prepared) {
   const fail = () => {
@@ -188,8 +179,9 @@ export async function init(pos, flags, { quiet = false, pins } = {}) {
   const pkg = JSON.parse(read(join(root, 'package.json')));
   const sdk = flags.sdk && realpathSync(required(flags, 'sdk'));
   if (sdk && !sdk.endsWith('.tgz')) throw new Error('Expected --sdk path/to/sdk.tgz');
-  if (pkg.dependencies?.['@now-codepush/sdk'] || pkg.dependencies?.['react-native-rovi'])
-    throw new Error('Replace the old SDK with @kivri/react-native-sdk before running init.');
+  const integration = integrationInfo(root);
+  if (!enabled(flags, 'disabled') || sdk) requireIntegration(integration, !!sdk);
+  if (!quiet) console.log(describeIntegration(integration));
   if (!pkg.dependencies?.['@kivri/react-native-sdk'] && !sdk)
     throw new Error('Install @kivri/react-native-sdk or pass --sdk path/to/sdk.tgz');
   const configPath = join(root, 'nowpush.config.json');
@@ -258,7 +250,15 @@ export async function init(pos, flags, { quiet = false, pins } = {}) {
     if (!dryRun)
       execFileSync(
         'npm',
-        ['install', '--save-exact', '--no-audit', '--no-fund', '--ignore-scripts', sdk],
+        [
+          'install',
+          '--workspaces=false',
+          '--save-exact',
+          '--no-audit',
+          '--no-fund',
+          '--ignore-scripts',
+          sdk,
+        ],
         { cwd: root, stdio: 'pipe' },
       );
   }
@@ -290,7 +290,7 @@ export async function init(pos, flags, { quiet = false, pins } = {}) {
         ]
       : ['Use createNativeClient and useOTA(client, healthy) in the app root.']),
     ...(!sameRuntime || sdk || code !== old
-      ? [...(ios ? ['Run pod install in ios/.'] : []), 'Rebuild the native app.']
+      ? [...(ios ? [iosStep(integration)] : []), 'Rebuild the native app.']
       : []),
   ];
   if (!quiet) {
@@ -299,6 +299,7 @@ export async function init(pos, flags, { quiet = false, pins } = {}) {
   }
   return {
     platform,
+    integration,
     runtime: next?.runtime ?? null,
     nativeFingerprint: next?.nativeFingerprint,
     dryRun,

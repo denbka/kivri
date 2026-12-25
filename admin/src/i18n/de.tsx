@@ -17,7 +17,8 @@ export const de = {
   firstBundle: 'Erstes Bundle · Staging',
   firstReopen: 'App schließen und erneut öffnen',
   firstConfirmed: 'Erster Start bestätigt · Staging',
-  connectIos: 'Bei CocoaPods vor dem Build in Xcode die Pods installieren.',
+  connectIos: 'Wähle vor dem Build in Xcode die von connect angezeigte iOS-Paketverwaltung.',
+  chooseManager: 'Paketverwaltung wählen',
   connectReverse:
     'Einen Android-Emulator verbinden und vor dem Start den lokalen Serverport weiterleiten.',
   connectAndroid:
@@ -54,6 +55,22 @@ export const de = {
   noLaunches:
     'Noch keine bestätigten Starts. Bei einem kleinen Anteil erreicht der Rollout eventuell kein Testgerät.',
   checkFailures: 'Fehlstarts gemeldet. Vor dem Erweitern die Wiederherstellung prüfen.',
+  savedData: 'Geschriebene Formate',
+  readableData: 'Lesbar',
+  incompatibleData:
+    'Der frühere Code kann Daten aus einem späteren Release nicht lesen. Pausieren Sie die Verteilung und veröffentlichen Sie eine Korrektur.',
+  checkedData: (label: string) =>
+    `Ich habe ${label} mit Daten neuerer Releases getestet. Die App kann sie lesen.`,
+  incidentChanges: 'Release und Flags',
+  incidentGuide:
+    'Letzte Änderungen am Release und an den Einstellungen sowie die letzte Fehlermeldung im Zeitraum. Zeitliche Nähe belegt keine Ursache.',
+  incidentAction:
+    'Wenn die App das Flag bereits prüft, verwenden Sie den freigegebenen Ersatzwert. Andernfalls erstellen Sie ein korrigiertes Update.',
+  traceRelease: 'Absturzbericht abgleichen',
+  traceGuide:
+    'Vergleichen Sie Paket-Hash und Sequenz mit dem Absturzbericht. Hier steht die aktuelle Revision des Releases. Ermitteln Sie die Quellzeile lokal mit der privaten Source Map.',
+  traceMissing: 'Kein signierter Source-Map-Hash. Prüfen Sie das Build-Archiv.',
+  noObservations: 'Prüfen Sie vor der Erweiterung SDK, Netzwerk und Absturzberichte.',
   rollbackConnected: 'In der verbundenen App signieren und senden',
   rollbackTerminal:
     'App, Umgebung und Quellhash im Terminal prüfen. Dort bestätigen und hier aktualisieren.',
@@ -303,6 +320,23 @@ export const de = {
   projectIdentity:
     'Der Projektname dient zur Navigation. App-Namen und signierte Runtimes bleiben erhalten.',
   projectStops: 'Automatische Stopps',
+  coverage: {
+    title: 'Bestätigungen nach Version',
+    note: 'Letzte Veröffentlichung pro Ziel. Enthalten sind kompatible Installationen der letzten sieben Tage, auch außerhalb des Rollouts. Fehlende Meldungen sind keine Fehler. Überlappende Bereiche nicht addieren.',
+    empty: 'Keine signierten Releases in dieser Auswahl.',
+    disabled: 'Beobachtung deaktiviert.',
+    version: 'Version · Runtime',
+    release: 'Release',
+    confirmed: 'Bestätigt / gesehen',
+    unknown: 'Unbestätigt',
+    missing: 'Kein Release',
+    pending: 'In Prüfung',
+    paused: 'Pausiert',
+    stopped: 'Gestoppt',
+    rejected: 'Abgelehnt',
+    candidate: 'Freigegeben',
+    inactive: 'Inaktiv',
+  },
   projectDetails: 'Berechnung der Kennzahlen',
   projectApps: 'Plattformen',
   projectReview: 'Prüfungen',

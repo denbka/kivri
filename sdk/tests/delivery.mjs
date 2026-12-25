@@ -78,6 +78,8 @@ function fixture(delivery, overrides = {}) {
     onError: (error) => errors.push(error),
     fetch: async (url, init) => {
       assert(url.startsWith('https://test.invalid/device/'));
+      assert.equal(init.credentials, 'omit');
+      assert.equal(init.redirect, 'error');
       if (url.endsWith('events')) {
         events.push(JSON.parse(init.body).type);
         messages.push(JSON.parse(init.body));
@@ -156,6 +158,56 @@ test('push stages only, ignores injected routing and opens the local patch exact
   assert.equal(read().good.sequence, 2);
   assert.deepEqual(events, ['download', 'ready']);
   assert.equal(calls.filter((v) => v === 'activate').length, 1);
+});
+
+test('diagnostic context separates staged, trial, confirmed and fallback without exposing identifiers', async () => {
+  const f = fixture(all);
+  assert.equal((await f.client.getReleaseContext()).phase, 'unknown');
+  await f.client.handlePush(hint);
+  assert.equal(await f.client.launch(), 'reloading');
+  assert.equal((await f.client.getReleaseContext()).phase, 'unknown');
+  const next = createClient(f.options);
+  await next.launch();
+  const trial = await next.getReleaseContext();
+  assert.equal(trial.phase, 'trial');
+  assert.equal(trial.label, 'v2');
+  assert.equal(trial.packageHash, f.read().trial.hash);
+  assert.equal(trial.sequence, 2);
+  assert.deepEqual(trial.tags, {
+    'kivri.platform': 'ios',
+    'kivri.runtime': 'ios-42',
+    'kivri.binary': '1.0.0',
+    'kivri.phase': 'trial',
+    'kivri.label': 'v2',
+    'kivri.package': trial.packageHash,
+    'kivri.sequence': '2',
+  });
+  assert.equal(next.getConfirmedLabel(), undefined);
+  await next.ready();
+  const renamed = await next.getReleaseContext();
+  assert.equal(renamed.phase, 'confirmed');
+  renamed.tags['kivri.label'] = 'v9';
+  const good = f.read().good;
+  f.write({ floor: 3, good, pending: { ...good, label: 'v3', sequence: 3 } });
+  assert.equal((await next.getReleaseContext()).tags['kivri.label'], 'v2');
+  const legacy = createClient({
+    ...f.options,
+    delivery: undefined,
+    attributes: { user: 'sensitive' },
+  });
+  const starting = await legacy.getReleaseContext();
+  assert.equal(starting.phase, 'starting');
+  assert.equal(starting.label, 'v2');
+  assert.doesNotMatch(JSON.stringify(starting), /anon|sensitive|https|test.invalid|Stage|Wallet/);
+  f.write({ floor: 3, failed: good });
+  assert.equal((await legacy.getReleaseContext()).phase, 'embedded');
+  f.write({ floor: 3, good: { ...good, label: 'sensitive' } });
+  assert.equal((await legacy.getReleaseContext()).phase, 'unknown');
+  f.store.read = async () => {
+    throw Error('sensitive');
+  };
+  assert.equal((await legacy.getReleaseContext()).phase, 'unknown');
+  assert.equal((await next.getReleaseContext()).phase, 'confirmed');
 });
 
 test('one transfer covers concurrent push, launch and a slow analytics endpoint', async (t) => {
@@ -492,6 +544,31 @@ test('visibility lost during a request leaves a pending update without reloading
   assert.equal(await client.launch(appState), 'current');
   assert(read().pending);
   assert(!calls.includes('activate'));
+});
+
+test('native app version binds the journal to the actual binary before updates', async () => {
+  for (const binaryVersion of ['1.0', '1.0.0']) {
+    const f = fixture();
+    const { binaryVersion: raw } = nativeStore({ binaryVersion }, 'ios-42');
+    assert.equal(raw, binaryVersion);
+    f.store.binaryVersion = raw;
+    const client = f.reopen();
+    assert.throws(() => createClient({ ...f.options, appVersion: '1.0.1' }), /appVersion/);
+    await client.sync();
+    await client.flush();
+    const staged = f.read();
+    assert.equal(staged.binaryVersion, binaryVersion);
+    assert.equal(staged.floor, 2);
+    assert.equal(staged.pending.sequence, 2);
+    for (const other of [undefined, '2.0.0', binaryVersion === '1.0' ? '1.0.0' : '1.0']) {
+      f.write({ ...staged, binaryVersion: other });
+      const before = f.read();
+      f.calls.length = 0;
+      await assert.rejects(f.reopen().sync(), /journal version.*new runtime/);
+      assert.deepEqual(f.calls, []);
+      assert.deepEqual(f.read(), before);
+    }
+  }
 });
 
 test('native adapter scopes launch, activation and splash release to the journal', async () => {

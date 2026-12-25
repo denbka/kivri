@@ -17,8 +17,10 @@ Choose `bundle` to keep a compatible signed binary. Finish or pause the rollout,
 
 For `split` ship a new binary with a new runtime and a versioned host contract. Use a plain Metro JS host, CommonJS modules and built-in fallback screens. Keep native dependencies in the host. Pin trusted keys with the [reviewed policy](/docs/module-release/#1-register-trusted-keys).
 
+Use [CLI](/docs/cli/#install-and-log-in) and SDK 1.0.0 together. Rebuild the native app after installation.
+
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.3.0
+npm install --ignore-scripts --save-exact @kivri/react-native-sdk@1.0.0
 kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
   --policy @policy.json \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
@@ -28,15 +30,13 @@ kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
 Register routes once with the [SDK client](/docs/sdk/). Confirm startup only after critical screens work.
 
 ```tsx
-import React from 'react'
-import { Text, View } from 'react-native'
-import { moduleScreen } from '@kivri/react-native-sdk/react'
-import { LocalTraining } from './LocalTraining'
+import React from 'react';
+import { Text, View } from 'react-native';
+import { moduleScreen } from '@kivri/react-native-sdk/react';
+import { LocalTraining } from './LocalTraining';
 
-const host = client?.modules({ react: React, 'react-native': { Text, View } })
-const Training = host
-  ? moduleScreen(host, 'training', LocalTraining)
-  : LocalTraining
+const host = client?.modules({ react: React, 'react-native': { Text, View } });
+const Training = host ? moduleScreen(host, 'training', LocalTraining) : LocalTraining;
 ```
 
 ## Operating limits

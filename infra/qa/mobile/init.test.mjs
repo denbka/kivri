@@ -1,27 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import {
-  accessSync,
-  constants,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { accessSync, constants, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
-import { stockApp } from './stock.mjs';
+import { stockRelease } from './stock-release.mjs';
 import { hermesCompiler } from '../../../cli/src/hermes.mjs';
 import { deviceStore } from '../../../src/sandbox.mjs';
 
-const exec = promisify(execFile);
 const requireSite = createRequire(new URL('../../../site/package.json', import.meta.url));
 const { chromium } = requireSite('playwright');
 const read = (file) => readFileSync(file, 'utf8');
@@ -121,56 +106,8 @@ async function dashboard({ adminUrl, adminKeyFile }, { release, commands }) {
 
 // E2E LOCAL-04 LOCAL-05 LOCAL-09 LOCAL-10
 test('the release CLI connects a stock RN app through npx and serves signed Metro bundles on both platforms', async (t) => {
-  const home = mkdtempSync(join(realpathSync(tmpdir()), 'now-npx-'));
-  const root = join(home, 'app');
-  mkdirSync(root);
-  if (existsSync(join(homedir(), '.cache/prisma'))) {
-    mkdirSync(join(home, '.cache'));
-    symlinkSync(join(homedir(), '.cache/prisma'), join(home, '.cache/prisma'), 'dir');
-  }
-  const env = {
-    PATH: process.env.PATH,
-    HOME: home,
-    USERPROFILE: home,
-    CI: '1',
-    TMPDIR: tmpdir(),
-    npm_config_cache: process.env.npm_config_cache || join(homedir(), '.npm'),
-    npm_config_offline: 'true',
-  };
-  // Metro can outlast the API's keep-alive timeout. Let the SDK process
-  // closed sockets while the CLI builds the next bundle.
-  async function command(bin, ...args) {
-    const { stdout } = await exec(bin, args, {
-      cwd: root,
-      env,
-      timeout: 120000,
-      encoding: 'utf8',
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    return stdout;
-  }
-
-  async function run(...args) {
-    return JSON.parse(await command('npx', '--no-install', 'kivri', ...args, '--json'));
-  }
-
-  t.after(async () => {
-    if (existsSync(join(home, '.kivri/local'))) await run('init', '--stop');
-    rmSync(home, { recursive: true, force: true });
-  });
-
-  stockApp(root);
   const pkg = resolve('artifacts/kivri-cli-' + version + '.tgz');
-  await command(
-    'npm',
-    'install',
-    '--save-dev',
-    '--ignore-scripts',
-    '--no-fund',
-    '--no-audit',
-    pkg,
-  );
-  assert(!existsSync(join(root, 'node_modules/@kivri/react-native-sdk')));
+  const { root, home, run, command } = await stockRelease(t, pkg);
   // E2E HBC-04
   const project = 'ios/CodePushExample.xcodeproj/project.pbxproj';
   const original = read(join(root, project));

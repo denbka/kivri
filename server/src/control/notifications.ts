@@ -231,6 +231,57 @@ export function retryDelivery(db: PrismaService, id: string, deliveryId: string)
   });
 }
 
+// Only a deployment's known signed labels qualify. Attach the revision seen
+// while enqueuing, never a device ID, user description or the proof itself.
+async function releaseTags(
+  db: PrismaService,
+  deploymentId: string,
+  events: { type: string; subject: string }[],
+) {
+  const labels = [
+    ...new Set(
+      events
+        .filter(
+          ({ type, subject }) => sentryEvents.includes(type) && /^v[1-9]\d{0,12}$/.test(subject),
+        )
+        .map((r) => r.subject),
+    ),
+  ];
+  const tags = new Map<string, Record<string, string>>();
+  if (!labels.length) return tags;
+  const releases = await db.release.findMany({
+    where: { deploymentId, label: { in: labels }, signed: true },
+    select: {
+      label: true,
+      packageHash: true,
+      runtime: true,
+      sequence: true,
+      revision: true,
+      proof: true,
+    },
+  });
+  for (const row of releases) {
+    if (!row.proof || !row.runtime || !row.sequence) continue;
+    try {
+      const { ota } = JSON.parse(
+        Buffer.from(row.proof.split('.')[1], 'base64url').toString('utf8'),
+      );
+      if (!['ios', 'android'].includes(ota?.platform)) continue;
+      tags.set(row.label, {
+        'kivri.label': row.label,
+        'kivri.package': row.packageHash,
+        'kivri.runtime': row.runtime,
+        'kivri.sequence': String(row.sequence),
+        'kivri.platform': ota.platform,
+        'kivri.revision': String(row.revision),
+      });
+    } catch {
+      // Preserve the alert even if its additional diagnostic data is unavailable.
+    }
+  }
+  return tags;
+}
+
 // Persisted events are the outbox. Each channel consumes new events only after opt-in.
 async function enqueue(db: PrismaService, routes: Route[]) {
   const deployments = await db.deployment.findMany({
@@ -260,6 +311,9 @@ async function enqueue(db: PrismaService, routes: Route[]) {
         orderBy: { createdAt: 'asc' },
         take: 100,
       });
+      const tags = ['webhook', 'sentry'].includes(route.type)
+        ? await releaseTags(db, d.id, events)
+        : undefined;
       for (const event of events) {
         const { id: eventId, type, subject, createdAt, variant, changeId } = event;
         const payload = JSON.stringify({
@@ -269,6 +323,7 @@ async function enqueue(db: PrismaService, routes: Route[]) {
           createdAt,
           variant,
           ...(changeId && { changeId }),
+          ...(sentryEvents.includes(type) && tags?.has(subject) && { tags: tags.get(subject) }),
           app: d.app.name,
           deployment: d.name,
         });
@@ -318,7 +373,7 @@ async function send(row: Delivery, route: Route) {
     url.username = '';
     url.pathname = url.pathname.slice(0, -project.length) + 'api/' + project + '/envelope/';
     url.search = '';
-    const { app, deployment, subject, type, createdAt, variant } = JSON.parse(body);
+    const { app, deployment, subject, type, createdAt, variant, tags } = JSON.parse(body);
     const event = {
       event_id,
       platform: 'node',
@@ -327,7 +382,7 @@ async function send(row: Delivery, route: Route) {
       message: 'OTA ' + type,
       release: app + '@' + subject,
       environment: deployment,
-      tags: { app, deployment, label: subject, type },
+      tags: { app, deployment, label: subject, type, ...tags },
       ...(type === 'autoStop' || type === 'deliveryFailed' ? { extra: { reason: variant } } : {}),
     };
     body =

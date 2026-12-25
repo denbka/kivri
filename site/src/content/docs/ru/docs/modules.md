@@ -17,8 +17,10 @@ description: Решите, когда командам нужны отдельн
 
 Для `split` выпустите новую сборку с отдельным runtime и версией контракта хоста. Используйте обычный JS из Metro, модули CommonJS и встроенные резервные экраны. Оставьте нативные зависимости в хосте. Закрепите доверенные ключи через [проверенную политику](/ru/docs/module-release/#1-register-trusted-keys).
 
+Используйте [CLI](/ru/docs/cli/#install-and-log-in) и SDK версии 1.0.0. После установки пересоберите нативное приложение.
+
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.3.0
+npm install --ignore-scripts --save-exact @kivri/react-native-sdk@1.0.0
 kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
   --policy @policy.json \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
@@ -28,15 +30,13 @@ kivri init Wallet-iOS Staging -p ios -t 2.0.0 --runtime ios-split-1 \
 Зарегистрируйте маршруты один раз через [клиент SDK](/ru/docs/sdk/). Подтверждайте запуск только после проверки критичных экранов.
 
 ```tsx
-import React from 'react'
-import { Text, View } from 'react-native'
-import { moduleScreen } from '@kivri/react-native-sdk/react'
-import { LocalTraining } from './LocalTraining'
+import React from 'react';
+import { Text, View } from 'react-native';
+import { moduleScreen } from '@kivri/react-native-sdk/react';
+import { LocalTraining } from './LocalTraining';
 
-const host = client?.modules({ react: React, 'react-native': { Text, View } })
-const Training = host
-  ? moduleScreen(host, 'training', LocalTraining)
-  : LocalTraining
+const host = client?.modules({ react: React, 'react-native': { Text, View } });
+const Training = host ? moduleScreen(host, 'training', LocalTraining) : LocalTraining;
 ```
 
 ## Ограничения [#operating-limits]

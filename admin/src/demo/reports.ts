@@ -398,6 +398,33 @@ export const reports = {
       newer,
       previous,
       recovered: same + newer,
+      changes: [
+        ...(runtime || launch || delivery
+          ? [
+              {
+                createdAt: date(10),
+                subject: label,
+                type: runtime ? 'runtimeFailure' : launch ? 'crash' : 'deliveryFailed',
+              },
+            ]
+          : []),
+        ...e.activity
+          .filter(
+            (row) =>
+              row.createdAt >= date(days * 1440) &&
+              (row.subject === label ||
+                ['settingApproved', 'settingSaved', 'settingDisabled', 'settingDeleted'].includes(
+                  row.type,
+                )),
+          )
+          .slice(0, 12)
+          .map(({ createdAt, type, subject, changeId }) => ({
+            createdAt,
+            type,
+            subject,
+            changeId,
+          })),
+      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       rows,
     };
   },
@@ -444,6 +471,50 @@ export const reports = {
               ? 'regression'
               : 'improved',
     };
+  },
+  coverage: async (name: string) => {
+    const project = projects.find((p) => p.name === name);
+    if (!project) throw Error('Project not found');
+    const rows: import('../api').CoverageRow[] = [];
+    for (const app of apps) {
+      if (app.membership?.projectId !== project.id) continue;
+      for (const environment of app.environments) {
+        const seen = new Set<string>();
+        for (const r of environment.history) {
+          if (!r.runtime) continue;
+          const key = JSON.stringify([r.runtime, r.appVersion]);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const stats = sample(environment, r, 7);
+          const confirmed = stats.devices ? stats.succeeded : null;
+          rows.push({
+            app: app.name,
+            platform: app.membership.platform,
+            deployment: environment.dep.name,
+            runtime: r.runtime,
+            appVersion: r.appVersion,
+            contract: null,
+            release: {
+              label: r.label,
+              revision: r.revision,
+              packageHash: r.packageHash,
+              rollout: r.rollout ?? 100,
+            },
+            state: r.stoppedAt
+              ? 'stopped'
+              : r.approval === 'pending' || r.approval === 'rejected'
+                ? r.approval
+                : r.isDisabled
+                  ? 'paused'
+                  : 'candidate',
+            observed: stats.devices || null,
+            confirmed,
+            unconfirmed: confirmed === null ? null : stats.devices - confirmed,
+          });
+        }
+      }
+    }
+    return { project: name, projectId: project.id, asOf: date(), days: 7, enabled: true, rows };
   },
   projects: async (days) => {
     const asOf = date();

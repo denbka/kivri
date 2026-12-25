@@ -23,6 +23,8 @@ kivri deliveries Wallet-iOS Production --json
 
 Для критических ошибок, о которых [приложение сообщает после ready()](/ru/docs/sdk/#after-ready), выберите `runtimeFailure`. Вебхук и Sentry могут оповестить команду ещё до автостопа. По умолчанию фильтр выключен. Текст исключения и стек не передаются.
 
+Для подписанной метки webhook и Sentry могут получить `kivri.label`, `kivri.package`, `kivri.sequence`, `kivri.runtime`, `kivri.platform` и `kivri.revision` в событиях `autoStop`, `crash`, `rejected`, `deliveryFailed` и `runtimeFailure`. Ревизия считывается при постановке в очередь. По этим полям можно [найти внешний отчёт](/ru/docs/signed-ota/#incident). Уведомление не доказывает личность устройства или факт нативного падения.
+
 Для повтора одной неудачной отправки выберите её ID из списка.
 
 ```sh

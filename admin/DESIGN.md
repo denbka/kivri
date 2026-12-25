@@ -1,5 +1,18 @@
 # Kivri Console
 
+## Building from the first connection · December 25
+
+The browser has no access to the checkout. Let the engineer select the method printed by connect. Keep the system sans, 14 px controls and monospace commands. Use paper #ffffff, tray #fafafa, rule #eaeaea, ink #191919, caption #686868 and action #ffd21c. Keep the target and the instruction aligned to the left.
+
+```
+iOS   Atlas-iOS                         Waiting for a launch
+Use the method printed by connect.
+[ SwiftPM ] [ CocoaPods ]
+  npx --no-install react-native spm update             Copy
+```
+
+Showing two copy buttons risks running both package managers. A default command would guess the active one. The native select was awkward to operate from a keyboard in Chrome on macOS. Use the existing pair of buttons with pressed states and reveal one command on selection. Preserve the choice during refresh, wrap long commands at phone widths, and use the same keyboard and copy interactions as Android.
+
 ## Failure after a confirmed start · December 24
 
 A stopped rollout answers who can download next. The operator also needs to know which installations still run the faulty code and whether a successor has launched. Keep the system sans, 14 px controls and tabular numbers. Use paper #ffffff, tray #fafafa, rule #eaeaea, ink #191919, incident #a33228 and action #ffd21c. Keep labels and evidence left aligned with the release. On narrow screens the next action moves below its explanation.
@@ -233,3 +246,43 @@ Staging     iOS · waiting     Android · connected
 ```
 
 A fixed stepper would imply both platforms advance together. Use a single shared connection command, then separate rows showing the next action for each app. Keep login and manual setup discoverable. Derive progress from signing, SDK checks, release state and confirmed installs. Never show a download as success. Keep normal reports after the first launch, hide onboarding for Production, and keep the deployment filter visible on phones.
+
+## Incident and rollback
+
+Use the project's system sans with tabular digits, ink #191919 on paper #ffffff, tray #fafafa for commands, seams #eaeaea, gold #ffd21c for a primary action and amber #925311 for an unresolved check in light mode. Follow the shared color tokens for dark mode. Keep failures textually explicit for keyboard and high-contrast users.
+
+```
+Wallet / Staging          v2 → source v1
+Saved data                 v2 writes 2 · v1 reads 1–2
+                           [✓] compatibility or manual check
+Linked key                 Signed file
+[ reviewed command                              Copy ]
+                                               Close
+```
+
+The operator decides whether earlier code can read saved data before choosing a signing method. A separate wizard would hide the source label and the original incident. Keep this check in the existing dialog. With a known mismatch, show the version and the corrective release action in place of the signer. Unknown compatibility requires explicit evidence. On narrow screens the command wraps below the decision. In the recovery view keep a copyable launch reference close to the report and distinguish the current revision from the identity of the installed artifact.
+
+The operator also needs to compare flag changes with the release. Keep a second disclosure in the same typography and palette. Loading the incident should avoid downloading the full device analytics feed. Limit the view to the selected release, recent setting changes and the last reported failure for that label. Dates remain readable when text wraps.
+
+```
+▸ Match a crash report     ios-42 · 3a85…
+▾ Release and flags        Last changes
+  10:11   v2          Failure after ready()
+  10:05   checkout    Flag changed          Compare
+  10:02   v2          Approved
+  [Flags]        Timing alone does not establish cause.
+```
+
+A single time series would imply a measured correlation. Show control events as a list, without overlaying aggregate failure rates or exposing installation details. Keep the report and the recovery count independent.
+
+## Подтверждения по версиям
+
+Задача дежурного — найти одно окружение, в котором исправление ещё не подтверждено. Вариант с отдельной страницей дублировал фильтры проекта. Выбрана свёрнутая секция под графиком с собственным фиксированным окном 7 дней. Загружаем данные при раскрытии, сохраняем текущие фильтры платформ и окружения. Ничего не выкатываем из таблицы.
+
+```text
+▸ Подтверждения по версиям · 7 дней
+iOS  / Staging    1.4.x · runtime-A    v3 · 2    Одобрено     11 / 15     4
+Android / Prod    1.5.x · runtime-B    v4 · 1    На проверке     —        —
+```
+
+Системный гротеск, табличные числа, основной #191919, фон #ffffff, шапка #fafafa, линия #eaeaea, предупреждение #925311, фокус #ffd21c. После ревью эскиза разделили долю и остаток, добавили пояснение о неполной выборке. Ревизия и диапазон бинарника остаются рядом с меткой, даже на узком экране. Клавиатурный переход по метке ведёт только в историю соответствующей цели.

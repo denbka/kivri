@@ -40,6 +40,8 @@ kivri audit --after "$PREVIOUS_NEWEST_ID" --export recent.ndjson
 
 Erzeugen Sie außerhalb der App ein eigenes RSA-Schlüsselpaar mit `kivri keygen --out ~/.config-keys`. Binden Sie die private PEM-Datei unter `CONFIG_SIGNING_KEY_FILE` schreibgeschützt ein oder setzen Sie `CONFIG_SIGNING_KEY_BASE64`. Prüfen Sie den öffentlichen Fingerabdruck unabhängig und übergeben Sie den öffentlichen PEM-Pfad mit `init --config-public-key`.
 
+Verwenden Sie genau einen unverschlüsselten privaten RSA-Schlüssel ab 2048 Bit im PEM-Format PKCS#8 oder PKCS#1. Kodieren Sie die ganze PEM-Datei für die Umgebungsvariable mit Standard-Base64. Ersetzen Sie bei der Rotation die Datei. Mit zwei Schlüsseln in derselben Datei startet der Server nicht. Für `production:check -- --restricted` verwenden Sie eine reguläre Datei des prüfenden Kontos mit Modus 0600 ohne Links. Bei rotierenden symbolischen Links prüfen Sie den Inhalt am Einhängepunkt und den zugehörigen öffentlichen Schlüssel separat.
+
 Standardmäßig gilt `REQUIRE_SIGNED_CONFIG=true`. Jede Anfrage benötigt eine neue Nonce. Signierte Werte gelten fünf Minuten. [Aktualisieren](/de/docs/settings-review/#refresh-on-active-devices) Sie diese rechtzeitig.
 
 ## Release-Schlüssel wechseln [#rotate-a-release-key]
@@ -57,3 +59,9 @@ kivri app signing Wallet-iOS --retire-previous
 ```
 
 Für Konfigurationen verwenden Sie `init --previous-config-public-key old.pem` zusammen mit dem neuen Hauptschlüssel. Wechseln Sie nach dem Umstieg den Signaturschlüssel und entfernen Sie den alten im nächsten Build.
+
+## Einen Sicherheitsvorfall melden [#security-incident]
+
+Benachrichtigen Sie den Betreiber und pausieren Sie die betroffenen Rollouts. Sichern Sie das Auditprotokoll sowie App-Build, Runtime, Update-Hash, Revision und Schlüssel-ID. Berücksichtigen Sie Geräte ohne Verbindung und Apps im Hintergrund gesondert. Eine Pause ersetzt kein installiertes Bundle. [Prüfen Sie das Zielsystem](/de/docs/operations/#restore-state) vor der Freigabe und berücksichtigen Sie seit der Sicherung widerrufene Zugänge.
+
+Melden Sie Produktprobleme vertraulich nach dem Verfahren in `SECURITY.md` im Paket. Wählen Sie auf der [Sicherheitsseite des Repositorys](https://github.com/madreir/kivri/security) **Report a vulnerability**, sofern verfügbar. Übermitteln Sie keine Zugangsdaten, echten Bundles, Quellkarten, Gerätekennungen oder Produktionsprotokolle.

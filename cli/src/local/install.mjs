@@ -21,6 +21,49 @@ import { digest, stat } from './state.mjs';
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../../', import.meta.url));
 const payload = join(cli, 'local');
+export const consoleVersion = JSON.parse(readFileSync(join(cli, 'package.json'), 'utf8')).version;
+
+function schemaPath(dir) {
+  return join(dir, 'server/prisma/schema.prisma');
+}
+
+export function sameLocalSchema(adminDir) {
+  const source = existsSync(join(payload, 'workspace.lock')) ? payload : join(cli, '..');
+  return readFileSync(schemaPath(source)).equals(readFileSync(schemaPath(adminDir)));
+}
+
+export function installedConsole({ adminDir, installation }) {
+  let version;
+  try {
+    if (installationDigest(adminDir) === installation) {
+      const lock = JSON.parse(readFileSync(join(adminDir, 'package-lock.json'), 'utf8'));
+      version = lock.packages[''].version;
+      check(
+        ['server', 'admin', 'cli'].every((name) => lock.packages[name].version === version),
+        'Inconsistent local Console versions.',
+      );
+    }
+  } catch {
+    version = undefined;
+  }
+  check(
+    typeof version === 'string' && /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(version),
+    'Local Console files changed. Restore the original installation before restarting.',
+  );
+  return version;
+}
+
+export function requireConsoleVersion(project) {
+  const version = installedConsole(project);
+  check(
+    version === consoleVersion,
+    'Local Console ' +
+      version +
+      ' differs from CLI ' +
+      consoleVersion +
+      '. Preview the change with kivri console --upgrade --dry-run.',
+  );
+}
 
 // Never forward the application's server, signing configuration, NODE_OPTIONS
 // or a CLI token to package installation or to the detached process.
@@ -153,6 +196,13 @@ export async function installConsole({ adminDir }, progress) {
   }
 }
 
+export function withNewRuntimes(platforms) {
+  return platforms.map((target) => ({
+    ...target,
+    runtime: target.platform + '-' + randomBytes(12).toString('hex'),
+  }));
+}
+
 export function prepareKeys(dir, platforms) {
   function put(file, value) {
     writeFileSync(join(dir, file), value, { mode: 0o600, flag: 'wx' });
@@ -164,8 +214,5 @@ export function prepareKeys(dir, platforms) {
     put(name + '.pem', privatePem);
     put(name + '.pub', publicPem);
   }
-  return platforms.map((target) => ({
-    ...target,
-    runtime: target.platform + '-' + randomBytes(12).toString('hex'),
-  }));
+  return withNewRuntimes(platforms);
 }

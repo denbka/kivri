@@ -1450,6 +1450,23 @@ a.review-chip:hover,
 .rollback-help p {
   margin: 0;
 }
+.rollback-help .confirm-delivery {
+  flex-wrap: nowrap;
+  margin: 0;
+  align-items: flex-start;
+}
+.rollback-help .confirm-delivery input {
+  margin-top: 3px;
+}
+.rollback-range {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.rollback-range span {
+  margin-left: auto;
+}
 .rollback-help .release-command {
   background: var(--tray);
 }

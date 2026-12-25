@@ -1,4 +1,18 @@
-# CodePush compatibility mode
+# Kivri 1.0.0 compatibility
+
+| Combination | How to use it |
+| --- | --- |
+| Server, Console and CLI 1.0.0 | Upgrade together. Compare `cliVersion` and `serverVersion` in `kivri whoami --json`. A missing server version requires a manual check. |
+| SDK 1.0.0 with a new native build | Use a fresh runtime. Verify the installed iOS or Android version against the profile. Test your own Release build. |
+| Existing SDK 0.3.0 signed clients on server 1.0.0 | Keep the old runtime, keys and compatible payloads until the new binary reaches users. The transition test covers ordinary signed updates and a signed rollback. |
+| Module delivery | Rebuild for a separate runtime with the matching host contract. Keep team approvals and signatures independent. |
+| Legacy ZIP client | Use a separate, explicitly enabled compatibility installation as described below. Keep the primary device endpoint strict. |
+
+The local test set includes the RN 0.87.1 timer and RN 0.88.1 (CocoaPods) and 0.89.1 (SwiftPM) templates on the iOS simulator and Android emulator. See [observed combinations and limits](../VERIFICATION.md#local-one). A native loader or data format change requires a new compatibility review.
+
+Within 1.x keep the documented SDK entry points, signed payload formats and CLI success fields compatible. Consumers should ignore additional fields and check command exit codes before reading stdout. Human output and internal data structures can change. Document deprecations at least one minor version before removal and move breaking changes to a major release. An urgent security fix can disable unsafe behavior earlier. Document the reason, affected versions and recovery steps in the release notes.
+
+## CodePush compatibility mode
 
 This guide is for the older CodePush protocol. Run commands from the repository root. See the [SDK guide](../site/src/content/docs/docs/sdk.md) and [sample app](../example/README.md) for strict delivery. Keep legacy endpoints isolated. The upgrade process does not turn a legacy binary into a kivri SDK client.
 

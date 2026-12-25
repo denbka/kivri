@@ -239,6 +239,10 @@ const operations: Record<string, { ru: string; de: string }> = {
     ru: 'Открыть журнал аудита',
     de: 'Auditprotokoll abrufen',
   },
+  'Check launches by runtime and binary version': {
+    ru: 'Проверить запуски по runtime и версии приложения',
+    de: 'Starts nach Runtime und App-Version prüfen',
+  },
   'Project dashboard': { ru: 'Обзор проектов', de: 'Projektübersicht' },
   'Create a project': { ru: 'Создать проект', de: 'Projekt erstellen' },
   'Register initial signing keys': {

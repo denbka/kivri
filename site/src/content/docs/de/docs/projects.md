@@ -30,3 +30,13 @@ Wählen Sie 1, 7 oder 30 Tage. Prüfen Sie Deployments mit Fehlern, automatische
 ## Team verwalten [#manage-the-team]
 
 Beschränken Sie [Schlüssel](/de/docs/access/) auf App und Deployment. Zuordnung und Trennung erhalten Releases, Schlüssel und Rechte. Nur leere Projekte lassen sich löschen. Verwenden Sie für `project attach`, `rename`, `detach` und `rm` die aktuelle `--revision` aus `project ls --json`.
+
+## Bestätigungen nach Version [#confirmations-by-version]
+
+Öffnen Sie **Bestätigungen nach Version** in der Projektübersicht oder verwenden Sie den folgenden Befehl. Jede Zeile zeigt die letzte Revision für App, Umgebung, Runtime, Versionsbereich der App und optionalen Modulvertrag. Fehlt das Ziel in einer anderen sichtbaren Umgebung derselben App, erscheint eine Zeile ohne Release. Auch ausstehende und gestoppte Revisionen bleiben sichtbar. Prüfen Sie die Revision, bevor Sie den Rollout ändern.
+
+```sh
+kivri project coverage Wallet --json
+```
+
+Der Bericht zählt kompatible Installationen mit Kontakt in den letzten sieben Tagen und wie viele davon den Start dieses Labels bestätigt haben. Der Nenner umfasst auch Installationen außerhalb des Rollouts. Addieren Sie keine überlappenden Bereiche. Eine fehlende Meldung belegt keinen Fehler. Ohne Beobachtungen oder bei deaktivierter Reichweitenmessung sind die Zähler `null`. Der Bericht umfasst bis zu 128 Ziele und ändert keinen Rollout.

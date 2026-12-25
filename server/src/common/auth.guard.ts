@@ -110,7 +110,12 @@ export class AdminAuthGuard implements CanActivate {
       const { deployments, teams } = actor.scope;
       const read = ['GET', 'HEAD'].includes(req.method) || action === 'planModules';
       if (action === 'me') return true;
-      if (read && ['listApps', 'projects'].includes(action) && actor.role !== 'ci') return true;
+      if (
+        read &&
+        ['listApps', 'projects', 'projectCoverage'].includes(action) &&
+        actor.role !== 'ci'
+      )
+        return true;
       if (app !== actor.scope.app) return false;
       if (!dep)
         return read && actor.role !== 'ci' && ['listDeployments', 'getSigning'].includes(action);

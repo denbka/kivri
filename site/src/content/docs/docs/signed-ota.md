@@ -60,7 +60,7 @@ For example, after a faulty v2, use the saved hash of v1 as `TRUSTED_HASH`.
 
 ```sh
 kivri rollback Wallet-iOS Staging --target v1 \
-  --expected-hash "$TRUSTED_HASH"
+  --expected-label v2 --expected-hash "$TRUSTED_HASH" --interactive
 ```
 
 For [production rollout](/docs/rollout/), include `--allow-deployments Production` when signing only if both environments share the runtime, trust domain and compatible app configuration. Otherwise sign a separate build.
@@ -74,3 +74,33 @@ Set `LABEL` to an active release.
 ```sh
 kivri patch Wallet-iOS Staging "$LABEL" --audience '{"country":["FR","IT"]}'
 ```
+
+## Match a crash report [#incident]
+
+Use the same app profile and binary as the report. A map can contain all your source code. Archive the final map privately, outside the prepared directory, next to the trusted build record. For Hermes use the composed Metro and Hermes map for the **exact** bytecode. Record its hash when signing an ordinary bundle.
+
+```sh
+kivri deploy -p ios --input ./prepared --source-map "$PRIVATE_MAP" \
+  --data-version 2 --reads-data 1..3 --rollout 5 --preview
+```
+
+This example writes storage format 2 and can read 1 through 3. Replace the numbers with formats you tested. Pass the same optional arguments to [both protected jobs](/docs/fingerprint/#reviewed-release). Only the map’s SHA-256 goes into the signed scope. The CLI accepts local v3 maps up to 128 MiB, including inline indexed sections. It does not retrieve remote sections.
+
+In Recovery open **Match a crash report**. Compare the app, environment, platform, binary, runtime, label, sequence and full package hash with the [launch tags](/docs/sdk/#launch-context). Set `PACKAGE_HASH` to the reported hash. Use a viewer account. Select one frame command below.
+
+```sh
+kivri trace v2 -p ios --expected-hash "$PACKAGE_HASH" --source-map "$PRIVATE_MAP" --line 40 --column 7 --json
+kivri trace v2 -p ios --expected-hash "$PACKAGE_HASH" --source-map "$PRIVATE_MAP" --offset 129828 --json
+```
+
+Use one-based line and column for JavaScript, or the zero-based Hermes bytecode offset for a frame in the exact bundle. A missing or mismatched map cannot identify a line. The CLI verifies the release signature against the local public keys and returns the basename and coordinates. `revision` is the current server revision. The device does not attest it.
+
+Inspect **Release and flags** or append `--changes` to `bundle recovery`. The feed shows up to six recent events for this label, six applied settings events in the deployment and the last reported failure for this label in the selected window. This order reflects receipt times. It cannot establish cause. Check the actual change and approved fallback before disabling a flag.
+
+## Check saved data before rollback [#saved-data]
+
+Pause new offers first. A failed trial can revert on reopening. A device that already confirmed the faulty update needs a newer signed release. Confirm recovery only after the same installation reports the fix. Treat missing reports as unknown.
+
+The CLI and server compare the target’s signed read interval with all later declared writes for this runtime in this deployment, including paused and intermediate releases. `--data-version N` alone declares that only N can be read. An incompatible write blocks rollback. Publish compatible corrective code instead. Missing declarations require a manual check against copies of recent data, followed by terminal confirmation or `--data-compatible` in a separately authorized operator job. Use a fresh authorization after changes.
+
+This check assumes truthful declarations and complete local history. Also test embedded code, older native versions, other runtimes and shared storage. Keep trial writes reversible until `ready()`. Offline native recovery cannot consult the server.

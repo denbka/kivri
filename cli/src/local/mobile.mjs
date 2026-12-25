@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { check } from '../checks.mjs';
 import { writePrivateJson } from '../config.mjs';
 import { init } from '../init.mjs';
+import { capturePhase } from '../xcode.mjs';
 import { npmInstall } from './install.mjs';
 import { appFile, archive } from './plan.mjs';
 import { digest, readState, stat, url } from './state.mjs';
@@ -40,12 +41,30 @@ function restore(root, files) {
 export function undoApp({ dir, root }) {
   const files = readState(dir, 'backup.json');
   check(files?.length, 'Missing original app files. Restore the project from version control.');
-  for (const { name, after } of files) {
+  for (const record of files) {
+    const { name, before, after } = record;
     const file = join(root, name);
     const message = 'A file changed after init. Save your edits before undoing: ' + name;
     check(stat(file), message);
-    appFile(root, name);
-    check(digest(readFileSync(file)) === after, message);
+    const current = appFile(root, name);
+    if (digest(readFileSync(file)) === after) continue;
+
+    // pod install can update Xcode resources and flags during the first build.
+    // Remove only the exact hook we installed. Keep all other Xcode changes.
+    check(
+      /^ios\/[^/]+\.xcodeproj\/project\.pbxproj$/.test(name) && typeof before === 'string',
+      message,
+    );
+    const installed = capturePhase(before, true);
+    const restored = capturePhase(current, false);
+    check(
+      installed &&
+        digest(installed) === after &&
+        restored !== undefined &&
+        Buffer.from(current).equals(readFileSync(file)),
+      message,
+    );
+    record.before = restored;
   }
   restore(root, files);
   rmSync(join(dir, 'backup.json'));

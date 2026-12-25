@@ -145,6 +145,28 @@ export type ProjectApp = {
   bytes: number;
   deployments: DeploymentStats[];
 };
+export interface CoverageRow {
+  app: string;
+  platform: Platform;
+  deployment: string;
+  runtime: string;
+  appVersion: string;
+  contract: string | null;
+  release: { label: string; revision: number; packageHash: string; rollout: number } | null;
+  state: 'missing' | 'pending' | 'paused' | 'stopped' | 'rejected' | 'candidate' | 'inactive';
+  observed: number | null;
+  confirmed: number | null;
+  unconfirmed: number | null;
+}
+export interface Coverage {
+  project: string;
+  projectId: string;
+  days: number;
+  asOf: string;
+  enabled: boolean;
+  rows: CoverageRow[];
+}
+
 export type Dashboard = {
   projects: Project[];
   apps: ProjectApp[];
@@ -349,6 +371,7 @@ export interface Recovery {
   page: number;
   pageSize: number;
   rows: RecoveryRow[];
+  changes?: { createdAt: string; type: string; subject: string; changeId?: string | null }[];
 }
 
 export interface Comparison {
@@ -383,7 +406,16 @@ export interface Release {
     downloads: number;
   };
   runtime: string | null;
-  scope: { platform: string; sequence: number; expires: number; deployments: string[] } | null;
+  scope: {
+    platform: string;
+    sequence: number;
+    expires: number;
+    deployments: string[];
+    data?: { write: number; min: number; max: number };
+    sourceMapHash?: string;
+    review?: string;
+  } | null;
+  rollbackData?: { state: 'compatible' | 'incompatible' | 'manual'; low?: number; high?: number };
   audience: Audience;
   stoppedAt: string | null;
   label: string;
@@ -658,6 +690,7 @@ export const api = {
       json: { decision, revision },
     }),
 
+  coverage: (name: string) => request<Coverage>('management/projects/coverage?name=' + e(name)),
   projects: (days: number) => request<Dashboard>('management/projects?days=' + days),
   createProject: (name: string, platforms: LinkInput[]) =>
     request<Project>('management/projects', { method: 'POST', json: { name, platforms } }),
@@ -749,7 +782,13 @@ export const api = {
     group: RecoveryGroup,
     page: number,
   ) => {
-    const params = new URLSearchParams({ label, days: String(days), group, page: String(page) });
+    const params = new URLSearchParams({
+      label,
+      days: String(days),
+      group,
+      page: String(page),
+      changes: '1',
+    });
     return request<Recovery>(dep(app, d) + '/recovery?' + params);
   },
   comparison: (app: string, d: string, days: number, label?: string, baseline?: string) => {

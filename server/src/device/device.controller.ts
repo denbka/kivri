@@ -1,4 +1,5 @@
 import { valid } from 'semver';
+import type { Response } from 'express';
 import { moduleEvents, recordModule } from '../modules/telemetry';
 import { listSettings, resolveSetting } from './settings';
 import {
@@ -33,6 +34,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
@@ -317,15 +319,21 @@ export class DeviceController {
   }
 
   @Get('chunks/:hash')
-  @Header('Cache-Control', 'private, max-age=31536000, immutable')
-  async chunk(@Param('hash') hash: string) {
+  @Header('Cache-Control', 'no-store')
+  async chunk(@Param('hash') hash: string, @Res({ passthrough: true }) res: Response) {
     ensure(/^[0-9a-f]{64}$/.test(hash), 'Invalid chunk');
     const row = await this.db.chunk.findUnique({ where: { hash } });
     if (!row) throw new NotFoundException();
-    const bytes = await this.storage.read(row.blobId);
+    const bytes = await this.storage.readChunk(row.blobId);
     if (sha256Hex(bytes) !== hash)
       throw new InternalServerErrorException('Chunk integrity failure');
-    return new StreamableFile(bytes, { type: 'application/octet-stream', length: bytes.length });
+    // A cached failure could prevent the same URL from working after a repair.
+    const file = new StreamableFile(bytes, {
+      type: 'application/octet-stream',
+      length: bytes.length,
+    });
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    return file;
   }
 
   @Post('events')

@@ -23,6 +23,7 @@ void RCTTriggerReloadCommandListeners(NSString *reason) {
 
 static void resetProcess(void) {
   launched = NO;
+  mismatched = NO;
   running = nil;
   startedTrial = nil;
   recoveryJournal = nil;
@@ -58,13 +59,34 @@ static void testDeferredLaunch(NSString *dir, NSString *path, NSDictionary *good
   NSData *bundle = [@"updated" dataUsingEncoding:NSUTF8StringEncoding];
   assert([bundle writeToFile:file atomically:YES]);
   NSDictionary *pending = @{@"sequence": @2, @"bundleHash": NowPushDigest(bundle)};
-  NSDictionary *staged = @{@"good": good, @"pending": pending, @"floor": @2};
+  NSDictionary *staged = @{
+    @"good": good, @"pending": pending, @"floor": @2, @"binaryVersion": @"1.0.0"
+  };
+  assert([binaryVersion() isEqual:@"1.0.0"]);
+  for (NSString *version in @[@"", @"1.0", @"2.0.0"]) {
+    NSMutableDictionary *old = staged.mutableCopy;
+    old[@"binaryVersion"] = version.length ? version : nil;
+    NSData *original = [NSJSONSerialization dataWithJSONObject:old options:0 error:NULL];
+    assert([original writeToFile:path atomically:YES]);
+    for (int deferred = 0; deferred < 2; deferred++) {
+      resetProcess();
+      assert(![NowPush resolveBundleURL:@"ios-1" deferred:deferred]);
+      assert(mismatched && !startedTrial && !running && !recoveryJournal);
+      assert([[[NowPush new] constantsToExport][@"binaryVersion"] isEqual:@""]);
+      readState(YES);
+      assert([[NSData dataWithContentsOfFile:path] isEqual:original]);
+    }
+  }
+  puts("An unbound or changed application version preserves the journal and runs embedded JS");
   assert(saveJournal(staged, path));
 
   // Silent wakes leave the pending entry untouched, even across process restarts.
   for (int i = 0; i < 2; i++) {
     resetProcess();
     assert([[NowPush prepareBundleURL:@"ios-1"] isEqual:candidate(good)]);
+    assert([readState(NO) isEqual:staged]);
+    assert([[[NowPush new] constantsToExport][@"binaryVersion"] isEqual:@"1.0.0"]);
+    call([NowPush new], @"write", @"e30=", YES);
     assert([readState(NO) isEqual:staged]);
     assert(![call([NowPush new], @"activate", @"2", NO) boolValue]);
   }
@@ -114,6 +136,27 @@ static void testDeferredLaunch(NSString *dir, NSString *path, NSDictionary *good
   assert(![call([NowPush new], @"activate", @"2", NO) boolValue]);
   assert([readState(NO)[@"failed"] isEqual:pending] && reloads == 1);
   puts("Silent wake, visible launch, one reload, host isolation and trial rollback passed");
+
+  // Simulate a later state while assets from the running bundle are still in use.
+  NSString *(^asset)(int) = ^NSString *(int sequence) {
+    return [dir stringByAppendingPathComponent:
+        [NSString stringWithFormat:@"versions/%d/CodePush/late.png", sequence]];
+  };
+  for (int i = 1; i <= 5; i++) {
+    assert([NSFileManager.defaultManager createDirectoryAtPath:asset(i).stringByDeletingLastPathComponent
+        withIntermediateDirectories:YES attributes:nil error:NULL]);
+    assert([bundle writeToFile:asset(i) atomically:YES]);
+  }
+  assert(saveJournal(@{
+    @"good": @{@"sequence": @3}, @"pending": @{@"sequence": @4},
+    @"floor": @4, @"binaryVersion": @"1.0.0"
+  }, path));
+  prune([NSSet set]);
+  for (int i = 1; i <= 5; i++) {
+    NSData *value = [NSData dataWithContentsOfFile:asset(i)];
+    assert(i == 2 ? !value : [value isEqual:bundle]);
+  }
+  puts("Prune retained running assets, fallback, pending and newer versions");
 }
 
 int main(void) {
@@ -129,6 +172,7 @@ int main(void) {
     NSData *bundle = [@"good" dataUsingEncoding:NSUTF8StringEncoding];
     assert([bundle writeToFile:file atomically:YES]);
     NSDictionary *journal = @{
+      @"binaryVersion": @"1.0.0",
       @"good": @{@"sequence": @1, @"bundleHash": NowPushDigest(bundle)},
       @"trial": @{@"sequence": @2}, @"floor": @2
     };

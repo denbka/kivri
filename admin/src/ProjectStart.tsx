@@ -67,11 +67,33 @@ function Command({ text, label, primary }: { text: string; label: string; primar
 function BuildHelp({ app }: { app: ProjectApp }) {
   const { t } = useI18n();
   const { me } = useAccess();
+  const [manager, setManager] = useState('');
   if (app.platform === 'ios')
     return (
       <>
         <p>{t.connectIos}</p>
-        <Command text="(cd ios && pod install)" label="CocoaPods" />
+        <div className="release-examples" role="group" aria-label={t.chooseManager}>
+          {['SwiftPM', 'CocoaPods'].map((choice) => (
+            <button
+              type="button"
+              key={choice}
+              aria-pressed={manager === choice}
+              onClick={() => setManager(choice)}
+            >
+              {choice}
+            </button>
+          ))}
+        </div>
+        {manager && (
+          <Command
+            text={
+              manager === 'SwiftPM'
+                ? 'npx --no-install react-native spm update'
+                : '(cd ios && pod install)'
+            }
+            label={manager}
+          />
+        )}
       </>
     );
   // Only interpolate a validated loopback port into a shell command.

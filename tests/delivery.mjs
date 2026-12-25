@@ -77,8 +77,18 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
       break;
     await wait(100);
   }
-  const cli = (...args) =>
-    JSON.parse(exec(process.execPath, ['cli/bin/kivri.mjs', ...args, '--json']));
+  const cli = (...args) => {
+    try {
+      return JSON.parse(exec(process.execPath, ['cli/bin/kivri.mjs', ...args, '--json']));
+    } catch (error) {
+      if (args[0] !== 'rollback') throw error;
+      const failure = JSON.parse(error.stdout);
+      assert.equal(error.status, 1);
+      assert.equal(failure.ok, false);
+      assert(failure.errors.length);
+      throw new Error(failure.errors.join('\n'));
+    }
+  };
   const prefix = '/management/apps/Bank/deployments/Stage';
   const http = (path, method = 'GET', body, key = admin) =>
     fetch(server + path, {
@@ -349,7 +359,7 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
   const rollback = ['rollback', 'Bank', 'Stage', '--target', 'v1', '--sequence', '3'];
   assert.throws(() => cli(...rollback, '--expected-label', 'v1'), /Latest release changed/);
   const authorization = join(dir, 'approval.jwt');
-  cli(...rollback, '--out', authorization);
+  cli(...rollback, '--data-compatible', '--out', authorization);
   const proof = readFileSync(authorization, 'utf8');
   assert.equal(
     (await http(prefix + '/rollback', 'POST', { targetLabel: 'v1', expectedLabel: 'v1', proof }))
@@ -362,7 +372,14 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
     /needs a terminal/,
   );
   assert.equal(cli('ls', 'Bank', 'Stage').length, 2);
-  const rb = cli(...rollback, '--expected-label', 'v2', '--expected-hash', sourceHash);
+  const rb = cli(
+    ...rollback,
+    '--data-compatible',
+    '--expected-label',
+    'v2',
+    '--expected-hash',
+    sourceHash,
+  );
   assert.equal(rb.label, 'v3');
   assert.equal((await client.sync()).label, 'v3');
   // E2E OTA-14
@@ -400,7 +417,7 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
   );
   const source = cli('ls', 'Bank', 'Stage').find((r) => r.label === 'v1');
   assert.throws(
-    () => cli('rollback', 'Bank', 'Stage', '--target', 'v1', '-k', nextKey),
+    () => cli('rollback', 'Bank', 'Stage', '--target', 'v1', '--data-compatible', '-k', nextKey),
     /Untrusted/,
   );
   const rotated = cli(
@@ -411,6 +428,7 @@ test('isolated signed OTA lifecycle, CLI, runtime, audiences and health policy',
     'v1',
     '-k',
     nextKey,
+    '--data-compatible',
     '--source-public-key',
     previousPem,
     '--expected-hash',

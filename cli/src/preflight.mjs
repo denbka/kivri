@@ -146,9 +146,22 @@ function inspectArchive({ zipBuf, bundleName, localHash, signer, scope, proof })
     bytes += entry.header.size;
     check(bytes <= 300 * 1024 * 1024, 'Expanded package exceeds 300 MiB.');
     if (entry.isDirectory) continue;
+    const contents = entry.getData().toString('utf8');
     check(
-      !path.split('/').some(sensitiveName) && !containsSecret(entry.getData().toString('utf8')),
+      !path.split('/').some(sensitiveName) && !containsSecret(contents),
       'Remove credentials and signing files from the bundle.',
+    );
+    check(
+      !/\.map(?:\.(?:gz|br))?$/i.test(path) &&
+        !(
+          (path === 'CodePush/' + bundleName || /\.(?:js|jsbundle|hbc|bundle)$/i.test(path)) &&
+          /[#@]\s*sourceMappingURL\s*=\s*data:/i.test(contents)
+        ),
+      'Keep source maps private. Remove map files and inline maps from the device package.',
+    );
+    check(
+      !isHashIgnored(path) || (proof && path === 'CodePush/' + SIGNATURE_FILE),
+      'Remove metadata files and stale proofs from the bundle.',
     );
     if (!isHashIgnored(path)) files++;
   }
@@ -230,6 +243,19 @@ async function preview([app, dep], metadata, expectedServer) {
   return result;
 }
 
+// Check the same bytes and archive constraints in a pull request and before signing.
+export function archiveInput({ root, bundleName, localHash, audience }) {
+  check(
+    audience == null || attributes(audience, true),
+    'Use an audience of up to 25 attributes with nonempty lists of scalar values.',
+  );
+  const staged = new AdmZip();
+  staged.addLocalFolder(root);
+  const zipBuf = staged.toBuffer();
+  const stats = inspectArchive({ zipBuf, bundleName, localHash });
+  return { zipBuf, stats };
+}
+
 // A single path for dry runs, exported archives and uploads. Reject unsafe
 // input before any provider call, then verify the exact signed ZIP.
 export async function prepareArchive({
@@ -242,14 +268,7 @@ export async function prepareArchive({
   modulePolicy,
   pins,
 }) {
-  check(
-    audience == null || attributes(audience, true),
-    'Use an audience of up to 25 attributes with nonempty lists of scalar values.',
-  );
-  const staged = new AdmZip();
-  staged.addLocalFolder(root);
-  let zipBuf = staged.toBuffer();
-  const stats = inspectArchive({ zipBuf, bundleName, localHash });
+  let { zipBuf, stats } = archiveInput({ root, bundleName, localHash, audience });
   const signer = await selectSigner(flags);
   if (scope && !signer)
     throw new CheckError('Signed delivery requires a private key or AWS KMS signer.');

@@ -10,6 +10,7 @@ export type Entry = {
   assembled?: boolean;
 };
 export type Journal = {
+  binaryVersion?: string;
   good?: Entry;
   pending?: Entry;
   trial?: Entry;
@@ -55,6 +56,8 @@ export type Setting = {
 };
 export type AssemblyPart = { text: string } | { path: string; digest: string };
 export type Store = {
+  /** Raw application version reported by the native loader, when available. */
+  readonly binaryVersion?: string;
   /** Claim the first visible launch. Returns false after a reload. */
   beginLaunch?(): Promise<boolean>;
   /** Release the native launch screen after the first visible render. */

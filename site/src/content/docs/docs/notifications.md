@@ -23,6 +23,8 @@ Subscribe to `deliveryFailed` for a [download failure after the retry](/docs/sdk
 
 Opt in to `runtimeFailure` for a critical error [reported by the app after ready](/docs/sdk/#after-ready). Webhooks and Sentry can notify the team before a stop. The filter is off by default. The report carries no exception text or stack.
 
+For a signed label, webhooks and Sentry can include `kivri.label`, `kivri.package`, `kivri.sequence`, `kivri.runtime`, `kivri.platform` and `kivri.revision` on `autoStop`, `crash`, `rejected`, `deliveryFailed` and `runtimeFailure`. The revision is read at queue time. These tags help [match an external report](/docs/signed-ota/#incident). A notification is not proof of device identity or of a native crash.
+
 To retry one failed delivery, select its ID from the list.
 
 ```sh

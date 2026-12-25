@@ -253,6 +253,7 @@ test('signed Hermes deploy, approved delivery, legacy CDC, inline follow-up and 
     'rollback',
     'Wallet',
     'Prod',
+    '--data-compatible',
     '--target',
     'v1',
     '--sequence',

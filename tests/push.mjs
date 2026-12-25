@@ -140,6 +140,8 @@ test('release and signed rollback use the linked key and keep independent approv
   );
   const rollback = ['rollback', ...target, '--target', first.label, '--sequence', '3'];
   await assert.rejects(run(...rollback, '--expected-hash', second.packageHash), /mismatch/);
+  await assert.rejects(run(...rollback, '--expected-hash', first.packageHash), /data-compatible/);
+  rollback.push('--data-compatible');
   await assert.rejects(run(...rollback, '--expected-hash', first.packageHash), /403/);
   env.CODEPUSH_ACCESS_KEY = await scoped('rollback', 'operator');
   const restored = await run(...rollback, '--expected-hash', first.packageHash);

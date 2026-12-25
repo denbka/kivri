@@ -14,3 +14,14 @@ kivri deployment add MyApp-iOS Staging
 ```
 
 [Register a signing key](/docs/code-signing/), [configure the client](/docs/client/) and [publish a ZIP](/docs/releasing/). Test in a Release build without Metro.
+
+## Move to signed OTA [#move-to-signed-ota]
+
+Start from an inventory of released binaries. For each platform and store build, record the installed loader and runtime, device origin, deployment, public signing key ID, active release, observed traffic and owner. Keep credentials and full deployment keys out of the inventory. A new endpoint in source cannot redirect existing binaries.
+
+- Keep old installations on their original trusted endpoint. If a separate compatibility server is required, use its own storage, credentials, signing keys and CI. A client with a hardcoded endpoint or key may need a store build to change them.
+- Use a temporary checkout. Run `kivri init --dry-run` and inspect the reported loaders. Remove the old dependency, native bundle selection and JS startup hook from this copy. Run the preview again and [connect one strict profile per platform](/docs/cli/#local-staging). Use a new runtime and new keys. Rebuild and distribute through your native release process.
+- Rehearse both versions together before switching. Test the original installed client with a signed ZIP for its exact version and the new binary with [signed OTA](/docs/signed-ota/). Verify that a different version or deployment cannot receive the other release. Pause each line separately and check the other one still works. Reopening a protected release needs fresh approval.
+- Set an observation period that covers infrequent use. Retire ZIP after the team ends support for the remaining binaries, checks the agreed traffic threshold and provides a store upgrade path. An empty chart cannot account for disconnected devices. Stop the old jobs and offers, revoke their credentials and close the old public routes separately. A stopped offer does not remove a previously downloaded copy.
+
+To roll back the transition, pause the new line, keep the old endpoint available to eligible binaries and prepare a compatible fix or a new native build. Never point a strict binary at the ZIP server.

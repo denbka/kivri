@@ -15,7 +15,8 @@ export const en = {
   firstBundle: 'First bundle · Staging',
   firstReopen: 'Close and reopen the app',
   firstConfirmed: 'First launch confirmed · Staging',
-  connectIos: 'For CocoaPods, install the pods before building in Xcode.',
+  connectIos: 'Use the iOS dependency manager shown by connect before building in Xcode.',
+  chooseManager: 'Select a manager',
   connectReverse:
     'With one Android emulator connected, forward the local server port before launching.',
   connectAndroid: 'Install the Release APK on a test device that can reach the device server.',
@@ -50,6 +51,22 @@ export const en = {
   rolloutSample: 'Reports for this release · 24 h',
   noLaunches: 'No confirmed launches yet. A small rollout may reach none of your test devices.',
   checkFailures: 'Launch failures reported. Check recovery before expanding.',
+  savedData: 'Written formats',
+  readableData: 'Can read',
+  incompatibleData:
+    'Earlier code cannot read saved data from a later release. Pause delivery and publish a fix.',
+  checkedData: (label: string) =>
+    `I tested ${label} with data saved by newer releases. The app can still read it.`,
+  incidentChanges: 'Release and flags',
+  incidentGuide:
+    'Recent release and settings changes with the latest reported failure in this period. Timing alone does not establish cause.',
+  incidentAction:
+    'Use the approved fallback if the app already checks the flag. Otherwise prepare a corrective update.',
+  traceRelease: 'Match a crash report',
+  traceGuide:
+    'Compare the package hash and sequence with the crash report. This is the current release revision. Resolve the frame with the private map on your machine.',
+  traceMissing: 'No signed source map. Check the original build record.',
+  noObservations: 'Check the SDK, network and crash monitor before expanding delivery.',
   rollbackConnected: 'Sign and submit from the linked app',
   rollbackTerminal:
     'Check the app, environment and source hash in the terminal. Confirm there, then refresh here.',
@@ -293,6 +310,23 @@ export const en = {
   projectIdentity:
     'Project names are for navigation. App names and signed runtimes stay unchanged.',
   projectStops: 'Automatic stops',
+  coverage: {
+    title: 'Confirmations by version',
+    note: 'Latest release for each target. Counts include compatible installations seen in the last seven days, even outside the rollout. A missing report does not mean a failure. Never add overlapping ranges.',
+    empty: 'No signed releases for this selection.',
+    disabled: 'Observation is off.',
+    version: 'Binary · runtime',
+    release: 'Release',
+    confirmed: 'Confirmed / seen',
+    unknown: 'Unconfirmed',
+    missing: 'No release',
+    pending: 'In review',
+    paused: 'Paused',
+    stopped: 'Stopped',
+    rejected: 'Rejected',
+    candidate: 'Approved or open',
+    inactive: 'Inactive',
+  },
   projectDetails: 'How counts work',
   projectApps: 'Platforms',
   projectReview: 'Reviews',

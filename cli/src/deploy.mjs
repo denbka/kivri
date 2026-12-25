@@ -79,8 +79,13 @@ export async function deploy(_args, flags) {
   const project = checkout(flags);
   if (flags.plan) {
     check(
-      !flags.interactive && !flags['dry-run'] && !flags.out,
-      'Use --plan alone to inspect targets before a build, preview or export.',
+      !flags.interactive &&
+        !flags['dry-run'] &&
+        !flags.out &&
+        !flags['source-map'] &&
+        !flags['data-version'] &&
+        !flags['reads-data'],
+      'Use --plan alone to inspect targets. Check the prepared bundle and its metadata with kivri check.',
     );
     const targets = project.selected.map((p) => planTarget(targetFor(project, flags, p), flags));
     targets.forEach(printTarget);

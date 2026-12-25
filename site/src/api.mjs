@@ -101,6 +101,13 @@ const operations = [
   ['GET', '/management/audit', 'Read the audit log', null, { limit: 100, before: '', after: '' }],
   ['GET', '/management/projects', 'Project dashboard', undefined, { days: 7 }],
   [
+    'GET',
+    '/management/projects/coverage',
+    'Check launches by runtime and binary version',
+    undefined,
+    { name: 'Wallet' },
+  ],
+  [
     'POST',
     '/management/projects',
     'Create a project',
@@ -195,7 +202,7 @@ const operations = [
     dep + '/recovery',
     'Check recovery after a failure',
     null,
-    { label: 'v42', days: 7, group: 'affected', page: 1 },
+    { label: 'v42', days: 7, group: 'affected', page: 1, changes: 1 },
   ],
   ['GET', dep + '/metrics', 'Read deployment counters'],
   [
@@ -389,6 +396,12 @@ const recoveryParams = {
     default: 'affected',
   },
   page: { type: 'integer', minimum: 1, maximum: 999999, default: 1 },
+  changes: {
+    type: 'integer',
+    enum: [1],
+    description:
+      'Include recent release and settings events plus the latest reported failure. Temporal order does not establish cause.',
+  },
 };
 const paths = {};
 for (const route of routes) {
@@ -405,6 +418,7 @@ for (const route of routes) {
       name,
       in: 'query',
       required:
+        (path === '/management/projects/coverage' && name === 'name') ||
         (path.endsWith('/recovery') && name === 'label') ||
         (path.startsWith('/management/projects/') && name === 'revision') ||
         path.includes('update_check') ||
@@ -490,7 +504,7 @@ export const spec = {
   openapi: '3.0.3',
   info: {
     title: 'Kivri',
-    version: '0.3.0',
+    version: '1.0.0',
     license: {
       name: 'FSL-1.1-ALv2',
       url: 'https://spdx.org/licenses/FSL-1.1-ALv2.html',

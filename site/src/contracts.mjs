@@ -296,6 +296,15 @@ export const schemas = {
       page: counter,
       pageSize: counter,
       rows: { ...list(ref('RecoveryInstallation')), maxItems: 20 },
+      changes: {
+        ...list(
+          object(
+            { createdAt: timestamp, type: string, subject: string, changeId: optionalText },
+            ['createdAt', 'type', 'subject'],
+          ),
+        ),
+        maxItems: 13,
+      },
     },
     [
       'label',

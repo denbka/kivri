@@ -38,7 +38,12 @@ type Head = {
   sequence: number | null;
 };
 
-function current(head: Head, key: string | null, previous: string | null, now: Date) {
+export function current(
+  head: Pick<Head, 'isDisabled' | 'approval' | 'runtime' | 'signed' | 'signingKeyId' | 'proof'>,
+  key: string | null,
+  previous: string | null,
+  now: Date,
+) {
   if (head.isDisabled || !['none', 'approved'].includes(head.approval)) return false;
   if (!head.runtime) return !strictMode() && (!key || (head.signed && head.signingKeyId === key));
   if (!head.signed || !head.signingKeyId || ![key, previous].includes(head.signingKeyId))

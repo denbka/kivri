@@ -52,6 +52,43 @@ export async function controls([app, dep, key], flags, cmd) {
 
 async function projects([action = 'ls', id, value, app, ...extra], flags) {
   const base = 'management/projects';
+  if (action === 'coverage') {
+    if (!id || value || app || extra.length || Object.keys(flags).length)
+      throw Error('Use kivri project coverage <project-name> [--json]');
+    const report = await api(base + '/coverage?name=' + enc(id));
+    if (!Array.isArray(report.rows)) throw Error('Use a matching Kivri server and CLI.');
+    console.log(report.project + ' · ' + report.days + ' days · ' + report.asOf);
+    if (!report.rows.length) console.log('No signed runtime targets.');
+    for (const row of report.rows) {
+      const r = row.release;
+      const label = r ? r.label + ' r' + r.revision + ' · ' + r.rollout + '%' : '—';
+      const counts =
+        row.confirmed === null
+          ? 'no matching reports'
+          : row.confirmed +
+            '/' +
+            row.observed +
+            ' confirmed · ' +
+            row.unconfirmed +
+            ' unconfirmed';
+      console.log(
+        [
+          row.platform,
+          row.app,
+          row.deployment,
+          row.runtime,
+          row.appVersion,
+          row.contract,
+          label,
+          row.state,
+          counts,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      );
+    }
+    return report;
+  }
   const allowed = action === 'ls' ? 'days' : action === 'add' ? 'set' : 'revision';
   if (extra.length || Object.keys(flags).some((key) => key !== allowed))
     throw Error('Check project arguments and options');
@@ -86,7 +123,7 @@ async function projects([action = 'ls', id, value, app, ...extra], flags) {
       }),
     );
   }
-  throw Error('Expected project ls, add, attach, create-app, detach, rename or rm');
+  throw Error('Expected project ls, coverage, add, attach, create-app, detach, rename or rm');
 }
 
 export async function management(args, flags, cmd) {

@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline/promises';
-import { verify, createPublicKey } from 'node:crypto';
+import { rollbackSource } from './rollback-proof.mjs';
 import {
   lstatSync,
   linkSync,
@@ -10,12 +10,21 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { check, CheckError, keyDigest, publicDigest } from './checks.mjs';
+import { check, CheckError, keyDigest, publicDigest, releaseLabel } from './checks.mjs';
 import { keyDirectory } from './local-files.mjs';
 import { linkedSigner } from './links.mjs';
 import { appPlatform, releasePins, releaseProfiles } from './profiles.mjs';
 import { join, resolve } from 'node:path';
-import { bool, enc, depPath, makeScope, parseJson, percent, showReview } from './arguments.mjs';
+import {
+  bool,
+  enc,
+  terminalLine,
+  depPath,
+  makeScope,
+  parseJson,
+  percent,
+  showReview,
+} from './arguments.mjs';
 import {
   api,
   publicFetch,
@@ -69,12 +78,25 @@ export async function login(pos, flags) {
 
 export async function whoami() {
   const actor = await api('management/me');
+  const cliVersion = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  ).version;
+  const serverVersion =
+    typeof actor.serverVersion === 'string' &&
+    /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(actor.serverVersion)
+      ? actor.serverVersion
+      : null;
+  const matchingVersion = serverVersion === cliVersion;
   console.log(actor.name, actor.role, actor.id);
+  console.log('Kivri CLI ' + cliVersion + ' · server ' + (serverVersion ?? 'unknown'));
+  if (!matchingVersion)
+    console.log('Use matching Kivri CLI, Console and server builds before changing a release.');
   const { server } = resolveAuth();
   console.log(`config    ${configPath()}`);
   console.log(`server    ${server}`);
   const health = await publicFetch('health');
   console.log('health   ', health.status, JSON.stringify(health.body));
+  return { ...actor, serverVersion, cliVersion, matchingVersion };
 }
 
 // ---- apps ----------------------------------------------------------
@@ -263,12 +285,18 @@ export async function promote(pos, flags) {
 async function confirmRollback(app, dep, current, target) {
   check(process.stdin.isTTY && process.stdout.isTTY, 'Interactive rollback needs a terminal.');
   console.log(
-    app + ' / ' + dep + ' · ' + current.label + ' → new mandatory release from ' + target.label,
+    terminalLine(
+      app + ' / ' + dep + ' · ' + current.label + ' → new mandatory release from ' + target.label,
+    ),
   );
-  console.log('100% · ' + target.runtime + ' · ' + target.packageHash);
+  console.log(terminalLine('100% · ' + target.runtime + ' · ' + target.packageHash));
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const answer = await prompt.question('Sign and submit this rollback? [y/N] ');
+    const question =
+      target.rollbackData?.state === 'compatible'
+        ? 'Saved data formats match. Sign and submit this rollback? [y/N] '
+        : 'Have you tested the earlier code with recent saved data and want to sign this rollback? [y/N] ';
+    const answer = await prompt.question(question);
     check(/^y(es)?$/i.test(answer.trim()), 'Cancelled. No release created.');
   } finally {
     prompt.close();
@@ -327,6 +355,27 @@ export async function rollback(pos, flags) {
 
   let proof;
   if (target.runtime) {
+    check(
+      target !== releases[0] &&
+        releaseLabel.test(target.label) &&
+        releaseLabel.test(releases[0]?.label) &&
+        Number.isSafeInteger(releases[0].revision) &&
+        Number.isSafeInteger(target.revision),
+      'Use an earlier signed label and current release history to review a rollback.',
+    );
+    const data = target.rollbackData?.state ?? 'manual';
+    check(
+      data !== 'incompatible',
+      'Earlier code cannot read saved data. Pause delivery and publish a corrective release.',
+    );
+    check(
+      data === 'compatible' || data === 'manual',
+      'Check saved data compatibility in Console.',
+    );
+    check(
+      data === 'compatible' || flags.interactive || flags['data-compatible'],
+      'Check that earlier code reads recent saved data. Only then pass --data-compatible or use --interactive.',
+    );
     const root = resolve(flags['project-dir'] ?? '.');
     const profiles = releaseProfiles(root);
     const platform = appPlatform(profiles, appName, depName, flags.platform);
@@ -334,47 +383,34 @@ export async function rollback(pos, flags) {
     flags = linkedSigner(root, platform, profiles?.[platform], flags);
     const signer = await selectSigner(flags);
     if (!signer) throw new Error('Sign the rollback with -k or --kms-key-id');
-    // Never sign a hash from an unverified server history.
-    const [header, payload, signature, extra] = String(target.proof).split('.');
     const previous = flags['source-public-key'];
     if (previous && !flags['expected-hash'])
-      throw new Error('Provide --expected-hash when changing signing keys');
-    const trusted = previous
-      ? createPublicKey(readFileSync(resolve(previous)))
-      : signer.publicKey;
-    if (trusted.asymmetricKeyType !== 'rsa' || trusted.asymmetricKeyDetails.modulusLength < 2048)
-      throw new Error('Invalid RSA source key');
-    if (
-      !signature ||
-      extra !== undefined ||
-      !verify(
-        'sha256',
-        Buffer.from(header + '.' + payload),
-        trusted,
-        Buffer.from(signature, 'base64url'),
-      )
-    )
-      throw new Error('Untrusted rollback source');
-    const { ota, contentHash } = JSON.parse(Buffer.from(payload, 'base64url'));
-    if (
-      JSON.parse(Buffer.from(header, 'base64url')).alg !== 'RS256' ||
-      !ota ||
-      !Array.isArray(ota.deployments) ||
-      !['ios', 'android'].includes(ota.platform) ||
-      (platform && platform !== ota.platform) ||
-      (flags.platform && flags.platform !== ota.platform) ||
-      ota.app !== appName ||
-      !ota.deployments.includes(depName) ||
-      ota.runtime !== target.runtime ||
-      ota.appVersion !== target.appVersion ||
-      contentHash !== target.packageHash
-    )
-      throw new Error('Rollback source mismatch');
+      throw new CheckError('Provide --expected-hash when changing signing keys');
+    const { source: ota, last } = rollbackSource({
+      history: releases,
+      target,
+      app: appName,
+      deployment: depName,
+      platform,
+      signer,
+      profile: profiles?.[platform],
+      previous,
+    });
     const scope = makeScope(appName, depName, ota.platform, ota.appVersion, {
       ...flags,
       runtime: ota.runtime,
       'allow-deployments': '',
     });
+    check(scope.sequence > last, 'Choose a sequence above the latest release for this runtime.');
+    scope.rollback = {
+      current: releases[0].label,
+      revision: releases[0].revision,
+      source: target.label,
+      sourceRevision: target.revision,
+      data,
+    };
+    if (ota.sourceMapHash !== undefined) scope.sourceMapHash = ota.sourceMapHash;
+    if (ota.data !== undefined) scope.data = ota.data;
     // The verified source and the rollback authorize the same target bytes.
     // Preserve its signed patch choices only within the same signing key.
     // An explicit previous key authorizes the reviewed content hash alone.
@@ -386,7 +422,7 @@ export async function rollback(pos, flags) {
       'The rollback key is not trusted by the local profile.',
     );
     if (flags.interactive) await confirmRollback(appName, depName, releases[0], target);
-    proof = await signContentHash(contentHash, signer, scope);
+    proof = await signContentHash(target.packageHash, signer, scope);
     if (flags.out) {
       console.log('Signed ' + resolve(flags.out));
       writeFileSync(resolve(flags.out), proof, { flag: 'wx', mode: 0o600 });

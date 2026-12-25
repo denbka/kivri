@@ -5,6 +5,7 @@ import { StorageService } from '../packages/storage.service';
 import { PackageArchive, isHashIgnored, sha256Hex } from '../packages/hash.util';
 import { readSignatureFromZip, verifyJwtRs256, parsePublicKey } from '../packages/signing.util';
 import { hermes, signedPatches } from './patches';
+import { checkedMetadata } from './saved-data';
 import { ensure, object } from './rules';
 
 // Content-defined boundaries resynchronise after an insertion in a JS bundle.
@@ -131,6 +132,7 @@ export function assertScope(
       ['ios', 'android'].includes(s.platform),
     'Signature scope mismatch',
   );
+  checkedMetadata(s);
   const now = Date.now() / 1000;
   ensure(
     Number.isSafeInteger(s.sequence) &&
@@ -181,6 +183,7 @@ export function signedMetadata(
     'Provide a valid runtime and signature',
   );
   const scope = assertScope(proof, app, dep, version, runtime);
+  ensure(scope.rollback === undefined, 'Submit rollback authorization through rollback only');
   ensure(
     expected.sequence == null || expected.sequence === scope.sequence,
     'Sequence differs from archive',

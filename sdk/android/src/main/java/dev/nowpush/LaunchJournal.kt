@@ -29,7 +29,7 @@ internal fun installationId(root: File): String {
 }
 
 // One per process. All access is serialized by NowPush, including React host reloads.
-internal class LaunchJournal(val root: File, deferred: Boolean) {
+internal class LaunchJournal(val root: File, deferred: Boolean, val binaryVersion: String) {
     private enum class Phase { AUTOMATIC, PREPARED, VISIBLE, RELOADING, ACTIVATED }
 
     private val path = File(root, "journal.json")
@@ -37,6 +37,8 @@ internal class LaunchJournal(val root: File, deferred: Boolean) {
     private var phase = if (deferred) Phase.PREPARED else Phase.AUTOMATIC
     private var running: String? = null
     private var startedTrial: Long? = null
+    var mismatched = false
+        private set
 
     // React Native may eagerly construct the next module before loadScript().
     val reloaded get() = phase == Phase.RELOADING || phase == Phase.ACTIVATED
@@ -71,9 +73,21 @@ internal class LaunchJournal(val root: File, deferred: Boolean) {
         }
     }
 
-    private fun readState() = readBytes()?.let { JSONObject(String(it)) }
+    // On a replacement install we may see an earlier binary's directory.
+    // Keep its files and sequence floor intact, and stay on embedded JS.
+    private fun parseState(bytes: ByteArray): JSONObject {
+        val state = JSONObject(String(bytes))
+        if (binaryVersion.isBlank() || state.opt("binaryVersion") != binaryVersion) {
+            mismatched = true
+        }
+        check(!mismatched) { "Journal version changed. Rebuild with a new runtime." }
+        return state
+    }
+
+    private fun readState() = readBytes()?.let(::parseState)
 
     fun commit(bytes: ByteArray) {
+        parseState(bytes)
         save(path, bytes)
         // AtomicFile can log a failed rename without throwing.
         check(AtomicFile(path).readFully().contentEquals(bytes))
@@ -128,6 +142,24 @@ internal class LaunchJournal(val root: File, deferred: Boolean) {
     fun bundlePath(): String? {
         if (phase == Phase.RELOADING) phase = Phase.ACTIVATED
         return running
+    }
+
+    fun prune(keep: Set<String>) {
+        val state = readState() ?: return
+        if (state.has("trial") || state.has("failed")) return
+        val pending = state.optJSONObject("pending") ?: return
+        val next = pending.getLong("sequence")
+        if (next != state.getLong("floor")) return
+        val fallback = if (state.has("good")) state.getJSONObject("good").getLong("sequence") else null
+
+        // A running process may still open assets from an earlier directory.
+        val active = running?.let { File(it).parentFile?.parentFile?.name }
+        File(root, "cache").listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
+        File(root, "versions").listFiles()?.forEach {
+            val sequence = it.name.toLongOrNull() ?: return@forEach
+            if (sequence in 1L until next && sequence != fallback && it.name != active)
+                it.deleteRecursively()
+        }
     }
 
     fun beginLaunch(): Boolean {
@@ -190,7 +222,7 @@ internal class LaunchJournal(val root: File, deferred: Boolean) {
 
     fun read(): ByteArray? {
         val bytes = readBytes() ?: return null
-        val state = JSONObject(String(bytes))
+        val state = parseState(bytes)
         if (state.has("trial")) {
             check(state.getJSONObject("trial").getLong("sequence") == startedTrial) {
                 "Journal does not match the running trial"

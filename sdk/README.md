@@ -4,40 +4,62 @@ SDK распространяется по [лицензии MIT](LICENSE). Ег�
 
 Один клиент на среду JS. Для флагов и JSON достаточно `fetch`. Для установки OTA в React Native нужен нативный модуль из этого пакета.
 
-SDK работает с New Architecture через слой совместимости нативных модулей React Native. Локально проверяли RN 0.87.1 с Hermes на симуляторе iOS и эмуляторе Android. Проверяйте Release-сборку с вашим загрузчиком на целевых устройствах.
+SDK работает с New Architecture через слой совместимости нативных модулей React Native. Локально проверяли RN 0.87.1, 0.88.1 с CocoaPods и 0.89.1 со SwiftPM, с Hermes на симуляторе iOS и эмуляторе Android. Проверяйте Release-сборку с вашим загрузчиком на целевых устройствах.
 
 ## Автонастройка и React 18+
 
-Установите [CLI](https://madreir.github.io/kivri/ru/docs/cli/#install-and-log-in), подготовьте [ключи окружения](https://madreir.github.io/kivri/ru/docs/sdk/#connect-a-native-project) и подключите [SDK из npm](https://www.npmjs.com/package/@kivri/react-native-sdk) в корне приложения.
+Установите [CLI](https://madreir.github.io/kivri/ru/docs/cli/#install-and-log-in), подготовьте [ключи окружения](https://madreir.github.io/kivri/ru/docs/sdk/#connect-a-native-project) и подключите SDK в корне приложения. Используйте ту же версию CLI и [SDK](https://www.npmjs.com/package/@kivri/react-native-sdk).
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.3.0
+npm install --ignore-scripts --save-exact @kivri/react-native-sdk@1.0.0
 kivri init Wallet-iOS Stage -p ios -t 1.0.0 --runtime ios-stage-42 \
   --server https://updates.example.org \
   --deployment-key="$IOS_STAGE_KEY" --public-key "$RELEASE_PUBLIC_PEM" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
-(cd ios && pod install)
 ```
+
+Для iOS выполните только команду из подсказки CLI. При SwiftPM запустите `npx --no-install react-native spm update` в корне приложения. При CocoaPods выполните `(cd ios && pod install)`. В React Native 0.89 файл Podfile может остаться после перехода на SwiftPM. CLI проверяет маркер `.spm-injected.json` в проекте Xcode.
 
 Команда настраивает Swift или Kotlin и сохраняет публичные параметры в `nowpush.config.json`. Для Android повторите с его ключом, приложением, версией, `-p android` и новым runtime. После установки SDK можно опустить `--sdk`. Предпросмотр через `--dry-run`, отключение через `init -p ios --disabled`. Пересоберите приложение.
 
 ```tsx
-import { createNativeClient, useOTA, useFeatureFlag, useRemoteConfig } from '@kivri/react-native-sdk/react'
-import config from './nowpush.config.json'
+import {
+  createNativeClient,
+  useOTA,
+  useFeatureFlag,
+  useRemoteConfig,
+} from '@kivri/react-native-sdk/react';
+import config from './nowpush.config.json';
 
 // Один раз на процесс. В Debug и без профиля вернёт null.
 const client = await createNativeClient(config, {
-  platform: Platform.OS, debug: __DEV__, module: NativeModules.NowPush,
+  platform: Platform.OS,
+  debug: __DEV__,
+  module: NativeModules.NowPush,
   installationId: getOrCreateRandomInstallationId,
-})
+});
 
 // В компоненте, после открытия локальных данных и первого рабочего экрана
-const updates = useOTA(client, healthy)
-const show = useFeatureFlag(client, 'newHome', false)
-const title = useRemoteConfig(client, 'welcome', 'Привет')
+const updates = useOTA(client, healthy);
+const show = useFeatureFlag(client, 'newHome', false);
+const title = useRemoteConfig(client, 'welcome', 'Привет');
 ```
 
 В режиме по умолчанию, пока клиент загружается, передавайте `null`. Хук `useOTA` (также `useUpdates`) подтверждает запуск, затем вызывает `sync()`. Доступны `status`, `result`, `error` и повторный запрос `sync()`. Хуки настроек отмечают показы после отрисовки. Для подписки без React есть `subscribe` и `getSnapshot`. Опция `configPublicKey` требует подписанного ответа сервера с `CONFIG_SIGNING_KEY_FILE`. При истечении срока действуют локальные значения.
+
+### Версия установленного приложения
+
+Загрузчик 1.0.0 передаёт `CFBundleShortVersionString` на iOS и `versionName` на Android. SDK сверяет значение с `appVersion` перед запросом идентификатора установки. Используйте числовую версию вроде `1.0.0`. Для этого профиля подойдёт и нативная `1.0`. Пустое значение или суффикс блокируют подключение. Исправьте профиль или сборку и выберите новый runtime.
+
+В новый журнал попадает точное нативное значение. После замены приложения отличающееся или отсутствующее значение в журнале того же runtime оставляет приложение на встроенном бандле. Загруженные версии и нижняя граница sequence сохраняются на диске. Оставьте каталог на месте. При переходе с 0.3.0 или изменении нативного кода пересоберите приложение с новым runtime, даже если версия та же. Проверка не сравнивает номера сборок, зависимости и архитектуру. В установленных бинарниках 0.3.0 остаётся прежний загрузчик. Пользовательское хранилище без `binaryVersion` пропускает эту проверку.
+
+### Запросы устройства
+
+Задайте конечный адрес HTTPS для устройств отдельно от Console и страниц входа. Для `resolve`, `events` и блоков SDK задаёт `credentials: 'omit'` и `redirect: 'error'`. Если транспорт сообщает о перенаправлении или смене итогового адреса, SDK отклоняет ответ до разбора тела. В [React Native](https://reactnative.dev/docs/network) переход возможен до возврата в JavaScript. Запретите перенаправления на каждом прокси. Доставка не требует cookies или токена пользователя.
+
+Если приложение передаёт `fetch` в `createClient` или `createNativeClient`, сохраните отмену, тайм-ауты и запреты на отправку учётных данных и перенаправления. Исключите добавление заголовков авторизации, идентификаторов аналитики и сессионных cookies. На обеих платформах проверьте перехватчики сети.
+
+Подпись настроек сервера действует пять минут. SDK отклоняет просроченный ответ и срок окончания дальше чем через 330 секунд по часам устройства. При ошибке времени сверьте часы устройства и сервера. Не переводите их по HTTP-ответу и не отключайте проверку подписи.
 
 ## Доставка до первого экрана
 
@@ -58,10 +80,10 @@ const title = useRemoteConfig(client, 'welcome', 'Привет')
 ```tsx
 // useLaunch и useOTA импортируются из @kivri/react-native-sdk/react, AppState из react-native.
 // Передайте undefined до создания клиента и null для отключённой сборки.
-const opened = useLaunch(client, AppState)
-useOTA(client, opened && healthy, AppState)
-if (!opened) return null
-return <App />
+const opened = useLaunch(client, AppState);
+useOTA(client, opened && healthy, AppState);
+if (!opened) return null;
+return <App />;
 ```
 
 Создавайте один клиент на среду JS и используйте его в обработчике push и в корне приложения. Отложите навигацию и аналитику до `opened`. Сигнал `healthy` подавайте после первого рабочего экрана. После подтверждения `useOTA` возвращает `ready`, пока нет подготовленного обновления.
@@ -81,6 +103,8 @@ return <App />
 Если подтверждённый OTA-релиз позже перестал работать, вызовите `void client.reportRuntimeFailure()` в обработчике критической ошибки. Для `withNowPush` получите функцию через `useReportRuntimeFailure()` из `@kivri/react-native-sdk/react` внутри дерева приложения. Передавать ошибку или метку не нужно.
 
 Метод возвращает `Promise<boolean>`. Значение `true` означает, что отчёт сохранён локально. Отправка может произойти позже. До `ready()`, на встроенной версии и при повторном вызове для той же версии на этом клиенте результат равен `false`. На сервере установка учитывается один раз на релиз.
+
+После разрешения отрисовки и после подтверждения экрана вызовите `await client.getReleaseContext()`, если нужна привязка к системе мониторинга. Метод вернёт фазу, доступные идентификаторы OTA и безопасный набор меток без ключа окружения и ID устройства. Метод не отправляет их по сети. [Пример с Sentry](../site/src/content/docs/ru/docs/sdk.md#launch-context).
 
 Приложение само выбирает критические ошибки. Завершение процесса не создаёт отчёт. Для нативных падений сверяйте внешнюю телеметрию. Автостоп сохраняет подтверждённую версию на устройстве до подписанного исправления или отката. См. [проверку на таймере](../site/src/content/docs/ru/docs/sdk.md#after-ready).
 
@@ -103,19 +127,17 @@ return <App />
 Для `split` добавьте к `init` параметр `--policy @policy.json`. Выберите отдельный runtime и выпустите сборку с нативным загрузчиком модулей. Файл политики задаёт версию контракта, владельцев и открытые ключи команд. Для переходного периода укажите `--previous-policy @previous.json` и при смене ключа конфигурации `--previous-config-public-key previous.pub`.
 
 ```tsx
-import React from 'react'
-import { AppState, Text, View } from 'react-native'
-import { moduleScreen, useConfigRefresh } from '@kivri/react-native-sdk/react'
-import LocalTraining from './LocalTraining'
+import React from 'react';
+import { AppState, Text, View } from 'react-native';
+import { moduleScreen, useConfigRefresh } from '@kivri/react-native-sdk/react';
+import LocalTraining from './LocalTraining';
 
 // Создайте один раз, когда клиент инициализирован.
-const host = client?.modules({ react: React, 'react-native': { Text, View } })
-const Training = host
-  ? moduleScreen(host, 'training', LocalTraining)
-  : LocalTraining
+const host = client?.modules({ react: React, 'react-native': { Text, View } });
+const Training = host ? moduleScreen(host, 'training', LocalTraining) : LocalTraining;
 
 // В корневом компоненте, если нужны периодические обновления настроек
-useConfigRefresh(client, { appState: AppState, intervalMs: 120000 })
+useConfigRefresh(client, { appState: AppState, intervalMs: 120000 });
 ```
 
 Модуль экспортирует компонент через CommonJS. Если его нет, используется встроенный экран. Для обязательного экрана проверьте `host.versions` и вызовите `host.preload('training')` до подтверждения здоровья. Подтверждайте запуск после первой работоспособной отрисовки. Незавершённый пробный запуск вернёт предыдущий набор при следующем старте. Ошибки событий и асинхронных операций обрабатывайте в самом приложении.
@@ -126,7 +148,7 @@ useConfigRefresh(client, { appState: AppState, intervalMs: 120000 })
 
 ## Ручное подключение
 
-Для установки из исходников выполните в каталоге SDK `npm ci --ignore-scripts && npm pack` и установите полученный `.tgz` в приложение. На iOS выполните `pod install`. Включите автолинковку и соберите новый нативный релиз. Используйте один загрузчик JS на сборку.
+Для установки из исходников выполните в каталоге SDK `npm ci --ignore-scripts && npm pack` и установите полученный `.tgz` в приложение. На iOS используйте команду для активного менеджера зависимостей. Включите автолинковку и соберите новый нативный релиз. Используйте один загрузчик JS на сборку.
 
 **iOS** — добавьте `import NowPush` в AppDelegate. В Release-ветке `bundleURL()` верните
 
@@ -146,28 +168,30 @@ Runtime выбирает каталог установки. Используйт
 ## Запуск
 
 ```ts
-import { NativeModules, Platform } from 'react-native'
-import { createClient, nativeStore } from '@kivri/react-native-sdk'
+import { NativeModules, Platform } from 'react-native';
+import { createClient, nativeStore } from '@kivri/react-native-sdk';
 
-const platform = Platform.OS === 'ios' ? 'ios' : 'android'
-const runtime = platform + '-42'
+const platform = Platform.OS === 'ios' ? 'ios' : 'android';
+const runtime = platform + '-42';
 const ota = createClient({
   server: 'https://updates.example.org',
   app: platform === 'ios' ? 'Wallet-iOS' : 'Wallet-Android',
   deployment: 'Production',
-  deploymentKey,                  // из конфигурации конкретной сборки
-  clientUniqueId: installationId,  // постоянный случайный ID без персональных данных
-  appVersion: '1.0.0', platform, runtime,
-  publicKey: publicKeyPem,         // SPKI PEM из доверенной сборки
+  deploymentKey, // из конфигурации конкретной сборки
+  clientUniqueId: installationId, // постоянный случайный ID без персональных данных
+  appVersion: '1.0.0',
+  platform,
+  runtime,
+  publicKey: publicKeyPem, // SPKI PEM из доверенной сборки
   store: nativeStore(NativeModules.NowPush, runtime),
   attributes: { tier: 'pro' },
-})
+});
 
 // После первого рабочего экрана и успешной инициализации критичных сервисов
-await ota.ready()
-const result = await ota.sync()   // current | staged | pending
-const visible = ota.flag('newHome', false)
-const theme = ota.config('theme', 'light', x => x === 'light' || x === 'dark')
+await ota.ready();
+const result = await ota.sync(); // current | staged | pending
+const visible = ota.flag('newHome', false);
+const theme = ota.config('theme', 'light', (x) => x === 'light' || x === 'dark');
 ```
 
 Вызывайте `ready()` и на встроенной версии. При ошибке сети оставляйте текущий экран доступным, перехватывайте исключение `sync()` и повторяйте позже. `staged` применяется при следующем запуске процесса. `isMandatory` позволяет показать запрос на перезапуск. SDK самостоятельно не прерывает открытую сессию.
@@ -177,11 +201,11 @@ const theme = ota.config('theme', 'light', x => x === 'light' || x === 'dark')
 ## Только флаги
 
 ```ts
-const client = createClient({ server, deploymentKey, clientUniqueId, appVersion })
-await client.refresh({ country: 'IT' })
-const show = client.flag('newHome')
-const options = client.config('banner', { title: '' }, isBanner)
-await client.flush() // дождаться отправки событий, например в тесте
+const client = createClient({ server, deploymentKey, clientUniqueId, appVersion });
+await client.refresh({ country: 'IT' });
+const show = client.flag('newHome');
+const options = client.config('banner', { title: '' }, isBanner);
+await client.flush(); // дождаться отправки событий, например в тесте
 ```
 
 `refresh()` запрашивает только настройки. `sync()` обновляет их вместе с OTA. Первое чтение ключа отправляет событие для конкретной ревизии и варианта. Без ответа сервера действует последнее значение в памяти или локальный fallback. Для объектов передавайте валидатор. Флаги и конфиг не подходят для авторизации, платёжных лимитов и секретов.

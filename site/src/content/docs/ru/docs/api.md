@@ -47,3 +47,11 @@ const message = JSON.stringify(['now-config-v1', expires, request, values, meta]
 Для подписанного релиза используйте `GET /management/apps/{app}/deployments/{deployment}/recovery?label=v1&days=7&group=affected&page=1`. Обязательная метка определяет область действия коротких кодов. Отчёт о [восстановлении](/ru/docs/admin/#recovery-after-a-failure) объединяет сообщения одной установки до разбивки по страницам. Счётчики относятся ко всему периоду. Одна установка может попасть в `delivery` и `launch`. Значение `recovered` равно сумме `same` и `newer`.
 
 При автоматической доставке SDK добавляет к событию `rejected` поля `delivery` (`waiting` или `exhausted`) и `reason` из фиксированного списка. С `once: true` сервер учитывает сообщение каждого типа один раз на установку и релиз. Без этих полей этап отклонённой попытки неизвестен.
+
+## Проверка совместимости [#check-compatibility]
+
+```sh
+kivri whoami --json
+```
+
+До внесения изменений сравните `cliVersion` и `serverVersion`. Если старый сервер не сообщает версию, CLI вернёт `serverVersion: null` и `matchingVersion: false`. Используйте одинаковые версии CLI, Console и сервера. Проверка носит рекомендательный характер. В автоматизации сначала проверьте код выхода. При успехе прочитайте объект из stdout, пропуская незнакомые поля. При ошибке часть команд вернёт JSON в stdout, другие запишут причину в stderr. Читайте потоки отдельно.

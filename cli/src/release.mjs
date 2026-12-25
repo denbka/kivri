@@ -2,10 +2,8 @@ import { policyHash } from './module-policy.mjs';
 import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  cpSync,
   closeSync,
   openSync,
-  realpathSync,
   lstatSync,
   existsSync,
   mkdirSync,
@@ -26,54 +24,38 @@ import {
   showReview,
 } from './arguments.mjs';
 import { tmpdir } from 'node:os';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 import { bundleCache, compileHermes, hermesCompiler, makePatches } from './hermes.mjs';
 import { checkCompatibility } from './fingerprint.mjs';
 import { appPlatform, checkConfigPin, releasePins, releaseProfiles } from './profiles.mjs';
 import { linkedSigner } from './links.mjs';
 import { signingPath, signingSource } from './signing.mjs';
-import { packageHashOfDir, releaseBudget, inspectZip, modulePlan } from './hash.mjs';
+import { packageHashOfDir, inspectZip, modulePlan, sha256Hex } from './hash.mjs';
 import { checkTarget, inspectRelease, prepareArchive, verifyReleaseProof } from './preflight.mjs';
 import { check, CheckError, publicKey, runtimeId } from './checks.mjs';
 
-const BUNDLE_NAME = { ios: 'main.jsbundle', android: 'index.android.bundle' };
+import { BUNDLE_NAME, copyBundleInput } from './prepared.mjs';
+import { releaseMetadata } from './release-metadata.mjs';
+import { protectedReview } from './review.mjs';
 
-// Metro puts dependency images under assets/node_modules on iOS. Never copy a
-// dependency tree or arbitrary sources from that subtree into a signed archive.
-export function copyBundleInput(dir, staging, signingPath) {
-  const count = releaseBudget();
-  cpSync(dir, staging, {
-    recursive: true,
+export { copyBundleInput };
 
-    filter(path) {
-      const file = lstatSync(path);
-      count(path, file);
-      const [assets, modules] = relative(dir, path).split(sep);
-      const metro = assets === 'assets' && modules === 'node_modules';
-      const name = basename(path);
-      if (
-        realpathSync(path) === signingPath ||
-        (!metro && /^node_modules$/i.test(name)) ||
-        (metro &&
-          file.isFile() &&
-          !/\.(?:png|jpe?g|gif|webp|svg|bmp|avif|heic|ttf|otf|woff2?)$/i.test(name))
-      )
-        throw new CheckError(
-          'Refusing to package sensitive or linked files. Use a clean bundle directory.',
-        );
-      return true;
-    },
-  });
+// The CodePush content hash deliberately excludes the signature, ZIP layout and
+// delivery settings. Bind both exact files and their first destination for CI.
+function exportHash(app, deployment, zip, sidecar) {
+  return sha256Hex(
+    JSON.stringify(['kivri-export-1', app, deployment, sha256Hex(zip), sha256Hex(sidecar)]),
+  );
 }
 
 // Reserve both names exclusively. A reused workspace must not overwrite
 // a previous release, its metadata or a linked file supplied by the build.
-function exportPackage(path, zip, metadata) {
+function exportPackage(path, zip, sidecar) {
   const handles = new Map();
   try {
     for (const file of [path, path + '.json']) handles.set(file, openSync(file, 'wx', 0o600));
     writeFileSync(handles.get(path), zip);
-    writeFileSync(handles.get(path + '.json'), JSON.stringify(metadata, null, 2));
+    writeFileSync(handles.get(path + '.json'), sidecar);
   } catch (error) {
     for (const [file, fd] of handles) {
       closeSync(fd);
@@ -143,6 +125,14 @@ export async function releaseReact(
   const scope = flags.runtime
     ? makeScope(appName, depName, platform, targetVersion, flags)
     : undefined;
+  const metadata = releaseMetadata(flags);
+  if (Object.keys(metadata).length) {
+    check(
+      scope && !modulePolicy,
+      'Source map and saved data options require a signed, ordinary bundle.',
+    );
+    Object.assign(scope, metadata);
+  }
   if (modulePolicy) scope.modulePolicyHash = policyHash(modulePolicy);
   const pins = releasePins(profiles, scope, modulePolicy);
   checkConfigPin(profile, flags['config-public-key']);
@@ -237,7 +227,7 @@ export async function releaseReact(
       isDeepStrictEqual(profiles, releaseProfiles(projectDir)),
       'The local profile changed during release preparation. Review nowpush.config.json and retry.',
     );
-    if (nativeFingerprint && !flags.input)
+    if (nativeFingerprint)
       checkCompatibility(
         projectDir,
         platform,
@@ -262,6 +252,14 @@ export async function releaseReact(
       isDisabled: bool(flags.disabled),
       rollout,
     };
+
+    if (process.env.KIVRI_REQUIRE_PREPARED === '1') {
+      check(
+        scope && profile && !modulePolicy && !dev,
+        'Protected signing requires a configured native app and a production bundle.',
+      );
+      scope.review = protectedReview(projectDir, scope, flags, localHash, audience);
+    }
 
     const bundleFile = join(staging, bundleName);
     const target =
@@ -319,7 +317,7 @@ export async function releaseReact(
         packageInfo,
         stats,
       });
-      return { ...inspected, nativeFingerprint };
+      return { ...inspected, nativeFingerprint, review: scope?.review };
     }
     Object.assign(packageInfo, {
       proof,
@@ -331,10 +329,18 @@ export async function releaseReact(
     if (payloads.length) packageInfo.bsdiff = payloads;
     if (flags.out) {
       if (nativeFingerprint) packageInfo.nativeFingerprint = nativeFingerprint;
-      exportPackage(resolve(flags.out), zipBuf, packageInfo);
-      console.log('Packaged ' + resolve(flags.out));
+      const sidecar = JSON.stringify(packageInfo, null, 2);
+      const exported = {
+        path: flags.out,
+        packageHash: localHash,
+        review: scope?.review,
+        exportHash: exportHash(appName, depName, zipBuf, sidecar),
+      };
+      exportPackage(resolve(flags.out), zipBuf, sidecar);
+      console.log('Packaged ' + resolve(flags.out) + '\nExport ' + exported.exportHash);
+      if (process.env.KIVRI_EXPORT) return exported;
       const { bsdiff, ...summary } = packageInfo;
-      return { path: flags.out, packageHash: localHash, packageInfo: summary };
+      return { ...exported, packageInfo: summary };
     }
     const form = new FormData();
     form.append('packageInfo', JSON.stringify(packageInfo));
@@ -366,7 +372,7 @@ export async function releaseReact(
           `${release.signed ? ', signed ✓' : ''})`,
       );
     showReview(release);
-    return { ...release, nativeFingerprint };
+    return { ...release, nativeFingerprint, review: scope?.review };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -396,8 +402,22 @@ function rememberUpload(app, dep, info, release, bytes, inspected) {
 export async function upload([app, dep, file], flags) {
   if (!file) throw new Error('Specify archive.zip and archive.zip.json');
   const form = new FormData();
-  const info = parseJson(flags.info ?? '@' + file + '.json');
+  const expected = flags['expected-export'];
+  check(
+    expected || process.env.KIVRI_REQUIRE_PREPARED !== '1',
+    'Protected upload requires --expected-export from the trusted signing job.',
+  );
+  check(!expected || !flags.info, 'Use the original JSON sidecar with --expected-export.');
   const bytes = readFileSync(file);
+  let info;
+  if (expected) {
+    const sidecar = readFileSync(file + '.json');
+    check(
+      exportHash(app, dep, bytes, sidecar) === expected,
+      'Archive, sidecar or target differs from --expected-export. Restore both signed artifacts.',
+    );
+    info = JSON.parse(sidecar);
+  } else info = parseJson(flags.info ?? '@' + file + '.json');
   let inspected;
   if (flags['expected-hash'] !== undefined) {
     // Check exactly the buffer being sent. The sidecar may be from another job.

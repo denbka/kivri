@@ -23,6 +23,8 @@ Wählen Sie `deliveryFailed` für eine Meldung bei einem [erneut fehlgeschlagene
 
 Wählen Sie `runtimeFailure` für kritische Fehler, die [die App nach ready() meldet](/de/docs/sdk/#after-ready). Webhook und Sentry können schon vor einem Stopp benachrichtigen. Der Filter ist standardmäßig deaktiviert. Fehlermeldung und Stacktrace werden nicht übertragen.
 
+Bei einem signierten Label können Webhooks und Sentry für `autoStop`, `crash`, `rejected`, `deliveryFailed` und `runtimeFailure` die Tags `kivri.label`, `kivri.package`, `kivri.sequence`, `kivri.runtime`, `kivri.platform` und `kivri.revision` erhalten. Die Revision gilt beim Einreihen der Meldung. So lässt sich ein [externer Bericht zuordnen](/de/docs/signed-ota/#incident). Diese Meldung belegt weder die Geräteidentität noch einen nativen Absturz.
+
 Um eine fehlgeschlagene Zustellung zu wiederholen, wählen Sie ihre ID aus der Liste.
 
 ```sh

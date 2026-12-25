@@ -223,12 +223,14 @@ export function Rollback({
   dep,
   release: r,
   current,
+  fix,
   protectedDeployment,
   close,
   done,
 }: Props & {
   release: Release;
   current?: string;
+  fix: () => void;
   protectedDeployment: boolean;
   close: () => void;
   done: () => void;
@@ -237,6 +239,7 @@ export function Rollback({
   const samples = useSamples();
   const { run, busy } = useAction();
   const [upload, setUpload] = useState(false);
+  const [checked, setChecked] = useState(false);
   const [file, setFile] = useState<File>();
   const [invalid, setInvalid] = useState(false);
 
@@ -265,6 +268,11 @@ export function Rollback({
       />
     );
 
+  const { state = 'manual', low, high } = r.rollbackData ?? {};
+  const data = r.scope?.data;
+  const compatible = state === 'compatible' && !!data;
+  const blocked = state === 'incompatible';
+  const canSign = !blocked && (compatible || checked);
   const platform = r.scope?.platform;
   const command = [
     'npx --no-install kivri rollback',
@@ -277,6 +285,7 @@ export function Rollback({
     quote(current ?? ''),
     '--expected-hash',
     quote(r.packageHash),
+    ...(upload && !compatible ? ['--data-compatible'] : []),
     upload
       ? '-k "$KEY_FILE" --out ' +
         quote('rollback-' + (platform ?? 'app') + '-' + current + '.jwt')
@@ -284,7 +293,7 @@ export function Rollback({
   ].join(' ');
 
   async function authorize() {
-    if (!file || busy || !current) return;
+    if (!canSign || !file || busy || !current) return;
     const proof = file.size <= 65536 ? await file.text().catch(() => '') : '';
     if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof.trim())) {
       setInvalid(true);
@@ -298,85 +307,128 @@ export function Rollback({
         <strong>
           {app} / {dep} · {current} → {t.rollbackSource} {r.label}
         </strong>
-        <p>
-          {t.rollbackEffect} {protectedDeployment && t.reviewNeeded}
-        </p>
-        {timer && r.label === 'v1' && <p>{t.timerReturn}</p>}
-        <div className="row rollout-choices" role="group" aria-label={t.signature}>
-          <button
-            type="button"
-            className="btn sm"
-            aria-pressed={!upload}
-            disabled={busy}
-            onClick={() => {
-              setUpload(false);
-              setFile(undefined);
-              setInvalid(false);
-            }}
-          >
-            {t.rollbackConnected}
-          </button>
-          <button
-            type="button"
-            className="btn sm"
-            aria-pressed={upload}
-            disabled={busy}
-            onClick={() => setUpload(true)}
-          >
-            {t.rollbackUpload}
-          </button>
-        </div>
-        <p className="muted">{upload ? t.newSequence : t.rollbackTerminal}</p>
-        {current && (
-          <div className="release-command">
-            <code>{command}</code>
-            <Copy text={command} primary={!upload} />
-          </div>
-        )}
-        {upload && (
-          <label className="field">
-            <span>{t.signedProof}</span>
-            <input
-              type="file"
-              accept=".jwt"
-              disabled={busy}
-              onChange={(e) => {
-                setFile(e.target.files?.[0]);
-                setInvalid(false);
-              }}
-            />
-          </label>
-        )}
-        {upload && invalid && (
-          <p role="alert" className="notice">
-            {t.invalidAuthorization}
+        {data && low !== undefined && high !== undefined && (
+          <p className="rollback-range">
+            {t.savedData} <b>{low === high ? low : low + '–' + high}</b>
+            <span>
+              {r.label} · {t.readableData}{' '}
+              <b>{data.min === data.max ? data.min : data.min + '–' + data.max}</b>
+            </span>
           </p>
+        )}
+        {blocked ? (
+          <p className="notice" role="alert">
+            {t.incompatibleData}
+          </p>
+        ) : (
+          !compatible && (
+            <label className="confirm-delivery row">
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={busy}
+                onChange={(e) => {
+                  setChecked(e.target.checked);
+                  setFile(undefined);
+                  setInvalid(false);
+                }}
+              />
+              <span>{t.checkedData(r.label)}</span>
+            </label>
+          )
+        )}
+        {!blocked && (
+          <p>
+            {t.rollbackEffect} {protectedDeployment && t.reviewNeeded}
+          </p>
+        )}
+        {canSign && (
+          <>
+            {timer && r.label === 'v1' && <p>{t.timerReturn}</p>}
+            <div className="row rollout-choices" role="group" aria-label={t.signature}>
+              <button
+                type="button"
+                className="btn sm"
+                aria-pressed={!upload}
+                disabled={busy}
+                onClick={() => {
+                  setUpload(false);
+                  setFile(undefined);
+                  setInvalid(false);
+                }}
+              >
+                {t.rollbackConnected}
+              </button>
+              <button
+                type="button"
+                className="btn sm"
+                aria-pressed={upload}
+                disabled={busy}
+                onClick={() => setUpload(true)}
+              >
+                {t.rollbackUpload}
+              </button>
+            </div>
+            <p className="muted">{upload ? t.newSequence : t.rollbackTerminal}</p>
+            {current && (
+              <div className="release-command">
+                <code>{command}</code>
+                <Copy text={command} primary={!upload} />
+              </div>
+            )}
+            {upload && (
+              <label className="field">
+                <span>{t.signedProof}</span>
+                <input
+                  type="file"
+                  accept=".jwt"
+                  disabled={busy}
+                  onChange={(e) => {
+                    setFile(e.target.files?.[0]);
+                    setInvalid(false);
+                  }}
+                />
+              </label>
+            )}
+            {upload && invalid && (
+              <p role="alert" className="notice">
+                {t.invalidAuthorization}
+              </p>
+            )}
+          </>
         )}
       </div>
       <div className="actions">
         <button type="button" className="btn ghost" onClick={close} disabled={busy}>
           {t.cancel}
         </button>
-        {upload ? (
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!current || !file || busy || invalid}
-            onClick={authorize}
-          >
-            {t.rollBack}
+        {blocked ? (
+          <button type="button" className="btn primary" onClick={fix}>
+            {t.newBundle}
           </button>
         ) : (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              close();
-              done();
-            }}
-          >
-            {t.refresh}
-          </button>
+          canSign &&
+          (upload ? (
+            <button
+              type="button"
+              className="btn primary"
+              disabled={!current || !file || busy || invalid}
+              onClick={authorize}
+            >
+              {t.rollBack}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                close();
+                done();
+              }}
+            >
+              {t.refresh}
+            </button>
+          ))
         )}
       </div>
     </Modal>

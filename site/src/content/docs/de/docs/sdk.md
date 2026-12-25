@@ -47,7 +47,11 @@ import { useReportRuntimeFailure } from '@kivri/react-native-sdk/react';
 
 function Checkout() {
   const reportFailure = useReportRuntimeFailure();
-  return <CheckoutBoundary onError={reportFailure}><PaymentScreen /></CheckoutBoundary>;
+  return (
+    <CheckoutBoundary onError={reportFailure}>
+      <PaymentScreen />
+    </CheckoutBoundary>
+  );
 }
 ```
 
@@ -91,50 +95,76 @@ Für signierte Einstellungen [richten Sie zuerst den Serverschlüssel ein](/de/d
 
 Auf dem Rechner, auf dem Sie `kivri keygen Wallet-iOS` ausgeführt haben, findet `init` den öffentlichen Release-Schlüssel. Andernfalls ergänzen Sie `--public-key "$RELEASE_PUBLIC_PEM"` mit dem Pfad zur öffentlichen PEM-Datei.
 
-Installieren Sie [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) über npm. Für das [Archiv von GitHub](https://github.com/madreir/kivri/releases/tag/v0.3.0) prüfen Sie die Prüfsumme von `kivri-react-native-sdk-0.3.0.tgz` anhand von `SHA256SUMS`. Ersetzen Sie im Installationsbefehl den Paketnamen samt Version durch den Pfad zum Archiv.
+Verwenden Sie [CLI](/de/docs/cli/#install-and-log-in) und SDK in Version 1.0.0. Erstellen Sie die native App nach der Installation neu.
 
-Entfernen Sie beim Wechsel von 0.1.0 die alte SDK-Abhängigkeit, bevor Sie `@kivri/react-native-sdk` installieren. Aktualisieren Sie alle Importe einschließlich `/react`, installieren Sie die Pods für iOS erneut und erstellen Sie neue native Builds. Behalten Sie Ihre Deployment- und Signaturschlüssel.
+Entfernen Sie beim Wechsel von 0.1.0 die alte SDK-Abhängigkeit, bevor Sie `@kivri/react-native-sdk` installieren. Aktualisieren Sie alle Importe einschließlich `/react`, aktualisieren Sie die nativen iOS-Abhängigkeiten und erstellen Sie neue native Builds. Behalten Sie Ihre Deployment- und Signaturschlüssel.
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.3.0
+npm install --ignore-scripts --save-exact @kivri/react-native-sdk@1.0.0
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
-(cd ios && pod install)
 ```
 
+Führen Sie für iOS nur den vom CLI angezeigten Befehl aus. Bei SwiftPM verwenden Sie `npx --no-install react-native spm update` im App-Verzeichnis. Bei CocoaPods verwenden Sie `(cd ios && pod install)`. React Native 0.89 kann die Podfile nach dem Wechsel zu SwiftPM behalten. Die Datei `.spm-injected.json` im Xcode-Projekt hat Vorrang.
+
 Mit `--dry-run` sehen Sie Änderungen an `nowpush.config.json` und am Swift- oder Kotlin-Host. Wiederholen Sie `init` für Android mit `-p android`, eigener App, eigenen Schlüsseln und eigener Laufzeit. Prüfen Sie eigene Loader manuell, führen Sie [doctor](/de/docs/doctor/) aus und bauen Sie die App neu. Native Änderungen erfordern eine neue Laufzeit und einen neuen Build.
+
+### Installierte App-Version [#installed-version]
+
+Der native Loader 1.0.0 liefert `CFBundleShortVersionString` unter iOS und `versionName` unter Android. Das SDK vergleicht den Wert vor der Abfrage der Installations-ID mit `appVersion`. Verwenden Sie eine numerische Version wie `1.0.0`. Auch der native Wert `1.0` passt zu diesem Profil. Ein fehlender Wert oder ein Suffix blockiert die Verbindung. Korrigieren Sie Profil oder Build und wählen Sie eine neue Runtime.
+
+Jedes neue Journal speichert den genauen nativen Wert. Fehlt der Wert nach einem App-Wechsel im Journal derselben Runtime oder weicht er ab, startet die App mit dem eingebetteten Bundle. Downloads und die Untergrenze der Sequenz bleiben erhalten. Lassen Sie das Verzeichnis unverändert. Erstellen Sie beim Wechsel von 0.3.0 oder bei nativen Änderungen auch bei gleichem Versionsnamen einen Build mit neuer Runtime. Die Prüfung umfasst keine Build-Nummern, Abhängigkeiten oder Architekturen. Installierte 0.3.0-Binärdateien behalten ihren bisherigen Loader. Eigene Speicher ohne `binaryVersion` überspringen diese Prüfung.
+
+[Version aus der gebauten App](/de/docs/fingerprint/#built-version)
 
 ## React 18+ einbinden [#connect-react-18]
 
 Erstellen Sie einen Client je JS-Laufzeit. Geben Sie in `getInstallationId` eine dauerhaft gespeicherte zufällige ID zurück. Verwenden Sie Ihren eigenen `Screen` und setzen Sie `healthy` erst, wenn der erste nutzbare Bildschirm seine lokalen Daten geladen hat.
 
 ```tsx
-import { useEffect, useState } from 'react'
-import { NativeModules, Platform } from 'react-native'
+import { useEffect, useState } from 'react';
+import { NativeModules, Platform } from 'react-native';
 import {
-  createNativeClient, useOTA, useFeatureFlag, useRemoteConfig,
-} from '@kivri/react-native-sdk/react'
-import config from './nowpush.config.json'
+  createNativeClient,
+  useOTA,
+  useFeatureFlag,
+  useRemoteConfig,
+} from '@kivri/react-native-sdk/react';
+import config from './nowpush.config.json';
 
 const startup = createNativeClient(config, {
   platform: Platform.OS,
   debug: __DEV__,
   module: NativeModules.NowPush,
   installationId: getInstallationId,
-}).catch(() => null)
+}).catch(() => null);
 
 function Home({ healthy }: { healthy: boolean }) {
-  const [client, setClient] = useState<Awaited<typeof startup>>(null)
-  useEffect(() => { void startup.then(setClient) }, [])
-  const updates = useOTA(client, healthy)
-  const enabled = useFeatureFlag(client, 'newHome', false)
-  const title = useRemoteConfig(client, 'welcome', 'Welcome',
-    value => typeof value === 'string' && value.length <= 80)
+  const [client, setClient] = useState<Awaited<typeof startup>>(null);
+  useEffect(() => {
+    void startup.then(setClient);
+  }, []);
+  const updates = useOTA(client, healthy);
+  const enabled = useFeatureFlag(client, 'newHome', false);
+  const title = useRemoteConfig(
+    client,
+    'welcome',
+    'Welcome',
+    (value) => typeof value === 'string' && value.length <= 80,
+  );
 
-  return <Screen title={title} enabled={enabled} retry={updates.sync} />
+  return <Screen title={title} enabled={enabled} retry={updates.sync} />;
 }
 ```
+
+### Geräteanfragen [#device-requests]
+
+Der Server signiert Einstellungen für fünf Minuten. Das SDK verwirft abgelaufene Antworten und Ablaufzeiten, die mehr als 330 Sekunden nach der Gerätezeit liegen. Prüfen Sie bei einer Zeitwarnung UTC auf Gerät und Server, die Netzwerklatenz und die [Monitoring-Regel](/de/docs/operations/#monitoring). Halten Sie bis zur nächsten geprüften Antwort lokale Standardwerte bereit.
+
+Verwenden Sie die endgültige HTTPS-Adresse für Geräte, getrennt von Console und Anmeldeseiten. Für `resolve`, `events` und Blöcke setzt das SDK `credentials: 'omit'` und `redirect: 'error'`. Eine gemeldete Weiterleitung oder geänderte Ziel-URL führt vor der Verarbeitung der Antwort zum Abbruch. [React Native](https://reactnative.dev/docs/network) kann Weiterleitungen schon vorher folgen. Sperren Sie diese an jedem Proxy. Die Auslieferung braucht weder Cookies noch Benutzertoken.
+
+Wenn Sie `fetch` an `createClient` oder `createNativeClient` übergeben, übernehmen Sie Abbruchsignale, Zeitlimits und die Vorgaben für Zugangsdaten und Weiterleitungen. Fügen Sie keine Autorisierungsheader, Analysekennungen oder Sitzungscookies hinzu. Prüfen Sie die Netzwerkadapter auf beiden Plattformen.
 
 ## Wiederherstellung beim Start [#launch-recovery]
 
@@ -149,10 +179,10 @@ Für Updates beim ersten Öffnen ergänzen Sie `init` bei einer neuen Laufzeit u
 - `foreground` beendet längere Downloads und prüft beim Aktivieren sowie alle drei aktiven Minuten auf Updates. Ein spätes Update wartet auf den Neustart. Ohne diese Option endet die Startanfrage beim Zeitlimit.
 
 ```tsx
-import { useEffect, useState } from 'react'
-import { AppState, NativeModules, Platform } from 'react-native'
-import { createNativeClient, useLaunch, useOTA } from '@kivri/react-native-sdk/react'
-import config from './nowpush.config.json'
+import { useEffect, useState } from 'react';
+import { AppState, NativeModules, Platform } from 'react-native';
+import { createNativeClient, useLaunch, useOTA } from '@kivri/react-native-sdk/react';
+import config from './nowpush.config.json';
 
 const startup = createNativeClient(config, {
   platform: Platform.OS,
@@ -160,25 +190,27 @@ const startup = createNativeClient(config, {
   module: NativeModules.NowPush,
   installationId: getInstallationId,
   onError: recordLocalError,
-}).catch(error => {
-  recordLocalError(error)
-  return null
-})
+}).catch((error) => {
+  recordLocalError(error);
+  return null;
+});
 
 export function Root() {
-  const [client, setClient] = useState<Awaited<typeof startup>>()
-  const [healthy, setHealthy] = useState(false)
-  useEffect(() => { void startup.then(setClient) }, [])
+  const [client, setClient] = useState<Awaited<typeof startup>>();
+  const [healthy, setHealthy] = useState(false);
+  useEffect(() => {
+    void startup.then(setClient);
+  }, []);
 
-  const opened = useLaunch(client, AppState)
-  useOTA(client, opened && healthy, AppState)
-  if (!opened) return null
-  return <App onUsable={() => setHealthy(true)} />
+  const opened = useLaunch(client, AppState);
+  useOTA(client, opened && healthy, AppState);
+  if (!opened) return null;
+  return <App onUsable={() => setHealthy(true)} />;
 }
 
 export async function onPushData(data: unknown) {
-  const client = await startup
-  await client?.handlePush(data)
+  const client = await startup;
+  await client?.handlePush(data);
 }
 ```
 
@@ -203,8 +235,8 @@ Mit `delivery` sendet das SDK bis zu sechs ausstehende Meldungen der Reihe nach,
 Verwenden Sie einen [fest hinterlegten Konfigurationsschlüssel](/de/docs/access/#pin-configuration-responses) und eine stabile zufällige Installations-ID. Dieses Node-Beispiel braucht keinen nativen Speicher. [Aktualisieren Sie Einstellungen](/de/docs/settings-review/#refresh-on-active-devices) unabhängig vom Code.
 
 ```js
-import { verify } from 'node:crypto'
-import { createClient } from '@kivri/react-native-sdk'
+import { verify } from 'node:crypto';
+import { createClient } from '@kivri/react-native-sdk';
 
 const client = createClient({
   server: 'https://updates.example.org',
@@ -214,11 +246,11 @@ const client = createClient({
   configPublicKey: pinnedPem,
   verifyConfig: async (key, message, signature) =>
     verify('sha256', Buffer.from(message), key, Buffer.from(signature, 'base64')),
-})
+});
 
-await client.refresh({ tier: 'pro' })
-const showPreview = client.flag('routePreview', false)
-await client.flush()
+await client.refresh({ tier: 'pro' });
+const showPreview = client.flag('routePreview', false);
+await client.flush();
 ```
 
 ## Hermes und Kaltstarts [#hermes-and-cold-starts]
@@ -232,3 +264,14 @@ Das SDK vergleicht die Patchgröße mit der Größe der fehlenden Blöcke im Cac
 Bei einem schnellen Start-Update meldet der neue Host den Download nach dem Neustart von JavaScript. Erst `ready` bestätigt den erfolgreichen Start. `bytes` zählt die Nutzdaten der Patches und Blöcke einschließlich eingebetteter Patches. `saved` ist die Größe der fertigen Dateien abzüglich dieser Bytes, mindestens null. Protokolldaten sind ausgenommen.
 
 Beim ersten lokalen Update änderten wir den Beispiel-Timer von 25 auf 26 Minuten. Im iOS-Simulator ergab der **6.035 Byte große Patch** ein Hermes-Bundle mit 1.468.892 Byte. Im Android-Emulator genügten **4.866 Byte** für 1.175.260 Byte. Die separate Update-Abfrage lieferte zusätzlich 3.696 bzw. 3.354 Byte. Die Größen hängen von App und Build ab.
+
+## Startkontext [#launch-context]
+
+Rufen Sie `client.getReleaseContext()` auf, sobald `launch()` das Rendern erlaubt, und erneut nach `ready()` auf dem sichtbaren Bildschirm. Der Aufruf ist optional, lokal und unabhängig vom Monitoring. Das Ergebnis lässt sich als JSON speichern. Bei bestehender Sentry-Integration setzen Sie die Tags im aktuellen Startkontext. Legen Sie den Kontext bei einem Neustart neu an, damit sich Starts nicht vermischen.
+
+```ts
+const context = await client.getReleaseContext();
+Sentry.setTags(context.tags);
+```
+
+`unknown` bedeutet, dass der aktive Code unklar ist. `embedded` steht für das eingebaute Bundle. `trial` kennzeichnet einen Teststart, `starting` ein zuvor akzeptiertes Bundle vor der Bestätigung und `confirmed` einen bestätigten OTA-Start auf diesem Client. Ein ausstehender Download ändert das aktive Label nicht. Unbekannte Kennungen fehlen. Prüfen Sie Datenumfang und Einwilligungen im Monitoring separat. JavaScript kann einen Absturz vor seinem Start nicht erfassen. Nutzen Sie zusätzlich natives Crash-Monitoring. [Quellzeile lokal ermitteln](/de/docs/signed-ota/#incident).

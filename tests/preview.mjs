@@ -277,6 +277,26 @@ test('preview is read-only and matches SDK offers for synthetic profiles', async
   const pin = ['--expected-hash', dry.packageHash];
   const checked = await cli(ci, ...args, ...pin, '--out', join(dir, 'checked.zip'));
   assert.equal(checked.packageHash, dry.packageHash);
+  // E2E CLI-49
+  const exported = join(dir, 'checked.zip');
+  const expected = ['--expected-export', checked.exportHash];
+  assert.match(checked.exportHash, /^[a-f0-9]{64}$/);
+  await assert.rejects(
+    cli(ci, 'upload', 'Bank', 'Prod', exported, ...expected),
+    /expected-export/,
+  );
+  const original = readFileSync(exported + '.json');
+  writeFileSync(exported + '.json', JSON.stringify({ ...JSON.parse(original), rollout: 100 }));
+  await assert.rejects(
+    cli(ci, 'upload', 'Bank', 'Stage', exported, ...expected),
+    /expected-export/,
+  );
+  writeFileSync(exported + '.json', original);
+  writeFileSync(exported, Buffer.concat([readFileSync(exported), Buffer.alloc(1)]));
+  await assert.rejects(
+    cli(ci, 'upload', 'Bank', 'Stage', exported, ...expected),
+    /expected-export/,
+  );
   await assert.rejects(
     cli(ci, 'upload', 'Bank', 'Stage', archive, '--expected-hash', '0'.repeat(64)),
     /differs from --expected-hash/,

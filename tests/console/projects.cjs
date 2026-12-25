@@ -1,8 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+// Capture test tooling before the server replaces the environment with an isolated one.
+const { ADMIN_TEST_AXE: testAxe, ADMIN_TEST_SCREENSHOTS: screenshots } = process.env;
 
-// E2E PROJECT-04 PROJECT-05 PROJECT-13
+// E2E PROJECT-04 PROJECT-05 PROJECT-13 PROJECT-20
 test(
   'project dashboard groups apps, filters incidents and limits credential issuance',
   { timeout: 90000 },
@@ -110,7 +112,18 @@ test(
     await manage('app', 'signing', 'Atlas-iOS', '--public-key', ios.pem);
     // Keep the overview open while the CLI configures the app.
     await page.locator('[data-state=connectWaiting]').waitFor({ timeout: 12500 });
+    assert.equal(await page.locator('.start-target code').count(), 0);
+    await button('SwiftPM').press('Enter');
+    assert.equal(
+      await page.locator('.start-target code').innerText(),
+      'npx --no-install react-native spm update',
+    );
+    await page.setViewportSize({ width: 320, height: 640 });
+    await noOverflow();
+    await button('CocoaPods').press('Space');
     assert.equal(await page.locator('.start-target code').innerText(), '(cd ios && pod install)');
+    await noOverflow();
+    await page.setViewportSize({ width: 1360, height: 950 });
     require('node:fs').mkdirSync(dir + '/bundle');
     put('bundle/main.jsbundle', 'module.exports=1;');
     await manage(
@@ -157,6 +170,23 @@ test(
     await page.locator('.chart-plot').waitFor();
     assert.deepEqual(await page.locator('.chart-metrics b').allTextContents(), ['1', '1', '0']);
     assert.match(await command.innerText(), / -p android .*--dry-run$/);
+    const coverage = page.locator('.version-coverage');
+    const summary = coverage.locator('summary');
+    await summary.press('Enter');
+    const version = coverage.locator('tbody a').filter({ hasText: 'v1' });
+    await version.waitFor();
+    assert.match(await version.getAttribute('href'), /\/release\/v1\/\d+$/);
+    assert.match(await coverage.innerText(), /ios-1/);
+    assert.match(await coverage.innerText(), /1 \/ 1/);
+    for (const width of [1360, 360, 320]) {
+      await page.setViewportSize({ width, height: 950 });
+      await noOverflow();
+      if (screenshots)
+        await coverage.screenshot({ path: screenshots + '/versions-' + width + '.png' });
+    }
+    await summary.press('Enter');
+    await version.waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 1360, height: 950 });
     const android = signer('atlas-android');
     await manage('app', 'signing', 'Atlas-Android', '--public-key', android.pem);
     const target = await db.deployment.findFirstOrThrow({
@@ -282,7 +312,7 @@ test(
   'project bundle goes through preview, independent review and a confirmed SDK launch',
   { timeout: 90000 },
   async (t) => {
-    const axe = process.env.ADMIN_TEST_AXE;
+    const axe = testAxe;
     const { isolated, deviceStore } = await import('../fixtures/isolated.mjs');
     const { createClient } = await import('../../sdk/dist/index.js');
     const { mkdirSync, readFileSync } = require('node:fs');
@@ -488,9 +518,12 @@ test(
     assert.equal(await expand.count(), 0);
     await page.locator('.deployment-line').press('Enter');
     await page.locator('.release-footer button').filter({ hasText: 'v1' }).press('Enter');
+    assert.equal(await dialog.locator('code').count(), 0);
+    await dialog.getByRole('checkbox', { name: /tested v1/ }).press('Space');
     const cmd = await dialog.locator('code').innerText();
     assert.match(cmd, /--expected-label 'v2' --expected-hash '[a-f0-9]{64}' --interactive$/);
     await dialog.getByRole('button', { name: 'Upload a signed authorization' }).press('Enter');
+    assert.match(await dialog.locator('code').innerText(), /--data-compatible/);
     assert(await submit.isDisabled());
     await dialog.locator('input[type=file]').setInputFiles({
       name: 'invalid.jwt',
@@ -510,7 +543,7 @@ test(
   'a paused upload starts under review, advances from evidence and stops on a failed stage',
   { timeout: 60000 },
   async (t) => {
-    const axe = process.env.ADMIN_TEST_AXE;
+    const axe = testAxe;
     const { isolated } = await import('../fixtures/isolated.mjs');
     const { progress } = await import('../../server/dist/control/rollout.js');
     const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
@@ -753,12 +786,23 @@ test(
     );
     await report('v2', 'ready');
     await report('v2', 'runtimeFailure');
+    const { id: deploymentId } = await db.deployment.findUnique({
+      where: { key: options.deploymentKey },
+    });
+    await db.event.create({
+      data: {
+        deploymentId,
+        type: 'settingApproved',
+        subject: 'checkout',
+        changeId: 'recent-checkout',
+        variant: 'private-session',
+      },
+    });
     const errors = [];
     const login = async (role) => {
       const page = await browser.newPage({ locale: 'en', reducedMotion: 'reduce' });
       page.on('pageerror', (err) => errors.push(err.message));
-      if (process.env.ADMIN_TEST_AXE)
-        await page.addInitScript({ path: process.env.ADMIN_TEST_AXE });
+      if (testAxe) await page.addInitScript({ path: testAxe });
       page.setDefaultTimeout(7500);
       await page.goto(overview);
       await page.locator('[type=password]').fill(await scoped('incident-' + role, role));
@@ -788,11 +832,14 @@ test(
     assert(
       await modal.evaluate((e) => e.matches(':modal') && e.contains(document.activeElement)),
     );
+    const compatibility = modal.getByRole('checkbox', { name: /tested v1/ });
+    assert.equal(await modal.locator('code').count(), 0);
+    await compatibility.press('Space');
     assert.match(
       await modal.locator('code').innerText(),
       /--expected-label 'v2' --expected-hash '[a-f0-9]{64}' --interactive$/,
     );
-    assert.deepEqual(await accessibility(page), []);
+    assert.deepEqual(await accessibility(page, testAxe), []);
     await page.keyboard.press('Escape');
     await modal.waitFor({ state: 'hidden' });
     assert(await rollback.evaluate((e) => e === document.activeElement));
@@ -801,6 +848,7 @@ test(
     const v3 = await manage(
       'rollback',
       ...target,
+      '--data-compatible',
       '--target',
       'v1',
       '--expected-label',
@@ -839,7 +887,7 @@ test(
       await viewer.locator('.recovery .report-tools select').last().inputValue(),
       '30',
     );
-    assert.deepEqual(await accessibility(viewer), []);
+    assert.deepEqual(await accessibility(viewer, testAxe), []);
     await viewer.getByRole('link', { name: 'Health', exact: true }).press('Enter');
     const failing = viewer
       .locator('tr')
@@ -847,7 +895,7 @@ test(
     const details = failing.getByRole('link', { name: /Recovery for v2/ });
     await details.waitFor();
     assert.match(await failing.locator('.health-rate').innerText(), /100\.0%\s*·\s*1 \/ 1/);
-    assert.deepEqual(await accessibility(viewer), []);
+    assert.deepEqual(await accessibility(viewer, testAxe), []);
     await details.press('Enter');
     await viewer.waitForURL(/\/recovery\/v2\/30$/);
     await viewer.locator('.recovery-list').waitFor();
@@ -857,8 +905,30 @@ test(
     await reportView.locator('.recovery-list').waitFor();
     assert.equal(await reportView.locator('select').first().inputValue(), 'v2');
     assert.match(await reportView.innerText(), /Failure after ready\(\)/);
+    const reference = reportView.locator('.launch-reference');
+    await reference.locator('summary').press('Enter');
+    assert.match(await reference.locator('code').innerText(), /kivri trace v2 -p ios/);
+    assert((await reference.locator('code').innerText()).includes(v2.packageHash));
+    const timeline = reportView.locator('.incident-changes');
+    await timeline.locator('summary').press('Enter');
+    assert.match(await timeline.innerText(), /checkout/);
+    assert.match(await timeline.innerText(), /Failure after ready\(\)/);
+    assert.match(
+      await timeline.getByRole('link', { name: 'Compare values' }).getAttribute('href'),
+      /changes\/recent-checkout$/,
+    );
+    for (const width of [320, 1360]) {
+      await page.setViewportSize({ width, height: 820 });
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (screenshots)
+        await timeline.screenshot({ path: screenshots + '/changes-' + width + '.png' });
+      if (screenshots)
+        await reference.screenshot({
+          path: screenshots + '/trace-' + width + '.png',
+        });
+    }
     assert.doesNotMatch(await reportView.innerText(), /private-session/);
-    assert.deepEqual(await accessibility(page), []);
+    assert.deepEqual(await accessibility(page, testAxe), []);
     await reportView.locator('select').first().selectOption('v3');
     await page.waitForURL(/\/recovery\/v3$/);
     await page.goBack();
@@ -868,5 +938,80 @@ test(
     await page.getByText(/Recovery data for v99 is unavailable/).waitFor();
     assert.equal(await reportView.locator('.recovery-list').count(), 0);
     assert.deepEqual(errors, []);
+  },
+);
+
+// E2E INCIDENT-06
+test(
+  'an incompatible data rollback offers a corrective bundle without a signing command',
+  { timeout: 60000 },
+  async (t) => {
+    const { isolated } = await import('../fixtures/isolated.mjs');
+    const { accessibility } = require('./qa/accessibility.cjs');
+    const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
+    t.after(() => browser.close());
+    const { db, manage, put, scoped, cli, server, dir, appKey } = await isolated(t, {
+      consoleUI: true,
+    });
+    const review = cli(await scoped('incident-review', 'approver'));
+    const target = ['Wallet', 'Prod'];
+    require('node:fs').mkdirSync(dir + '/bundle');
+    for (const version of ['1', '2']) {
+      put('bundle/main.jsbundle', 'global.edition=' + version);
+      const row = await manage(
+        'release',
+        ...target,
+        '-p',
+        'ios',
+        '--input',
+        dir + '/bundle',
+        '-t',
+        '1.0.0',
+        '-k',
+        appKey.key,
+        '--runtime',
+        'ios-1',
+        '--sequence',
+        version,
+        '--data-version',
+        version,
+        '--reads-data',
+        '1..' + version,
+      );
+      await review('review', ...target, row.label, 'approve', '--revision', String(row.revision));
+    }
+    for (const [locale, action] of [
+      ['en', 'New bundle'],
+      ['ru', 'Новый бандл'],
+      ['de', 'Neues Bundle'],
+    ]) {
+      const page = await browser.newPage({ locale, reducedMotion: 'reduce' });
+      if (testAxe) await page.addInitScript({ path: testAxe });
+      page.setDefaultTimeout(7500);
+      await page.goto(server + '/#/Wallet/Prod');
+      await page.locator('[type=password]').fill(await scoped('restore-' + locale, 'operator'));
+      await page.locator('form button[type=submit], form button.primary').first().press('Enter');
+      const rollback = page.locator('.release-footer button').filter({ hasText: 'v1' });
+      await rollback.press('Enter');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('alert').waitFor();
+      assert.equal(await dialog.locator('code,input').count(), 0);
+      assert.match(await dialog.locator('.rollback-range').innerText(), /2.*v1.*1/s);
+      for (const width of [320, 390, 1360]) {
+        await page.setViewportSize({ width, height: 820 });
+        assert(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+        if (screenshots)
+          await dialog.screenshot({
+            path: screenshots + '/data-' + locale + '-' + width + '.png',
+          });
+      }
+      assert.deepEqual(await accessibility(page, testAxe), []);
+      await dialog.getByRole('button', { name: action, exact: true }).press('Enter');
+      await dialog.locator('input[type=file]').first().waitFor({ state: 'attached' });
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      await page.close();
+    }
+    assert.equal(await db.release.count(), 2);
   },
 );

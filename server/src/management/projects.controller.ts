@@ -22,6 +22,7 @@ import { generateKey, requireName } from './management.service';
 import { bindKey } from '../modules/keys';
 import { keyFingerprint, normalizePublicKeyPem, parsePublicKey } from '../packages/signing.util';
 import { dashboard } from './projects';
+import { coverage } from './coverage';
 
 const collision = 'Project, platform or app already exists. Refresh and check the names.';
 const stale = 'Project changed. Refresh and retry.';
@@ -93,6 +94,11 @@ export class ProjectsController {
       'Expected 1, 7 or 30 days',
     );
     return dashboard(this.db, this.storage, actor, Number(days));
+  }
+
+  @Get('coverage')
+  projectCoverage(@Actor() actor: Principal, @Query('name') name: string) {
+    return coverage(this.db, actor, projectName(name));
   }
 
   @Post()

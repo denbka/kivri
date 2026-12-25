@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
+import semver from 'semver';
 
 export class FingerprintError extends Error {}
 
@@ -43,7 +44,7 @@ function json(file, optional = false) {
   return result;
 }
 
-function stable(value) {
+export function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
   if (value && typeof value === 'object')
     return Object.fromEntries(
@@ -135,7 +136,7 @@ export function androidSettings(file) {
 
 // Hash allowlisted build inputs only. No shell, build scripts, dependency imports,
 // signing stores, dotenv files, absolute paths or filesystem timestamps.
-function compute(root, platform, edit) {
+function compute(root, platform, edit, evidence = false) {
   requireCheck(['ios', 'android'].includes(platform), 'Choose -p ios or -p android.');
   const base = join(root, platform);
   requireCheck(
@@ -144,7 +145,17 @@ function compute(root, platform, edit) {
   );
   const pkg = json(join(root, 'package.json'));
   const manifest = new Map();
+  const extra = new Map();
   const runtimes = new Set();
+  function supplement(file) {
+    if (!evidence || !stat(file)) return;
+    requireCheck(stat(file).isFile(), 'Use regular files for build and linking settings.');
+    extra.set(
+      'source/' + logical(file),
+      digest(readFileSync(file, 'utf8').replace(/\r\n/g, '\n')),
+    );
+  }
+
   const logical = (file) => relative(root, file).split(sep).join('/');
   let files = 0,
     dependencies = 0;
@@ -176,7 +187,10 @@ function compute(root, platform, edit) {
 
   function walk(dir, codegen = false) {
     const info = stat(dir);
-    if (!info) return;
+    if (!info) {
+      requireCheck(!evidence || !codegen, 'Install the complete codegen source directories.');
+      return;
+    }
     requireCheck(info.isDirectory(), 'Linked native source folders cannot be verified.');
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const name = entry.name;
@@ -190,6 +204,13 @@ function compute(root, platform, edit) {
   }
 
   walk(base);
+  if (evidence) {
+    for (const ext of ['cjs', 'mjs', 'ts']) supplement(join(root, 'react-native.config.' + ext));
+    if (platform === 'ios')
+      for (const entry of readdirSync(base, { withFileTypes: true }))
+        if (entry.isDirectory() && entry.name.endsWith('.xcodeproj'))
+          supplement(join(base, entry.name, '.spm-injected.json'));
+  }
   if (platform === 'android') {
     const settings = androidSettings(join(base, 'gradle.properties'));
     if (settings) {
@@ -207,13 +228,21 @@ function compute(root, platform, edit) {
 
   const lock = json(join(root, 'package-lock.json'), true);
   const declared = { ...pkg.dependencies, ...pkg.optionalDependencies };
+  if (evidence)
+    requireCheck(
+      pkg.dependencies?.['react-native'] && pkg.dependencies?.['@kivri/react-native-sdk'],
+      'Declare React Native and the Kivri SDK in the application dependencies.',
+    );
   const modules = join(root, 'node_modules');
   requireCheck(
     !stat(modules) || stat(modules).isDirectory(),
     'Use a local dependency installation to check native modules.',
   );
   for (const name of Object.keys(declared).sort()) {
-    if (!packageName.test(name)) continue;
+    if (!packageName.test(name)) {
+      requireCheck(!evidence, 'Check package names in the application manifest.');
+      continue;
+    }
     const module = join(modules, name);
     const scope = name.startsWith('@') && join(modules, name.split('/')[0]);
     if (scope && stat(scope)?.isSymbolicLink())
@@ -234,6 +263,40 @@ function compute(root, platform, edit) {
     const folders = [...nativeFolders, 'cpp', 'common'].filter((x) => contents.includes(x));
     const conventional = /(^|\/)react-native-|^@react-native[-/]|^expo-/.test(name);
     const packageInfo = dir ? json(join(dir, 'package.json'), true) : {};
+    if (evidence) {
+      if (Object.hasOwn(pkg.dependencies ?? {}, name) || installed) {
+        requireCheck(
+          typeof packageInfo.version === 'string' && packageInfo.version.length,
+          'Install the complete application dependency tree before checking a release.',
+        );
+      }
+      if (name === 'react-native' || name === '@kivri/react-native-sdk') {
+        const react = name === 'react-native';
+        const folder = react ? (platform === 'ios' ? 'React' : 'ReactAndroid') : platform;
+        const spec = declared[name];
+        requireCheck(
+          packageInfo.name === name &&
+            semver.valid(packageInfo.version) &&
+            (!semver.validRange(spec) || semver.satisfies(packageInfo.version, spec)) &&
+            dir &&
+            stat(join(dir, folder))?.isDirectory() &&
+            (react || packageInfo.nowPush?.deviceApi === true),
+          'Check the installed React Native and Kivri SDK packages.',
+        );
+      }
+      if (dir) {
+        for (const file of contents)
+          if (nativeFile(file, platform) && stat(join(dir, file))?.isFile())
+            supplement(join(dir, file));
+        for (const ext of ['cjs', 'mjs', 'ts'])
+          supplement(join(dir, 'react-native.config.' + ext));
+        if (packageInfo.swiftpmConfig && platform === 'ios')
+          extra.set(
+            'package/' + name + '/swiftpm',
+            digest(JSON.stringify(stable(packageInfo.swiftpmConfig))),
+          );
+      }
+    }
     if (
       !defaultNative.test(name) &&
       !folders.some((x) => nativeFolders.includes(x)) &&
@@ -266,12 +329,54 @@ function compute(root, platform, edit) {
   }
   const lines = [...manifest.keys()].sort().map((path) => [path, manifest.get(path)]);
   const fingerprint = digest(JSON.stringify([format, platform, lines]));
-  return { fingerprint, format, platform, files, dependencies, runtimes };
+  const groups = evidence ? inputGroups([...new Map([...extra, ...lines])]) : undefined;
+  return {
+    fingerprint,
+    format,
+    platform,
+    files,
+    dependencies,
+    runtimes,
+    ...(groups && { groups }),
+  };
 }
 
-export function nativeFingerprint(root, platform, edit) {
+// Expose fixed categories, never filenames, source text or dependency specifiers.
+// Supplemental inputs only affect reviewed releases, preserving now-native-v1 pins.
+function inputGroups(lines) {
+  const groups = { host: [], build: [], dependencies: [], codegen: [], linking: [], sdk: [] };
+  for (const entry of lines) {
+    const [path] = entry;
+    if (path.includes('/@kivri/react-native-sdk/')) groups.sdk.push(entry);
+    else if (
+      path === 'codegen' ||
+      codegenFile(path.split('/').at(-1), 'ios') ||
+      codegenFile(path.split('/').at(-1), 'android')
+    )
+      groups.codegen.push(entry);
+    else if (/\/react-native\.config\.|\.spm-injected\.json$/.test(path))
+      groups.linking.push(entry);
+    else if (path.startsWith('package/') || path.startsWith('source/node_modules/'))
+      groups.dependencies.push(entry);
+    else if (
+      /\.(?:kts|gradle|pbxproj|xcconfig|properties|plist|toml|entitlements|xml|resolved|lock)$|\/(?:Podfile|Package\.swift)$/.test(
+        path,
+      )
+    )
+      groups.build.push(entry);
+    else groups.host.push(entry);
+  }
+  return Object.fromEntries(
+    Object.entries(groups).map(([name, entries]) => [
+      name,
+      digest(JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))),
+    ]),
+  );
+}
+
+export function nativeFingerprint(root, platform, edit, { evidence = false } = {}) {
   try {
-    return compute(realpathSync(root), platform, edit);
+    return compute(realpathSync(root), platform, edit, evidence);
   } catch (error) {
     if (error instanceof FingerprintError) throw error;
     throw new FingerprintError(

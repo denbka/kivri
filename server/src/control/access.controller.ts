@@ -46,6 +46,7 @@ export class AccessController {
     const { configKeyId, configPublicKey } = this.signer;
     return {
       ...actor,
+      serverVersion: require('../../package.json').version,
       configKeyId,
       configPublicKey,
       deviceServer: process.env.PUBLIC_BASE_URL || null,

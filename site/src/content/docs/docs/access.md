@@ -40,6 +40,8 @@ kivri audit --after "$PREVIOUS_NEWEST_ID" --export recent.ndjson
 
 Generate a distinct RSA key pair outside the app with `kivri keygen --out ~/.config-keys`. Mount the private PEM read-only at `CONFIG_SIGNING_KEY_FILE` or inject `CONFIG_SIGNING_KEY_BASE64`. Verify the public fingerprint independently and pass the public PEM path to `init --config-public-key`.
 
+Use one unencrypted RSA private key (2048 bits or more) in PKCS#8 or PKCS#1 PEM format. Encode the entire PEM with standard Base64 for the environment variable. Replace the file during rotation. A file with both keys will stop startup. For `production:check -- --restricted`, use a private regular file owned by the account running the check (0600, no links). If your secret manager rotates symlinks, verify the mounted content separately and check the matching public key.
+
 The server defaults to `REQUIRE_SIGNED_CONFIG=true`. Each request needs a fresh nonce. Signed values expire after five minutes. [Refresh](/docs/settings-review/#refresh-on-active-devices) before expiry.
 
 ## Rotate a release key
@@ -57,3 +59,9 @@ kivri app signing Wallet-iOS --retire-previous
 ```
 
 For configuration keys, use `init --previous-config-public-key old.pem` alongside the new primary key. Switch the signer after adoption, then remove the prior pin in another build.
+
+## Report a security incident [#security-incident]
+
+Notify the installation owner and pause the affected rollouts. Preserve audit entries and the binary, runtime, update hash, revision and key ID. Check suspended and offline devices separately. A pause cannot replace an installed bundle. Before restoring traffic, [verify the destination](/docs/operations/#restore-state) and account for revocations since the backup.
+
+To report a product issue privately, follow `SECURITY.md` in the kit. Use **Report a vulnerability** on the [repository security page](https://github.com/madreir/kivri/security) when available. Keep access credentials, real bundles, source maps, identifiers and production logs out of the report.

@@ -342,7 +342,19 @@ test('signed settings, principals, gated release, worker, outbox and rotation', 
   assert.equal((await get()).isDisabled, true);
   // E2E CTRL-13
   await deliver(db);
-  assert(messages.some((m) => m.url === '/org/api/43/envelope/' && m.body.includes('autoStop')));
+  // E2E INCIDENT-01
+  const stop = messages.find(
+    (m) => m.url === '/org/api/43/envelope/' && m.body.includes('autoStop'),
+  );
+  assert(stop);
+  const sentry = JSON.parse(stop.body.split('\n')[2]);
+  assert.equal(sentry.tags['kivri.package'], upload.packageHash);
+  assert.equal(sentry.tags['kivri.label'], 'v1');
+  assert.equal(sentry.tags['kivri.platform'], 'ios');
+  assert.equal(sentry.tags['kivri.runtime'], 'ios-1');
+  assert.equal(sentry.tags['kivri.revision'], String((await get()).revision));
+  for (const field of ['clientUniqueId', dep.key, 'description', 'proof', 'sourcesContent'])
+    assert(!stop.body.includes(field));
   const webhook = messages.find((m) => m.url === '/events');
   const digest = createHmac('sha256', hmac)
     .update(webhook.headers['x-now-timestamp'] + '.' + webhook.body)

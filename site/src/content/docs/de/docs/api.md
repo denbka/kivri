@@ -47,3 +47,11 @@ Senden Sie für interne `/management/`-Routen einen [eingeschränkten Schlüssel
 Verwenden Sie für ein signiertes Release `GET /management/apps/{app}/deployments/{deployment}/recovery?label=v1&days=7&group=affected&page=1`. Das erforderliche Label begrenzt die Gültigkeit der kurzen Codes. Der Bericht zur [Wiederherstellung](/de/docs/admin/#recovery-after-a-failure) gruppiert die Meldungen pro Installation vor der Seiteneinteilung. Die Zähler gelten für den gesamten Zeitraum. Eine Installation kann unter `delivery` und `launch` erscheinen. `recovered` ist die Summe aus `same` und `newer`.
 
 Bei automatischer Zustellung ergänzt das SDK das Ereignis `rejected` um `delivery` (`waiting` oder `exhausted`) und einen festen Code `reason`. Mit `once: true` zählt der Server jeden Meldungstyp nur einmal pro Installation und Release. Ohne diese Felder ist die Phase des abgelehnten Versuchs unbekannt.
+
+## Kompatibilität prüfen [#check-compatibility]
+
+```sh
+kivri whoami --json
+```
+
+Vergleichen Sie vor Änderungen `cliVersion` und `serverVersion`. Meldet ein älterer Server keine Version, liefert die CLI `serverVersion: null` und `matchingVersion: false`. Verwenden Sie dieselbe Version für CLI, Console und Server. Die Prüfung gibt einen Hinweis. Prüfen Sie bei der Automatisierung zuerst den Exitcode. Lesen Sie bei Erfolg das Objekt aus stdout und ignorieren Sie zusätzliche Felder. Bei Fehlern geben einige Befehle JSON auf stdout aus, andere schreiben Hinweise nach stderr. Halten Sie beide Ausgaben getrennt.

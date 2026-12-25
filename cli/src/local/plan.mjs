@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { check, containsSecret } from '../checks.mjs';
 import { xcodeCapture } from '../xcode.mjs';
 import { findHosts, nativeVersions, patchHost } from '../init.mjs';
+import { integrationInfo, requireIntegration } from '../integration.mjs';
 import { platforms, releaseProfiles } from '../profiles.mjs';
 import { inside, read, stat, validPort } from './state.mjs';
 
@@ -197,8 +198,13 @@ function port(value, previous) {
   return n;
 }
 
-export function planApp({ root, dir, adminDir, saved }, flags) {
+export function planApp(
+  { root, dir, adminDir, saved },
+  flags,
+  integration = integrationInfo(root),
+) {
   const pkg = JSON.parse(appFile(root, 'package.json'));
+  requireIntegration(integration, !integration.sdkDeclared);
   const name = appName(root, pkg, flags.name ?? saved?.name);
   check(!saved || name === saved.name, 'Use the original project name for this app.');
   const config = releaseProfiles(root) ?? {};
@@ -220,7 +226,11 @@ export function planApp({ root, dir, adminDir, saved }, flags) {
     'Check the native platforms or choose -p ios or -p android.',
   );
   check(
-    !inside(dir, adminDir) || adminDir === join(dir, 'admin'),
+    !inside(dir, adminDir) ||
+      adminDir === join(dir, 'admin') ||
+      (saved?.adminDir === adminDir &&
+        dirname(adminDir) === dir &&
+        /^admin-[a-f0-9]{16}$/.test(basename(adminDir))),
     'Choose a separate admin directory.',
   );
   if (!saved && stat(adminDir))
@@ -231,16 +241,19 @@ export function planApp({ root, dir, adminDir, saved }, flags) {
   const adminPort = port(flags.port, saved?.adminPort);
   const devicePort = port(flags['device-port'], saved?.devicePort);
   check(!adminPort || adminPort !== devicePort, 'Use different ports for admin and devices.');
-  const plan = planMobile({ root, selected, name, saved, loopback: true }, flags);
+  const plan = planMobile({ root, selected, name, saved, loopback: true }, flags, integration);
   return { name, adminPort, devicePort, ...plan };
 }
 
 export function planMobile(
   { root, selected, name, saved, loopback, existingEntry = saved?.connected },
   flags,
+  integration = integrationInfo(root),
 ) {
   const pkg = JSON.parse(appFile(root, 'package.json'));
   check(pkg?.dependencies?.['react-native'], 'Run this command inside a React Native app.');
+  const exists = !!pkg.dependencies[sdkName];
+  requireIntegration(integration, !exists);
   const connected = saved?.connected;
   const targets = selected.map((p) =>
     mobile(
@@ -254,11 +267,6 @@ export function planMobile(
   );
   const edits = {};
   if (loopback && selected.includes('android')) androidNetwork(root, edits);
-  check(
-    !pkg.dependencies['@now-codepush/sdk'] && !pkg.dependencies['react-native-rovi'],
-    'Replace the old SDK with @kivri/react-native-sdk before running init.',
-  );
-  const exists = !!pkg.dependencies[sdkName];
   const entry = entryPoint(root, existingEntry, exists);
   if (entry) edits['index.js'] = entry;
   if (exists) {
@@ -271,15 +279,7 @@ export function planMobile(
       'Check the existing SDK. Install the matching version with local init support or use the manual SDK guide.',
     );
   } else {
-    check(
-      !connected &&
-        !pkg.workspaces &&
-        (!pkg.packageManager || pkg.packageManager.startsWith('npm@')) &&
-        !['yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'npm-shrinkwrap.json'].some(
-          (file) => existsSync(join(root, file)),
-        ),
-      'Automatic SDK installation requires an npm app. For another package manager, install the matching SDK first.',
-    );
+    check(!connected, 'Restore the connected SDK or use init --undo.');
     check(
       appFile(root, archive, true) === undefined,
       'The SDK archive already exists. Check vendor/ before continuing.',
@@ -294,5 +294,11 @@ export function planMobile(
     ...targets.map((t) => t.host),
     profileFile,
   ];
-  return { platforms: targets, install: !exists, edits, changes: connected ? [] : changes };
+  return {
+    integration,
+    platforms: targets,
+    install: !exists,
+    edits,
+    changes: connected ? [] : changes,
+  };
 }

@@ -47,3 +47,11 @@ Use `Authorization: Bearer <token>` on the private `/management/` origin with a 
 For a signed release use `GET /management/apps/{app}/deployments/{deployment}/recovery?label=v1&days=7&group=affected&page=1`. The required label scopes the short installation codes. [Recovery](/docs/admin/#recovery-after-a-failure) groups device reports by installation before paging. Counts cover the full period. `delivery` and `launch` may overlap. `recovered` is the sum of `same` and `newer`.
 
 For automatic delivery the SDK adds `delivery` (`waiting` or `exhausted`) and a fixed `reason` to a `rejected` event. With `once: true`, the server deduplicates receipts per installation, release and event kind. A bare rejection has no stage.
+
+## Check compatibility
+
+```sh
+kivri whoami --json
+```
+
+Compare `cliVersion` and `serverVersion` before making changes. An older server may return no version. The CLI reports `serverVersion: null` and `matchingVersion: false`. Use matching CLI, Console and server builds. This check is advisory. For automation, check the exit code first. Read the success object on stdout and ignore additional fields. On failure some commands print a JSON error on stdout, others write diagnostics to stderr. Keep both streams separate.

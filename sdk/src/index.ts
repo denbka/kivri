@@ -13,6 +13,8 @@ export { createModuleHost, type ModuleHost, type ModuleSignal } from './modules'
 import { assemble } from './assembly';
 import { foregroundRefresh, type RefreshOptions } from './refresh';
 export type { RefreshOptions } from './refresh';
+import { releaseContext } from './release-context';
+export type { ReleaseContext } from './release-context';
 import { trustProfile } from './trust';
 import { bytesToHex } from '@noble/hashes/utils';
 import { hermesOffer } from './hermes';
@@ -25,6 +27,7 @@ import {
   decode,
   encodeState,
   assert,
+  assertBinaryVersion,
   signatureOK,
   VerificationError,
 } from './verification';
@@ -64,6 +67,14 @@ function validateServer(raw: string, allowLocalHttp = false) {
   return server;
 }
 
+// Some React Native transports ignore redirect: 'error' but expose responseURL.
+// Compare the entire route when available. Preserve path case and query strings.
+function endpoint(url: string) {
+  return url.replace(/^(https?):\/\/[^/]+/i, (origin, protocol) =>
+    origin.toLowerCase().replace(protocol.toLowerCase() === 'https' ? /:443$/ : /:80$/, ''),
+  );
+}
+
 export function createClient(options: Options) {
   const o = trustProfile(options);
   if (o.minSequence !== undefined)
@@ -82,6 +93,8 @@ export function createClient(options: Options) {
     );
   const server = validateServer(o.server, o.allowLocalHttp);
   const store = o.store;
+  const binaryVersion = store?.binaryVersion;
+  assertBinaryVersion(o.appVersion, binaryVersion);
   const concurrency = o.concurrency ?? 4;
   assert(
     Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 8,
@@ -157,8 +170,11 @@ export function createClient(options: Options) {
     signal?.addEventListener('abort', cancel);
     const timer = setTimeout(() => controller.abort(), o.timeoutMs ?? 15000);
     try {
-      const response = await (o.fetch ?? fetch)(server + '/device/' + path, {
+      const url = server + '/device/' + path;
+      const response = await (o.fetch ?? fetch)(url, {
         signal: controller.signal,
+        // The device API never uses the host application's cookie jar.
+        credentials: 'omit',
         redirect: 'error',
         ...(body
           ? {
@@ -168,6 +184,10 @@ export function createClient(options: Options) {
             }
           : {}),
       });
+      assert(
+        !response.redirected && (!response.url || endpoint(response.url) === endpoint(url)),
+        'unexpected redirect',
+      );
       if (!response.ok) throw new HttpError(response.status);
       if (body) return await response.json();
       const limit = patchSize ?? 131072;
@@ -284,6 +304,11 @@ export function createClient(options: Options) {
     if (raw == null) return {};
     const s = JSON.parse(decode(raw));
     assert(Number.isSafeInteger(s.floor) && s.floor >= 0, 'invalid journal');
+    if (binaryVersion !== undefined)
+      assert(
+        s.binaryVersion === binaryVersion,
+        'journal version changed, rebuild with a new runtime',
+      );
     if ((s.retry || s.reports) && s.reportScope !== reportScope()) {
       delete s.retry;
       delete s.reports;
@@ -333,11 +358,14 @@ export function createClient(options: Options) {
       const now = Date.now() / 1000;
       assert(
         Number.isSafeInteger(expires) &&
-          expires > now &&
-          expires <= now + 330 &&
           typeof signature === 'string' &&
           signature.length <= 2048,
-        'missing or expired config proof',
+        'missing or invalid config proof',
+      );
+      assert(expires > now, 'expired config proof. Check the device and server clocks.');
+      assert(
+        expires <= now + 330,
+        'config proof too far in the future. Check the device and server clocks.',
       );
       const u = r.update;
       const metadata = u && [u.label, u.proof, u.isMandatory, u.description];
@@ -393,6 +421,7 @@ export function createClient(options: Options) {
   }
 
   function save(s: Journal) {
+    if (binaryVersion !== undefined) s.binaryVersion = binaryVersion;
     if (s.retry || s.reports) s.reportScope = reportScope();
     else if (s.reportScope) delete s.reportScope;
     return store!.write(journal, encodeState(s));
@@ -447,7 +476,8 @@ export function createClient(options: Options) {
     return event(type, subject, extra);
   }
 
-  let confirmedLabel: string | undefined;
+  let confirmedEntry: Journal['good'];
+  let launchKnown = !o.delivery;
   let visibleReady = false;
   async function ready() {
     if (!store) return;
@@ -475,7 +505,7 @@ export function createClient(options: Options) {
       await save(s);
       if (!queued) for (const r of completed) void report(r);
     }
-    confirmedLabel = s.good?.label;
+    confirmedEntry = s.good;
     visibleReady = true;
     if (s.reports) reports.retry(s);
   }
@@ -484,7 +514,7 @@ export function createClient(options: Options) {
   // separate from the trial journal and never accept a label or error payload.
   let reportedFailure: string | undefined;
   async function reportRuntimeFailure(): Promise<boolean> {
-    const subject = confirmedLabel;
+    const subject = confirmedEntry?.label;
     if (!store || !visibleReady || !subject || !/^v[1-9]\d{0,12}$/.test(subject)) return false;
 
     try {
@@ -648,7 +678,23 @@ export function createClient(options: Options) {
       };
     },
     /** Last OTA label confirmed by ready() on this client. Pending downloads never change it. */
-    getConfirmedLabel: () => confirmedLabel,
+    getConfirmedLabel: () => confirmedEntry?.label,
+    /** Local diagnostic tags for the executing bundle. Call after launch(), before or after ready(). */
+    async getReleaseContext() {
+      if (visibleReady) return releaseContext(o, { good: confirmedEntry }, true);
+      if (!store || !launchKnown) return releaseContext(o);
+      try {
+        return releaseContext(o, await state());
+      } catch {
+        return releaseContext(o);
+      }
+    },
+    async launch(appState?: Parameters<typeof delivery.launch>[0]) {
+      const active = !appState || appState.currentState === 'active';
+      const result = await delivery.launch(appState);
+      if (active) launchKnown = result === 'current' || result === 'timeout';
+      return result;
+    },
     /** Queue one critical failure of the confirmed OTA. True means saved locally, not delivered. */
     reportRuntimeFailure,
     getSnapshot: () => version,
@@ -703,13 +749,18 @@ export function createClient(options: Options) {
 
 // Pass React Native's NativeModules.NowPush. Other hosts can supply a Store.
 export function nativeStore(
-  module: { call(op: string, key: string, data: string): Promise<any>; bsdiff?: string },
+  module: {
+    call(op: string, key: string, data: string): Promise<any>;
+    bsdiff?: string;
+    binaryVersion?: string;
+  },
   runtime: string,
   accelerated = false,
 ): Store {
   if (!module) throw new Error('NowPush native module missing. Rebuild the app.');
   const call = (op: string, key: string, data = '') => module.call(op, runtime + '/' + key, data);
   return {
+    binaryVersion: module.binaryVersion,
     ...(module.bsdiff === 'ENDSLEY/BSDIFF43'
       ? {
           embeddedHash: () => call('embeddedHash', 'cache'),

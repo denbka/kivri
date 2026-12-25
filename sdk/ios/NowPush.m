@@ -31,6 +31,7 @@ static NSString *root;
 static NSString *scope;
 static NSURL *running;
 static BOOL launched;
+static BOOL mismatched;
 static LaunchPhase phase;
 // Never let a fallback bundle confirm a trial left on disk after a failed write.
 static NSNumber *startedTrial;
@@ -57,8 +58,21 @@ static id parse(NSData *data) {
               : nil;
 }
 
+static NSString *binaryVersion(void) {
+  id value = NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
+  return [value isKindOfClass:NSString.class] ? value : @"";
+}
+
+static BOOL compatibleJournal(id state) {
+  NSString *version = binaryVersion();
+  return version.length && [state isKindOfClass:NSDictionary.class] &&
+         [version isEqual:state[@"binaryVersion"]];
+}
+
 - (NSDictionary *)constantsToExport {
-  return @{@"bsdiff" : @"ENDSLEY/BSDIFF43"};
+  @synchronized(NowPush.class) {
+    return @{@"bsdiff" : @"ENDSLEY/BSDIFF43", @"binaryVersion" : mismatched ? @"" : binaryVersion()};
+  }
 }
 
 static NSURL *candidate(NSDictionary *entry) {
@@ -119,12 +133,19 @@ static void failTrial(NSMutableDictionary *journal) {
                                              error:nil];
     launched = YES;
     phase = deferred ? Prepared : Automatic;
-    if (deferred)
-      NowPushHoldLaunch();
 
     NSString *path = [root stringByAppendingPathComponent:@"journal.json"];
-    NSMutableDictionary *journal = parse([NSData dataWithContentsOfFile:path]);
-    if (![journal isKindOfClass:NSMutableDictionary.class])
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    NSMutableDictionary *journal = parse(data);
+    // A replacement binary may still have the old runtime directory. Preserve
+    // its sequence floor and files, but run only the embedded JS in this case.
+    if ((data || [fm fileExistsAtPath:path]) && !compatibleJournal(journal)) {
+      mismatched = YES;
+      return nil;
+    }
+    if (deferred)
+      NowPushHoldLaunch();
+    if (!journal)
       return nil;
 
     BOOL changed = !deferred && (journal[@"trial"] || journal[@"pending"]);
@@ -171,7 +192,9 @@ static BOOL beginLaunch(NSString *path) {
     return NO;
   phase = Visible;
   NSMutableDictionary *journal = parse(recoveryJournal ?: [NSData dataWithContentsOfFile:path]);
-  if ([journal isKindOfClass:NSMutableDictionary.class] && journal[@"trial"]) {
+  if (journal && !compatibleJournal(journal))
+    return NO;
+  if (journal[@"trial"]) {
     failTrial(journal);
     saveRecovery(journal, path);
   }
@@ -181,7 +204,7 @@ static BOOL beginLaunch(NSString *path) {
 static void activate(NSString *path, NSString *sequence, RCTPromiseResolveBlock resolve) {
   NSData *original = [NSData dataWithContentsOfFile:path];
   NSMutableDictionary *journal = parse(original);
-  if (phase != Visible || recoveryJournal || ![journal isKindOfClass:NSMutableDictionary.class] ||
+  if (phase != Visible || recoveryJournal || !compatibleJournal(journal) ||
       journal[@"trial"] || journal[@"failed"]) {
     resolve(@NO);
     return;
@@ -255,10 +278,22 @@ static BOOL verify(NSArray *input) {
 static void prune(NSSet *keep) {
   NSString *path = [root stringByAppendingPathComponent:@"journal.json"];
   NSDictionary *journal = parse([NSData dataWithContentsOfFile:path]);
-  if (!journal[@"pending"])
+  if (!compatibleJournal(journal) || journal[@"trial"] || journal[@"failed"] ||
+      ![journal[@"pending"] isKindOfClass:NSDictionary.class])
     return;
 
-  // Keep the last confirmed version available for rollback.
+  NSNumber *next = journal[@"pending"][@"sequence"];
+  NSDictionary *good = journal[@"good"];
+  if (![next isKindOfClass:NSNumber.class] || ![next isEqual:journal[@"floor"]] ||
+      (good && (![good isKindOfClass:NSDictionary.class] ||
+                ![good[@"sequence"] isKindOfClass:NSNumber.class])))
+    return;
+
+  // React may load an asset long after startup. Protect the running directory
+  // independently of the current journal and the last confirmed fallback.
+  NSURL *version = running.URLByDeletingLastPathComponent.URLByDeletingLastPathComponent;
+  NSString *active = version.lastPathComponent;
+  NSString *fallback = [good[@"sequence"] stringValue];
   NSFileManager *fm = NSFileManager.defaultManager;
   NSString *cache = [root stringByAppendingPathComponent:@"cache"];
   for (NSString *name in [fm contentsOfDirectoryAtPath:cache error:nil]) {
@@ -268,8 +303,8 @@ static void prune(NSSet *keep) {
 
   NSString *versions = [root stringByAppendingPathComponent:@"versions"];
   for (NSString *name in [fm contentsOfDirectoryAtPath:versions error:nil]) {
-    if ([name isEqual:[journal[@"good"][@"sequence"] stringValue]] ||
-        [name isEqual:[journal[@"pending"][@"sequence"] stringValue]])
+    if ([name isEqual:active] || [name isEqual:fallback] ||
+        !valid(name, @"^[1-9][0-9]{0,15}$") || name.longLongValue >= next.longLongValue)
       continue;
     [fm removeItemAtPath:[versions stringByAppendingPathComponent:name] error:nil];
   }
@@ -302,6 +337,11 @@ RCT_REMAP_METHOD(call,
     return;
   }
 
+  if (mismatched && ![op isEqual:@"finishLaunch"]) {
+    reject(@"storage", @"Journal version changed. Rebuild with a new runtime.", nil);
+    return;
+  }
+
   if ([op isEqual:@"capabilities"]) {
     resolve(@"split");
     return;
@@ -316,7 +356,7 @@ RCT_REMAP_METHOD(call,
     id plan = parse([data dataUsingEncoding:NSUTF8StringEncoding]);
     NSString *journal = [root stringByAppendingPathComponent:@"journal.json"];
     id state = parse([NSData dataWithContentsOfFile:journal]);
-    NSDictionary *good = [state isKindOfClass:NSDictionary.class] ? state[@"good"] : nil;
+    NSDictionary *good = compatibleJournal(state) ? state[@"good"] : nil;
     if ([op isEqual:@"reuseBlocks"])
       resolve(NowPushReuseBlocks(root, bundle, good, plan));
     else
@@ -409,7 +449,7 @@ RCT_REMAP_METHOD(call,
     NSData *bytes = [NSData dataWithContentsOfFile:path];
     if (isJournal && bytes) {
       NSDictionary *state = parse(bytes);
-      if (![state isKindOfClass:NSDictionary.class] ||
+      if (!compatibleJournal(state) ||
           (state[@"trial"] && (![state[@"trial"] isKindOfClass:NSDictionary.class] ||
            ![startedTrial isEqual:state[@"trial"][@"sequence"]]))) {
         reject(@"storage", @"Journal does not match the running trial", nil);
@@ -427,6 +467,10 @@ RCT_REMAP_METHOD(call,
   if ([op isEqual:@"write"] || [op isEqual:@"putBlock"]) {
     NSError *err = nil;
     NSData *bytes = [[NSData alloc] initWithBase64EncodedString:data options:0];
+    if ([rel isEqual:@"journal.json"] && !compatibleJournal(parse(bytes))) {
+      reject(@"storage", @"Cannot write a journal for a different binary", nil);
+      return;
+    }
     if ([op isEqual:@"putBlock"] &&
         (!bytes.length || bytes.length > 131072 ||
          ![rel isEqual:[@"cache/" stringByAppendingString:NowPushDigest(bytes)]])) {

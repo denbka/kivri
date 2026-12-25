@@ -11,7 +11,7 @@ export function recoveryRequest(label, flags) {
     'Use --group affected, waiting, staged or unknown.',
   );
   check(/^[1-9]\d{0,5}$/.test(page), 'Use --page from 1 to 999999.');
-  return { label, days, group, page: Number(page) };
+  return { label, days, group, page: Number(page), changes: flags.changes };
 }
 
 const outcomes = {
@@ -23,6 +23,23 @@ const outcomes = {
   unknown: 'No confirmation',
 };
 
+export async function readRecovery(path, server, { label, days, group, page, changes }) {
+  const params = new URLSearchParams({ label, days, group, page });
+  if (changes) params.set('changes', '1');
+  const data = await api(path + '/recovery?' + params, { expectedServer: server });
+  check(
+    data.label === label &&
+      data.days === days &&
+      data.group === group &&
+      data.page === page &&
+      Array.isArray(data.rows) &&
+      data.rows.length <= 20 &&
+      (!changes || (Array.isArray(data.changes) && data.changes.length <= 13)),
+    'The recovery report does not match your selection. Refresh the history and retry.',
+  );
+  return data;
+}
+
 export async function bundleRecovery({ rows, find, recovery, path, server }) {
   const { days, group, page } = recovery;
   const target = recovery.label ? find(recovery.label) : newest(rows.filter(approved));
@@ -32,17 +49,7 @@ export async function bundleRecovery({ rows, find, recovery, path, server }) {
   }
   check(approved(target), target.label + ' has not passed review. Choose an approved bundle.');
   const label = target.label;
-  const params = new URLSearchParams({ label, days, group, page });
-  const data = await api(path + '/recovery?' + params, { expectedServer: server });
-  check(
-    data.label === label &&
-      data.days === days &&
-      data.group === group &&
-      data.page === page &&
-      Array.isArray(data.rows) &&
-      data.rows.length <= 20,
-    'The recovery report does not match your selection. Refresh the history and retry.',
-  );
+  const data = await readRecovery(path, server, { ...recovery, label });
   const n = (key) => {
     check(Number.isSafeInteger(data[key]) && data[key] >= 0, 'Unexpected recovery counters.');
     return data[key];
@@ -50,6 +57,21 @@ export async function bundleRecovery({ rows, find, recovery, path, server }) {
   console.log(
     `${label} · ${days} ${days === 1 ? 'day' : 'days'} · ${n('total')} reporting ${data.total === 1 ? 'install' : 'installs'}`,
   );
+  if (recovery.changes) {
+    console.log(
+      'Recent release and settings changes, with the last reported failure. Timing alone does not establish cause.',
+    );
+    for (const change of data.changes) {
+      console.log(
+        terminalLine(
+          [change.createdAt, change.type, change.subject, change.changeId]
+            .filter(Boolean)
+            .join('  '),
+        ),
+      );
+    }
+    if (!data.changes.length) console.log('No changes observed in this period.');
+  }
   if (!data.total) return data;
   console.log(
     n('affected')

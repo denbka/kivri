@@ -15,7 +15,13 @@ BRIDGE
 cat >"$work/React/RCTReloadCommand.h" <<'RELOAD'
 void RCTTriggerReloadCommandListeners(NSString *reason);
 RELOAD
+cat >"$work/Info.plist" <<'PLIST'
+<plist version="1.0"><dict>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+</dict></plist>
+PLIST
 xcrun clang -fobjc-arc -fblocks -Wno-incompatible-pointer-types -framework Foundation \
+  -Wl,-sectcreate,__TEXT,__info_plist,"$work/Info.plist" \
   -framework Security -I"$work" -Isdk/ios infra/qa/mobile/journal.m sdk/ios/NowPushAssembly.m \
   sdk/ios/NowPushPatch.m -lbz2 \
   -o "$work/journal"

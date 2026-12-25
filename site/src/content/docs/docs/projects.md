@@ -30,3 +30,13 @@ Choose 1, 7 or 30 days. Open deployments with failures, automatic stops or a reg
 ## Manage the team
 
 Scope [keys](/docs/access/) to app and deployment. Attaching or detaching preserves releases, keys and permissions. Only empty projects can be deleted. For `project attach`, `rename`, `detach` and `rm` use the current `--revision` from `project ls --json`.
+
+## Confirmations by version
+
+Open **Confirmations by version** in the project overview or run the command below. Each row describes the latest revision for one app, deployment, runtime, binary version range and optional module contract. If a target is missing in another visible deployment of that app, it appears without a release. Pending and stopped revisions remain visible. Inspect the revision before making decisions about delivery.
+
+```sh
+kivri project coverage Wallet --json
+```
+
+In the last seven days, how many compatible installations checked in and how many of them reported a successful launch for that label? The denominator includes installations outside the rollout. Overlapping ranges can refer to the same installation. Never add those rows. A missing confirmation does not establish a failure. With no observations or with reach disabled, counts are `null`. The report reads up to 128 targets. It cannot change a rollout.

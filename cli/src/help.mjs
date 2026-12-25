@@ -32,8 +32,9 @@ export const HELP = `Kivri — signed React Native updates
   kivri init --dry-run        Preview local setup
   kivri init                  Create local Staging
   kivri connect ID --dry-run  Preview Console setup
-  kivri deploy --plan         Inspect targets without building
+  kivri deploy --plan         Inspect targets
   kivri deploy -p ios         Sign and submit
+  kivri status                Check launches
   kivri bundle list -p ios    Check releases
   kivri console               Start the local Console
 
@@ -78,6 +79,7 @@ export const BUNDLE_HELP = `kivri bundle <action> [-p ios|android] [-c CHANNEL] 
   show v1                           Check the revision, runtime and hash
   compare [v2 [v1]] [--days 7]      Compare launches with an earlier bundle
   recovery [v1] [--days 7]          Check which installs recovered
+      [--changes]                   Include recent changes and the last reported failure
   disable v1                        Stop new delivery, keep installed copies
   enable v1                         Resume under the server's review policy
   update v1                         Set -r 1..100, -m TEXT or --force-update true|false
@@ -100,10 +102,15 @@ Recovery uses the latest approved signed release. Choose --group affected,
 waiting, staged or unknown and --page N. Use --json for the full timeline.
 `;
 
-export const CONSOLE_HELP = `kivri console [--check | --stop] [--project-dir DIR] [--json]
+export const CONSOLE_HELP = `kivri console [--check | --stop | --upgrade [--dry-run]] [--project-dir DIR] [--json]
 
 Start or reuse this app's local Console and print its URL. Run init first.
 Use --check to verify it without starting it or --stop to keep the data offline.
+Preview --upgrade --dry-run first. Back up the stopped private local directory.
+--upgrade switches a compatible 0.3.0 local service to this CLI's Console and
+checks signed Staging responses. The mobile app, SDK and keys stay in place.
+After init --undo the upgrade leaves the app disconnected and the service stopped.
+Open Console to replace expired Staging credentials. --check requires working CI access.
 `;
 
 const linkUsage = `  kivri link <project> [-p ios|android] [--project-dir .]
@@ -122,6 +129,8 @@ const publishOptions = `  -p, --platform ios|android        Choose one platform
   --sequence N, --ttl-hours 168, --allow-deployments Production,Canary
   --public-key PEM, --config-public-key PEM
   --expected-fingerprint SHA256, --expected-hash SHA256
+  --source-map FILE                 Pin a separate private map for --input
+  --data-version N --reads-data MIN..MAX   Stored format written and readable
   --out update.zip                  Export a ZIP and JSON sidecar without upload
   --dry-run [--offline | --preview [--devices @samples.json]] [--strict]
   --allow-kms-sign                  Allow a real KMS signature during a dry run
@@ -173,11 +182,23 @@ ${CONSOLE_HELP}
 ${PUSH_HELP}
 
   kivri --version [--json]
+  kivri status [v1] [-p ios|android] [--days 7] [--project-dir DIR] [--json]
+      Inspect recent delivery and confirmations for each configured platform.
+      Choose -p for one specific label. No build, signing or upload.
+  kivri trace v2 -p ios|android [--expected-hash SHA256] [--project-dir DIR] [--json]
+      [--source-map FILE --line N --column N | --source-map FILE --offset N]
+      Verify a signed release and resolve a one-based JS frame or zero-based Hermes offset locally.
   kivri login --server <url> [--key-stdin]
       Verify the key via a hidden prompt or --key-stdin. Save only the server URL.
   kivri whoami
   kivri doctor [app deployment] [-p ios|android] [--runtime id] [-t version]
       [--project-dir .] [--public-key PEM] [--config-public-key PEM] [--policy @policy.json] [-k PEM] [--strict] [--json]
+  kivri baseline -p ios|android --out FILE [--built-version VERSION] [--project-dir .] [--json]
+      Save native inputs from a trusted binary build outside the checkout.
+  kivri check -p ios|android --baseline FILE --change fix|assets|feature|native [--project-dir .] [--json]
+      [--input DIR --commit SHA] [--source-map FILE] [--data-version N --reads-data MIN..MAX] [--rollout 10] [--allow-deployments Production]
+      [--audience JSON] [--sequence N] [--ttl-hours 168] [--mandatory] [--disabled] [--description TEXT]
+      Compare without credentials. Only ota succeeds. Review the printed hash independently before CI signing.
   kivri fingerprint -p ios|android [--project-dir .] [--record] [--json]
       Pin a binary digest in CI with --expected-fingerprint SHA256 for fingerprint, doctor or release.
   kivri compare <app> <deployment> [--label v42] [--baseline v41] [--days 7]
@@ -192,9 +213,11 @@ ${PUSH_HELP}
       [--admin-dir <dir>] [--project-dir <dir>] [--port <admin>] [--device-port <devices>]
       [--dry-run | --check | --stop | --undo]
       Use Node 24 and @kivri/cli from npm or GitHub in a clean React Native npm app.
-      Run --dry-run before installing a loopback console and signed Staging profiles.
+      --dry-run shows package manager, current OTA clients, SwiftPM or CocoaPods,
+      native targets and changes. Install the SDK first in other package managers.
+      The stock binary version 1.0 maps to 1.0.0 without changing the app.
       Rebuild in Release. --check verifies the connection. --stop preserves the installation.
-      --undo restores unchanged app files and stops the server. Run npm install afterwards.
+      --undo restores unchanged app files and stops the server. Refresh dependencies and rebuild.
       Keep the local keys and database outside the app. Never ship this profile to users.
   kivri init <app> <deployment> -p ios|android -t <version> --runtime <id>
       --server <https-url> --deployment-key <key> [--public-key <PEM>]
@@ -225,6 +248,7 @@ ${moduleUsage}
   Use --revision N with patch or rollout --set to reject stale edits.
 
   kivri project ls [--days 1|7|30]
+  kivri project coverage <project-name> [--json]
   kivri project add <name> [--set '[{"platform":"ios","name":"Wallet-iOS"}]']
   kivri project attach <project-id> <ios|android> <app-id> --revision N
   kivri project create-app <project-id> <ios|android> <app-name> --revision N
@@ -248,14 +272,16 @@ ${releaseHelp}
 
   kivri promote <app> <source> <target> [--expected-hash SHA256] [--expected-label vN] [--rollout N] [--mandatory] [--description "..."]
   kivri rollback <app> <deployment> [--target vN] [--expected-hash SHA256]
-      [--expected-label CURRENT] [--interactive]
+      [--expected-label CURRENT] [--interactive] [--data-compatible]
       [-k <pem> | --kms-key-id ARN] [--project-dir .] [-p ios|android]
       [--sequence N] [--ttl-hours N] [--out proof.jwt] [--source-public-key prior.pem]
       For signed releases, use the app checkout to reuse its key. Verify the source hash first.
+      Check that earlier code can read the stored data. Use --data-compatible only after a manual test.
       --interactive confirms a signed rollback with --expected-label and --expected-hash.
   kivri patch <app> <deployment> <label> [--disabled|--enabled] [--mandatory|--optional] [--rollout N]
 
-  kivri upload <app> <deployment> <zip> [--info @package.json] [--expected-hash SHA256]
+  kivri upload <app> <deployment> <zip> [--expected-export SHA256 | --info @package.json] [--expected-hash SHA256]
+      Use the signing job exportHash to check the original ZIP, JSON and destination before upload.
   kivri settings <app> <deployment> [<key> --set <json|@file> | <key> --remove] [--revision N] [--require-review]
   kivri settings <app> <deployment> [--stale | --due-soon]
   kivri experiment <app> <deployment> <key> [--json]

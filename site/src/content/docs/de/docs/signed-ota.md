@@ -60,7 +60,7 @@ Setzen Sie nach einer fehlerhaften v2 etwa `TRUSTED_HASH` auf den gespeicherten 
 
 ```sh
 kivri rollback Wallet-iOS Staging --target v1 \
-  --expected-hash "$TRUSTED_HASH"
+  --expected-label v2 --expected-hash "$TRUSTED_HASH" --interactive
 ```
 
 Für den [Produktivbetrieb](/de/docs/rollout/) geben Sie beim Signieren `--allow-deployments Production` nur bei gemeinsamer Laufzeit, gleicher Vertrauensdomäne und kompatibler App-Konfiguration an. Signieren Sie sonst einen eigenen Build.
@@ -74,3 +74,33 @@ Setzen Sie `LABEL` auf das Label eines aktiven Releases.
 ```sh
 kivri patch Wallet-iOS Staging "$LABEL" --audience '{"country":["FR","IT"]}'
 ```
+
+## Absturzbericht abgleichen [#incident]
+
+Nutzen Sie das Profil und den nativen Build aus dem Bericht. Eine Source Map kann den gesamten Quellcode enthalten. Speichern Sie die endgültige Map privat außerhalb des Bundle-Verzeichnisses im Build-Archiv. Für Hermes benötigen Sie die kombinierte Map von Metro und Hermes für **genau diesen** Bytecode. Geben Sie die Map beim Signieren eines gewöhnlichen Bundles an.
+
+```sh
+kivri deploy -p ios --input ./prepared --source-map "$PRIVATE_MAP" \
+  --data-version 2 --reads-data 1..3 --rollout 5 --preview
+```
+
+Das Beispiel schreibt Format 2 und liest die Formate 1 bis 3. Ersetzen Sie diese Zahlen durch getestete Werte. Übergeben Sie die gleichen Optionen in [beiden geschützten Jobs](/de/docs/fingerprint/#reviewed-release). Nur der SHA-256-Hash der Map wird mitsigniert. Die CLI unterstützt lokale v3-Maps bis 128 MiB einschließlich eingebetteter Abschnitte. Sie ruft keine externen Abschnitte ab.
+
+Öffnen Sie im Wiederherstellungsbericht **Absturzbericht abgleichen**. Vergleichen Sie App, Umgebung, Plattform, Binärversion, Runtime, Label, Sequenz und vollständigen Paket-Hash mit den [Start-Tags](/de/docs/sdk/#launch-context). Setzen Sie `PACKAGE_HASH` auf den gemeldeten Hash. Leserechte genügen. Wählen Sie einen Befehl für den entsprechenden Stackframe.
+
+```sh
+kivri trace v2 -p ios --expected-hash "$PACKAGE_HASH" --source-map "$PRIVATE_MAP" --line 40 --column 7 --json
+kivri trace v2 -p ios --expected-hash "$PACKAGE_HASH" --source-map "$PRIVATE_MAP" --offset 129828 --json
+```
+
+Zeile und Spalte beginnen bei JavaScript mit 1. Der Bytecode-Offset für Hermes beginnt bei 0 und gilt nur für dasselbe Bundle. Bei einer fehlenden oder abweichenden Map lässt sich die Zeile nicht bestimmen. Die CLI prüft die Signatur mit den lokalen öffentlichen Schlüsseln und gibt Dateiname und Position aus. `revision` ist die aktuelle Serverrevision. Das Gerät bestätigt sie nicht.
+
+Öffnen Sie **Release und Flags** oder ergänzen Sie `bundle recovery` um `--changes`. Im Zeitraum erscheinen bis zu sechs aktuelle Ereignisse des Labels, sechs wirksame Einstellungsänderungen der Umgebung und die letzte Fehlermeldung zu diesem Label. Die Eingangsreihenfolge belegt keine Ursache. Prüfen Sie Änderung und freigegebenen Ersatzwert, bevor Sie ein Flag abschalten.
+
+## Gespeicherte Daten vor dem Rollback prüfen [#saved-data]
+
+Pausieren Sie zuerst die Verteilung. Ein fehlgeschlagener Teststart kann beim erneuten Öffnen zurückgesetzt werden. Nach einem bestätigten Start benötigt das Gerät ein neueres signiertes Release. Erst die Bestätigung der Korrektur durch dieselbe Installation zählt. Fehlt die Meldung, bleibt das Ergebnis offen.
+
+CLI und Server vergleichen den signierten Lesebereich des Zielstands mit allen späteren Schreibformaten derselben Runtime in der Umgebung. Pausierte Releases und Zwischenstände zählen mit. `--data-version N` allein bedeutet, dass nur N lesbar ist. Bei Inkompatibilität bleibt das Rollback gesperrt. Veröffentlichen Sie eine kompatible Korrektur. Bei fehlenden Angaben testen Sie den älteren Code mit Kopien aktueller Daten. Bestätigen Sie dies im Terminal oder mit `--data-compatible` in einem separaten, autorisierten Betreiber-Job. Signieren Sie nach Revisionsänderungen erneut.
+
+Die Prüfung setzt korrekte Angaben und einen vollständigen Verlauf voraus. Testen Sie auch den eingebetteten Code, ältere Binärversionen, andere Runtimes und gemeinsam genutzte Speicher. Halten Sie Schreibvorgänge bis `ready()` umkehrbar. Die native Wiederherstellung kann den Server offline nicht abfragen.

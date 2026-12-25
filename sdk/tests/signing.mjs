@@ -59,6 +59,31 @@ test('flags-only client requires a boolean true from its verifier', async () => 
   assert.equal(client.getSnapshot(), 0);
 });
 
+test('clock warnings keep both expiry bounds and never apply the unverified flags', async (t) => {
+  const now = 1700000000;
+  t.mock.method(Date, 'now', () => now * 1000);
+  let calls = 0;
+  const verified = async () => {
+    calls++;
+    return true;
+  };
+  for (const [offset, message] of [
+    [-1, /expired config proof.*clocks/],
+    [0, /expired config proof.*clocks/],
+    [331, /future.*clocks/],
+  ]) {
+    const client = flagsClient(verified, now + offset);
+    await assert.rejects(client.refresh(), message);
+    assert.equal(client.flag('beta', false, false), false);
+    assert.equal(client.getSnapshot(), 0);
+  }
+  assert.equal(calls, 0);
+  const valid = flagsClient(verified, now + 330);
+  await valid.refresh();
+  assert.equal(calls, 1);
+  assert.equal(valid.flag('beta', false, false), true);
+});
+
 test('flags-only client rejects a proof expiring during verification', async (t) => {
   let now = 1700000000000;
   t.mock.method(Date, 'now', () => now);
@@ -90,6 +115,45 @@ test('manual config rejects credentials and malformed or nonlocal HTTP base URLs
   }
   for (const server of ['https://example.org/api/', 'http://10.0.2.2:3000', 'https://[::1]:443'])
     assert.doesNotThrow(() => createClient({ ...base, server }));
+});
+
+test('device transport omits cookies and refuses reported redirects before parsing a response', async () => {
+  let parsed = 0;
+  const expected = 'https://test.invalid/API/device/resolve';
+  for (const [url, redirected, ok] of [
+    [expected, false, true],
+    [expected, true, false],
+    ['https://other.invalid/API/device/resolve', false, false],
+    ['http://test.invalid/API/device/resolve', false, false],
+    [expected + '?wrapped=1', false, false],
+    [expected.toLowerCase(), false, false],
+    ['https://test.invalid:8443/API/device/resolve', false, false],
+  ]) {
+    const client = createClient({
+      server: 'https://TEST.invalid:443/API/',
+      appVersion: '1.0.0',
+      clientUniqueId: 'anon',
+      deploymentKey: 'key',
+      fetch: async (target, init) => {
+        assert.equal(target, 'https://TEST.invalid:443/API/device/resolve');
+        assert.equal(init.credentials, 'omit');
+        assert.equal(init.redirect, 'error');
+        assert(init.signal instanceof AbortSignal);
+        return {
+          ok: true,
+          url,
+          redirected,
+          json: async () => {
+            parsed++;
+            return { values: {} };
+          },
+        };
+      },
+    });
+    if (ok) await client.refresh();
+    else await assert.rejects(client.refresh(), /unexpected redirect/);
+  }
+  assert.equal(parsed, 1);
 });
 
 test('a slow verified block cannot stage after either signature expires', async (t) => {

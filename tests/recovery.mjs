@@ -113,6 +113,8 @@ test('recovery follows a signed patch across cold launches, an offline report an
     '&page=0',
     '&page=1e2',
     '&group=other',
+    '&changes=0',
+    '&changes=1&changes=1',
   ])
     await get(q, 400);
   const { id: deploymentId } = await db.deployment.findUnique({
@@ -278,7 +280,33 @@ test('recovery follows a signed patch across cold launches, an offline report an
   assert.equal(viaCli.recovered, 2);
   assert.deepEqual(viaCli.rows, (await get('&days=30')).rows);
   assert.equal((await cli('v1', '--group=waiting', '--page', '2')).rows.length, 0);
-  const stdout = await box.terminal('bundle', 'recovery', 'v1');
+  // E2E INCIDENT-07
+  assert(!('changes' in viaCli));
+  await db.event.createMany({
+    data: Array.from({ length: 9 }, (_, i) => ({
+      deploymentId,
+      type: 'settingSaved',
+      subject: 'checkout-' + i,
+      variant: 'hidden details',
+      changeId: 'ref-' + i,
+    })),
+  });
+  const changes = (await get('&changes=1')).changes;
+  assert.equal(changes.filter((r) => r.type === 'settingSaved').length, 6);
+  assert.equal(
+    changes.filter((r) => r.type === 'crash' || r.type === 'deliveryFailed').length,
+    1,
+  );
+  assert(changes.some((r) => r.type === 'Upload' && r.subject === 'v1'));
+  assert(
+    changes.every(
+      (e, i) =>
+        e.subject !== 'v2' && !e.variant && (!i || changes[i - 1].createdAt >= e.createdAt),
+    ),
+  );
+  assert.deepEqual((await cli('v1', '--changes')).changes, changes);
+  const stdout = await box.terminal('bundle', 'recovery', 'v1', '--changes');
+  assert.match(stdout, /settingSaved.*checkout-.*ref-/);
   assert.match(stdout, /2\/2 recovered/);
   assert.match(stdout, /Confirmed newer release\s+v2/);
   assert(!stdout.includes('private-'));
@@ -468,6 +496,7 @@ test('a late failure can stop a later stage, but only a newer signed launch conf
   const rollback = [
     'rollback',
     ...dep,
+    '--data-compatible',
     '--target',
     'v1',
     '--expected-label',

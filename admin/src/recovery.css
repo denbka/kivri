@@ -163,6 +163,64 @@
   }
 }
 
+:is(.launch-reference, .incident-changes) {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+:is(.launch-reference, .incident-changes) summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding: 6px 0;
+}
+:is(.launch-reference, .incident-changes) p {
+  margin: 4px 0 8px;
+}
+.launch-reference .release-command {
+  background: var(--tray);
+  align-items: flex-start;
+}
+.launch-reference code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.incident-changes ol {
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.incident-changes li {
+  display: grid;
+  grid-template-columns: minmax(6em, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  padding: 6px 0;
+  gap: 2px 12px;
+  border-top: 1px solid var(--line);
+}
+.incident-changes time {
+  color: var(--caption);
+  font-variant-numeric: tabular-nums;
+}
+.incident-changes p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--accent);
+}
+.incident-changes .btn {
+  margin-inline-start: 8px;
+}
+@media (max-width: 520px) {
+  .incident-changes li {
+    grid-template-columns: 1fr;
+  }
+  .incident-changes .btn {
+    display: flex;
+    width: fit-content;
+    margin: 4px 0;
+  }
+}
+
 .health-report {
   container-type: inline-size;
 }

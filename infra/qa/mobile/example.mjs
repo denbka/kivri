@@ -3,8 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-async function connect(sandbox, { cli, app }, platform) {
-  const name = 'Timer-' + platform;
+export async function connectTimer(sandbox, { cli, app }, platform, prefix = 'Timer') {
+  const name = prefix + '-' + platform;
   const target = [name, 'Prod'];
   const { manage, config, server } = sandbox;
   const signing = sandbox.signer(name);
@@ -72,7 +72,15 @@ async function connect(sandbox, { cli, app }, platform) {
       const minutes = edition % 2 ? 15 : 45;
       const entry = 'ota-' + platform;
       writeFileSync(join(app, entry, 'src/session.json'), JSON.stringify({ edition, minutes }));
-      candidate = await release('push', name, '--entry-file', entry + '/index.js', ...flags);
+      candidate = await release(
+        'push',
+        name,
+        '--entry-file',
+        entry + '/index.js',
+        '--data-version',
+        '1',
+        ...flags,
+      );
     }
     assert(candidate.signed && candidate.approval === 'pending');
     const approved = await review(
@@ -98,6 +106,9 @@ async function connect(sandbox, { cli, app }, platform) {
     return releases.map(({ label }) => ({
       label,
       status: reports.filter((row) => row.label === label).map((row) => row.status),
+      confirmed:
+        reports.find((row) => row.label === label && row.status === 'DeploymentSucceeded')
+          ?.count ?? 0,
       bytes: events.find((row) => row.type === 'download' && row.subject === label)?.bytes,
       cached: events.find((row) => row.type === 'download' && row.subject === label)?.saved,
     }));
@@ -105,10 +116,10 @@ async function connect(sandbox, { cli, app }, platform) {
   return { next, stats };
 }
 
-export async function provisionExample(sandbox, project, platforms) {
+export async function provisionExample(sandbox, project, platforms, prefix = 'Timer') {
   const sessions = {};
   for (const platform of platforms)
-    sessions[platform] = await connect(sandbox, project, platform);
+    sessions[platform] = await connectTimer(sandbox, project, platform, prefix);
   // Xcode and Gradle may still bundle the embedded timer while a release is
   // prepared. Give each Metro entry its own sources and the completed profiles.
   for (const platform of platforms) {

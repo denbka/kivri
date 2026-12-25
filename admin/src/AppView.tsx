@@ -431,6 +431,7 @@ function DeploymentPanel({
           dep={dep}
           release={modal}
           current={latest?.label}
+          fix={() => setModal('upload')}
           protectedDeployment={deployment.protected}
           close={close}
           done={refresh}

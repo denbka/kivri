@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ensure } from '../device/rules';
 import { sha256Hex } from '../packages/hash.util';
+import { controlEvents } from './events';
 
 const pageSize = 20;
 const groups = ['affected', 'waiting', 'staged', 'unknown'] as const;
@@ -91,6 +92,59 @@ function installation(row: Row, label: string, deploymentId: string) {
   };
 }
 
+// Keep the incident short even if one kind of event dominates the log.
+// Variants may contain reviewer names. Device reports are observations only.
+async function incidentChanges(
+  db: PrismaService,
+  deploymentId: string,
+  label: string,
+  since: Date,
+  until: Date,
+) {
+  const where = { deploymentId, createdAt: { gte: since, lte: until } };
+  const select = { createdAt: true, type: true, subject: true };
+  const orderBy = [
+    { createdAt: 'desc' },
+    { id: 'desc' },
+  ] as Prisma.EventOrderByWithRelationInput[];
+  const [updates, settings, last] = await Promise.all([
+    db.event.findMany({
+      where: {
+        ...where,
+        subject: label,
+        device: null,
+        type: { in: controlEvents.filter((e) => !e.startsWith('setting') && e !== 'policy') },
+      },
+      select,
+      orderBy,
+      take: 6,
+    }),
+    db.event.findMany({
+      where: {
+        ...where,
+        device: null,
+        type: { in: ['settingApproved', 'settingDisabled', 'settingSaved', 'settingDeleted'] },
+      },
+      select: { ...select, changeId: true },
+      orderBy,
+      take: 6,
+    }),
+    db.event.findFirst({
+      where: {
+        ...where,
+        subject: label,
+        device: { not: null },
+        type: { in: ['crash', 'deliveryFailed', 'runtimeFailure'] },
+      },
+      select,
+      orderBy,
+    }),
+  ]);
+  return [...updates, ...settings, ...(last ? [last] : [])].sort(
+    (a, b) => +b.createdAt - +a.createdAt,
+  );
+}
+
 export async function recovery(
   db: PrismaService,
   deploymentId: string,
@@ -106,6 +160,7 @@ export async function recovery(
     'days must be 1..365',
   );
   ensure(typeof rawPage === 'string' && /^[1-9][0-9]{0,5}$/.test(rawPage), 'Invalid page');
+  ensure(query.changes === undefined || query.changes === '1', 'Use changes=1');
   ensure(
     groups.some((value) => value === group),
     'Invalid recovery group',
@@ -218,6 +273,9 @@ export async function recovery(
     days,
     since,
     until,
+    ...(query.changes && {
+      changes: await incidentChanges(db, deploymentId, label, since, until),
+    }),
     ...counts,
     recovered: counts.same + counts.newer,
     group,

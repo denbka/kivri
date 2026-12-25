@@ -34,7 +34,15 @@ class NowPushPackage : ReactPackage {
 class NowPush(ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
     override fun getName() = "NowPush"
 
-    override fun getConstants(): Map<String, Any> = mapOf("bsdiff" to HermesPatch.format)
+    override fun getConstants(): Map<String, Any> = synchronized(Companion) {
+        val state = launch
+        val version = when {
+            state == null -> installedVersion(reactApplicationContext)
+            state.mismatched -> ""
+            else -> state.binaryVersion
+        }
+        mapOf("bsdiff" to HermesPatch.format, "binaryVersion" to version)
+    }
 
     private fun embedded(): HermesPatch.Source {
         val assets = reactApplicationContext.assets
@@ -63,6 +71,13 @@ class NowPush(ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
         private var reload: (() -> Unit)? = null
         private val root get() = checkNotNull(launch).root
 
+        @Suppress("DEPRECATION")
+        private fun installedVersion(context: Context): String = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+
         @Synchronized
         internal fun registerReload(splash: LaunchScreen, callback: () -> Unit) {
             screen = splash
@@ -81,7 +96,11 @@ class NowPush(ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
         private fun selectBundle(context: Context, runtime: String, deferred: Boolean): String? {
             require(runtime.matches(Regex("[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}")))
             if (launch == null) {
-                launch = LaunchJournal(File(context.noBackupFilesDir, "NowPush/$runtime"), deferred)
+                launch = LaunchJournal(
+                    File(context.noBackupFilesDir, "NowPush/$runtime"),
+                    deferred,
+                    installedVersion(context)
+                )
             }
             check(root.name == runtime) { "NowPush runtime changed during this process" }
             return launch?.bundlePath()
@@ -102,18 +121,7 @@ class NowPush(ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
 
     private fun prune(items: JSONArray) {
         val keep = (0 until items.length()).map { items.getString(it) }.toSet()
-        val journal = JSONObject(File(root, "journal.json").readText())
-        if (!journal.has("pending")) return
-
-        File(root, "cache").listFiles()
-            ?.filter { it.name !in keep }
-            ?.forEach { it.delete() }
-
-        // Retain the last confirmed bundle until the pending update proves healthy.
-        val active = listOf("good", "pending").map { journal.optJSONObject(it)?.optString("sequence") }
-        File(root, "versions").listFiles()
-            ?.filter { it.name !in active }
-            ?.forEach { it.deleteRecursively() }
+        checkNotNull(launch).prune(keep)
     }
 
     private fun storageFile(path: String): File {
@@ -158,6 +166,9 @@ class NowPush(ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
     fun call(op: String, key: String, data: String, promise: Promise) = synchronized(Companion) {
         try {
             check(launch?.acceptsBridge(afterReload) == true) { "NowPush bridge replaced" }
+            check(op == "finishLaunch" || launch?.mismatched == false) {
+                "Journal version changed. Rebuild with a new runtime."
+            }
             require(key.startsWith(root.name + "/")) {
                 "NowPush runtime mismatch. Rebuild the app and JS bundle together."
             }

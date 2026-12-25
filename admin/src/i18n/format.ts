@@ -21,7 +21,11 @@ export function formatters(language: Language, t: Messages) {
   });
   const dates = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
   const calendar = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
-  const clock = new Intl.DateTimeFormat(language, { timeStyle: 'short' });
+  const clock = new Intl.DateTimeFormat(language, { timeStyle: 'medium' });
+  const timestamp = new Intl.DateTimeFormat(language, {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+  });
   const utc = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
   const relative = new Intl.RelativeTimeFormat(language, { style: 'short' });
   const rules = new Intl.PluralRules(language);
@@ -82,7 +86,9 @@ export function formatters(language: Language, t: Messages) {
     when,
     date,
     eventTime: (iso: string, previous?: string) =>
-      previous && date(iso, calendar) === date(previous, calendar) ? date(iso, clock) : date(iso),
+      previous && date(iso, calendar) === date(previous, calendar)
+        ? date(iso, clock)
+        : date(iso, timestamp),
     utcDay: (iso: string) => date(iso, utc),
     dataSavings(used: number, saved: number) {
       if (!used && !saved) return '—';

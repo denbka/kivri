@@ -4,6 +4,7 @@ import { join, resolve, sep } from 'node:path';
 import semver from 'semver';
 import { checkCompatibility, FingerprintError } from './fingerprint.mjs';
 import { findHosts, nativeVersions } from './init.mjs';
+import { describeIntegration, integrationInfo, requireIntegration } from './integration.mjs';
 import { hasPreparedHost, validDelivery, supportsAndroidDelivery } from './delivery.mjs';
 import { CheckError, keyDigest, publicDigest, containsSecret } from './checks.mjs';
 import { policyFrom, verifyProfileKeys } from './module-policy.mjs';
@@ -96,7 +97,7 @@ function checkSdk(root, report, checks) {
   }
 }
 
-function inspectNative(root, platform, profile, checks) {
+function inspectNative(root, platform, profile, checks, integration) {
   const ios = platform === 'ios';
   const base = join(root, ios ? 'ios' : 'android/app/src/main');
   try {
@@ -169,7 +170,10 @@ function inspectNative(root, platform, profile, checks) {
 
     const versions = nativeVersions(root, ios);
     if (versions.size !== 1)
-      checks.warn('version', 'Verify the final Release version in the native build settings.');
+      checks.warn(
+        'version',
+        'Verify the version of the compiled Release app. Supply --built-version to baseline in the trusted native job.',
+      );
     else if (!versions.has(profile.appVersion))
       checks.error(
         'version',
@@ -178,6 +182,7 @@ function inspectNative(root, platform, profile, checks) {
     else checks.pass('version', 'The native version matches appVersion.');
     if (
       ios &&
+      integration?.builds.ios !== 'SwiftPM' &&
       existsSync(join(base, 'Podfile.lock')) &&
       inProject(join(base, 'Podfile.lock'), root) &&
       !/\bNowPush\s+\(/.test(read(join(base, 'Podfile.lock')))
@@ -299,6 +304,24 @@ function checkProfile(profile, platform, pos, flags, expectedPins, checks, capab
   }
 }
 
+// Baselines must work in checks without a private key, credentials or a network.
+export function checkBinary(root, platform, profile, builtVersion) {
+  const errors = [];
+  const checks = {
+    pass() {},
+    error: (_, message) => errors.push(message),
+    warn: (code, message) => {
+      if (code === 'version' && builtVersion === profile.appVersion) return;
+      if (code === 'version' || code === 'pods') errors.push(message);
+    },
+  };
+  const integration = integrationInfo(root);
+  requireIntegration(integration, false);
+  checkSdk(root, {}, checks);
+  inspectNative(root, platform, profile, checks, integration);
+  if (errors.length) throw new CheckError(errors[0]);
+}
+
 export function inspectProject(pos, flags, expectedSigner) {
   const report = { ok: false, checks: [], errors: [], warnings: [], profiles: {} };
   const writer = (platform) => {
@@ -326,6 +349,16 @@ export function inspectProject(pos, flags, expectedSigner) {
   } catch {
     checks.error('project', 'Provide a readable React Native project with --project-dir.');
     return report;
+  }
+  try {
+    report.integration = integrationInfo(root);
+    requireIntegration(report.integration, false);
+    checks.pass('integration', describeIntegration(report.integration));
+  } catch (error) {
+    checks.error(
+      'integration',
+      error instanceof CheckError ? error.message : 'Check app and workspace manifests.',
+    );
   }
   const capabilities = checkSdk(root, report, checks);
   const pins = expectedSigner ? [expectedSigner] : [];
@@ -403,7 +436,7 @@ export function inspectProject(pos, flags, expectedSigner) {
         'This platform is disabled. Run init with its deployment, runtime and pins.',
       );
     else scoped.warn('profile', 'This platform is disabled. Run init before shipping updates.');
-    inspectNative(root, platform, profile, scoped);
+    inspectNative(root, platform, profile, scoped, report.integration);
     if (!enabled) continue;
     try {
       const current = checkCompatibility(root, platform, flags, { profile });

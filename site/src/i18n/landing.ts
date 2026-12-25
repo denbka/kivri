@@ -21,6 +21,7 @@ const en = {
   setupAI: 'Agent setup',
   documentation: 'Documentation',
   serverSetup: 'Server setup',
+  estimate: 'Estimate traffic and cost',
   clientSetup: 'Client setup',
   cli: 'CLI reference',
   localStaging: 'Local Staging',
@@ -44,18 +45,21 @@ const en = {
   delta: 'Patch',
   featuring: 'Featuring',
   features: {
-    rollout: ['Staged rollouts', 'Check installs, then expand manually or on a schedule.'],
+    rollout: ['Staged rollouts', 'Check confirmed launches by app version before expanding.'],
     regression: [
       'Automatic stops',
       'Stop new offers and restore unconfirmed launches on reopen.',
     ],
     recovery: [
       'Recovery',
-      'Track failures after ready() and see which devices confirmed the fix.',
+      'Match a failure to a release, check saved data and track confirmed fixes.',
     ],
     blocks: ['Hermes patches', 'Download the smaller of a patch and the missing blocks.'],
     signature: ['Signed releases', 'Verify the update on the device.'],
-    runtime: ['Native fingerprints', 'Catch incompatible changes in CI.'],
+    runtime: [
+      'Native fingerprints',
+      'Check native changes and review the exact bundle before signing.',
+    ],
     modules: ['Module releases', 'Roll back the cart, keep the catalog.'],
     flags: ['Feature flags', 'Check the rollout and audience before saving.'],
     experiments: ['A/B tests', 'Compare conversions across variants.'],
@@ -88,6 +92,7 @@ const ru = {
   setupAI: 'Подключение агента',
   documentation: 'Документация',
   serverSetup: 'Настройка сервера',
+  estimate: 'Рассчитать трафик и расходы',
   clientSetup: 'Настройка клиента',
   cli: 'Справочник CLI',
   localStaging: 'Локальный Staging',
@@ -111,21 +116,18 @@ const ru = {
   delta: 'Патч',
   featuring: 'Возможности',
   features: {
-    rollout: [
-      'Поэтапная раскатка',
-      'Сверяйте установки и расширяйте охват вручную или по расписанию.',
-    ],
+    rollout: ['Поэтапная раскатка', 'Перед расширением проверьте запуски по версиям приложения.'],
     regression: [
       'Автостоп',
       'Остановите выдачу при сбоях. После неудачного старта приложение само вернёт рабочую версию.',
     ],
     recovery: [
       'Восстановление',
-      'Отследите сбои после ready() и проверьте, где запустилось исправление.',
+      'Найдите проблемный релиз, проверьте данные до отката и проследите за запуском исправления.',
     ],
     blocks: ['Патчи Hermes', 'SDK скачает патч, если он меньше недостающих блоков.'],
     signature: ['Подпись релизов', 'SDK проверяет подпись на устройстве.'],
-    runtime: ['Проверка совместимости', 'CI выявит изменения нативного кода.'],
+    runtime: ['Проверка совместимости', 'Сверьте нативный код и готовый бандл до подписи.'],
     modules: ['Модули', 'Откатите корзину, сохранив каталог.'],
     flags: ['Флаги функций', 'Проверьте охват и аудиторию до сохранения.'],
     experiments: ['A/B-тесты', 'Сравнивайте конверсию вариантов.'],
@@ -158,6 +160,7 @@ const de = {
   setupAI: 'Agent einrichten',
   documentation: 'Dokumentation',
   serverSetup: 'Server einrichten',
+  estimate: 'Traffic und Kosten schätzen',
   clientSetup: 'Client einrichten',
   cli: 'CLI-Referenz',
   localStaging: 'Lokales Staging',
@@ -183,7 +186,7 @@ const de = {
   features: {
     rollout: [
       'Stufenweiser Rollout',
-      'Installationen prüfen und den Anteil manuell oder nach Zeitplan erhöhen.',
+      'Vor dem Ausweiten bestätigte Starts pro App-Version prüfen.',
     ],
     regression: [
       'Automatischer Stopp',
@@ -191,14 +194,17 @@ const de = {
     ],
     recovery: [
       'Wiederherstellung',
-      'Verfolgen Sie Fehler nach ready() und prüfen Sie, wo die Korrektur startet.',
+      'Fehler zuordnen, Daten vor dem Rollback prüfen und bestätigte Starts der Korrektur verfolgen.',
     ],
     blocks: [
       'Hermes-Patches',
       'Das SDK lädt den Patch oder die fehlenden Blöcke, je nach Größe.',
     ],
     signature: ['Signierte Releases', 'Signatur auf dem Gerät prüfen.'],
-    runtime: ['Native Fingerabdrücke', 'Inkompatible Änderungen in der CI finden.'],
+    runtime: [
+      'Native Fingerabdrücke',
+      'Nativen Code und fertiges Bundle vor dem Signieren prüfen.',
+    ],
     modules: ['Module', 'Warenkorb zurücksetzen, Katalog behalten.'],
     flags: ['Feature-Flags', 'Rollout und Zielgruppe vor dem Speichern prüfen.'],
     experiments: ['A/B-Tests', 'Konversionsraten vergleichen.'],

@@ -168,6 +168,10 @@ export function localLinks({ root, name, platforms, adminPort }, action = 'check
     !links.some((item) => item.name === name && !own(item)),
     'This project name is linked to another checkout or service. Choose --name or review kivri link.',
   );
+  if (action === 'disconnected') {
+    check(!links.some(own), 'Review stale local links before restarting a disconnected service.');
+    return;
+  }
   if (action === 'check') return;
   const dir = stateDirectory(root);
   const entries = platforms.map(({ platform }) =>
@@ -206,6 +210,8 @@ export async function withProjectAuth(item, flags, task) {
     'Check the local installation with npx --no-install kivri init --check.',
   );
   const { requireRunning } = await import('./local/service.mjs');
+  const { requireConsoleVersion } = await import('./local/install.mjs');
+  requireConsoleVersion(project);
   const verify = () => requireRunning(dir, project);
   await verify();
   const role = flags.edit ? 'operator' : 'ci';

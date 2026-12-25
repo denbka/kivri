@@ -3,7 +3,7 @@ title: Configuration
 description: Set server, delivery and console options.
 ---
 
-Start with [server setup](/docs/server/). Keep secrets out of source control. Apply changes by recreating the affected containers. In 0.3.0, strict delivery, signed configuration and global settings review default to `true`. Direct Node launches bind to `127.0.0.1` by default.
+Start with [server setup](/docs/server/). Keep secrets out of source control. Apply changes by recreating the affected containers. In 1.0.0, strict delivery, signed configuration and global settings review default to `true`. Direct Node launches bind to `127.0.0.1` by default.
 
 - `ADMIN_ACCESS_KEY` — Bootstrap with at least 32 random characters. Test another administrator before removing this variable and setting `DISABLE_BOOTSTRAP_KEY=true`.
 - `PUBLIC_BASE_URL` — Device origin used in downloads. Use HTTPS.

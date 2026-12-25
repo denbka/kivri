@@ -57,6 +57,7 @@ const BOOLEAN = new Set([
   'keep-previous',
   'retire-previous',
   'dry-run',
+  'upgrade',
   'allow-local-http',
   'preview',
   'offline',
@@ -64,6 +65,8 @@ const BOOLEAN = new Set([
   'allow-kms-sign',
   'record',
   'fingerprint',
+  'changes',
+  'data-compatible',
   'stop',
   'check',
   'undo',
@@ -118,7 +121,9 @@ export function parseArgs(argv, command) {
   return { positionals, flags, duplicate };
 }
 
+const evidenceOptions = ['source-map', 'data-version', 'reads-data'];
 const releaseOptions = [
+  ...evidenceOptions,
   'platform',
   'target-binary-version',
   'runtime',
@@ -188,15 +193,38 @@ const commands = {
   ],
   push: [2, [...releaseOptions, 'deployment']],
   deploy: [0, [...releaseOptions, 'deployment', 'app', 'plan', 'interactive']],
+  status: [1, [...selection, 'days']],
+  trace: [1, [...selection, 'source-map', 'line', 'column', 'offset', 'expected-hash']],
+  baseline: [0, ['platform', 'project-dir', 'out', 'built-version']],
+  check: [
+    0,
+    [
+      'platform',
+      'project-dir',
+      'baseline',
+      ...evidenceOptions,
+      'change',
+      'input',
+      'commit',
+      'allow-deployments',
+      'rollout',
+      'mandatory',
+      'disabled',
+      'description',
+      'audience',
+      'ttl-hours',
+      'sequence',
+    ],
+  ],
   bundle: [2, selection],
   'bundle list': [1, [...selection, 'limit', 'search']],
   'bundle compare': [3, [...selection, 'days']],
-  'bundle recovery': [2, [...selection, 'days', 'group', 'page']],
+  'bundle recovery': [2, [...selection, 'days', 'group', 'page', 'changes']],
   'bundle show': [2, selection],
   'bundle update': [2, [...editBundle, 'rollout', 'mandatory', 'description']],
   'bundle enable': [2, editBundle],
   'bundle disable': [2, editBundle],
-  console: [0, ['project-dir', 'stop', 'check']],
+  console: [0, ['project-dir', 'stop', 'check', 'upgrade', 'dry-run']],
   release: [2, releaseOptions],
   'release-react': [2, releaseOptions],
   'module release': [3, [...releaseOptions, 'artifacts', 'lock', 'policy', 'sources']],
@@ -223,6 +251,7 @@ const commands = {
       'expected-label',
       'interactive',
       'source-public-key',
+      'data-compatible',
       'private-key-path',
       'kms-key-id',
       'sequence',
@@ -232,7 +261,7 @@ const commands = {
       'project-dir',
     ],
   ],
-  upload: [3, ['info', 'expected-hash']],
+  upload: [3, ['info', 'expected-hash', 'expected-export']],
 };
 
 const otherOptions = new Set([
@@ -278,9 +307,11 @@ const otherOptions = new Set([
   'label',
   'baseline',
 ]);
+for (const name of [...evidenceOptions, 'data-compatible', 'changes']) otherOptions.delete(name);
 otherOptions.delete('register');
 otherOptions.delete('yes');
 otherOptions.delete('stop');
+otherOptions.delete('upgrade');
 otherOptions.delete('check');
 otherOptions.delete('undo');
 otherOptions.delete('plan');
@@ -323,9 +354,17 @@ export function validateArgs(cmd, { positionals, flags, duplicate }) {
     if (
       ['deploy', 'console', 'bundle', 'connect'].includes(cmd) &&
       !flags[option] &&
-      ['dry-run', 'plan', 'interactive', 'offline', 'preview', 'stop', 'check', 'yes'].includes(
-        option,
-      )
+      [
+        'dry-run',
+        'plan',
+        'interactive',
+        'offline',
+        'preview',
+        'stop',
+        'check',
+        'upgrade',
+        'yes',
+      ].includes(option)
     )
       throw new CheckError('Omit --' + option + ' instead of setting it to false.');
   }

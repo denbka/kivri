@@ -254,6 +254,73 @@ test('init plans the local console and two native profiles without touching the 
   assert(!existsSync(join(home, '.kivri')));
 });
 
+// E2E LOCAL-15
+test('init picks the active iOS manager and normalizes only exact two-part template versions', async (t) => {
+  const { home, put, read, run } = fixture(t);
+  const project = 'ios/Wallet.xcodeproj/project.pbxproj';
+  put(project, 'MARKETING_VERSION = 1.0;');
+  put('android/app/build.gradle', 'versionName "1.0"');
+  put('ios/Podfile', 'use_react_native!');
+  const pods = await run('init', '--dry-run');
+  assert.equal(pods.integration.builds.ios, 'CocoaPods');
+  assert.match(pods.steps.join(' '), /pod install/);
+  assert.deepEqual(
+    pods.platforms.map((target) => target.version),
+    ['1.0.0', '1.0.0'],
+  );
+
+  put('ios/Wallet.xcodeproj/.spm-injected.json', {});
+  const swift = await run('init', '--dry-run', '-t', '1.0.0');
+  assert.equal(swift.integration.builds.ios, 'SwiftPM');
+  assert.match(swift.steps.join(' '), /react-native spm update/);
+  assert.doesNotMatch(swift.steps.join(' '), /pod install/);
+  assert.equal(read(project), 'MARKETING_VERSION = 1.0;');
+  assert.equal(read('android/app/build.gradle'), 'versionName "1.0"');
+  await assert.rejects(run('init', '--dry-run', '-t', '1.0.1'), /version changed/);
+  put(project, 'MARKETING_VERSION = 1.0;\nMARKETING_VERSION = 1.0.0;');
+  await assert.rejects(run('init', '--dry-run'), /determine/);
+  assert(!existsSync(join(home, '.kivri')));
+});
+
+// E2E LOCAL-16
+test('init and connect detect an alternative loader or a workspace before any install', async (t) => {
+  const { home, app, read, put, run } = fixture(t);
+  const pkg = JSON.parse(read('package.json'));
+  put('react-native.config.js', 'require("node:fs").writeFileSync("executed", "")');
+  for (const name of [
+    'expo-updates',
+    '@hot-updater/react-native',
+    '@codemagic/react-native-patch',
+    'react-native-code-push',
+    '@revopush/react-native-code-push',
+  ]) {
+    put('package.json', {
+      ...pkg,
+      optionalDependencies: { [name]: 'https://secret.invalid/tarball' },
+    });
+    await assert.rejects(run('init'), (error) => {
+      const report = JSON.parse(error.message);
+      assert.deepEqual(report.integration.conflicts, [name]);
+      assert(!error.message.includes('secret.invalid'));
+      return true;
+    });
+  }
+  put('package.json', { ...pkg, devDependencies: { alias: 'npm:expo-updates@1' } });
+  await assert.rejects(run('connect', 'id', '--dry-run'), /expo-updates/);
+  put('package.json', pkg);
+  writeFileSync(join(home, 'pnpm-workspace.yaml'), 'packages:\n  - "*"\n');
+  await assert.rejects(run('init'), (error) => {
+    const report = JSON.parse(error.message);
+    assert.equal(report.integration.manager, 'pnpm');
+    assert.equal(report.integration.workspace, true);
+    return true;
+  });
+  assert(!existsSync(join(home, '.kivri')));
+  assert(!existsSync(app('package-lock.json')));
+  assert(!existsSync(app('executed')));
+  assert.equal(read('index.js'), entry);
+});
+
 // E2E LOCAL-06
 test('a busy port leaves a clean first installation for retry', async (t) => {
   const { run, read, home } = fixture(t);
@@ -306,9 +373,14 @@ test('local database and journals must remain private on restart', (t) => {
   assert.equal(readFileSync(db, 'utf8'), 'fixture');
 });
 
-// E2E LOCAL-02 LOCAL-03 LOCAL-08
+// E2E LOCAL-02 LOCAL-03 LOCAL-08 LOCAL-17 LOCAL-18 LOCAL-19
 test('two paths install and check a console, SDK, signed push and a reusable scoped service', async (t) => {
   const { root, home, app, put, read, run } = fixture(t);
+  const project = 'ios/Wallet.xcodeproj/project.pbxproj';
+  const original =
+    read(project) +
+    String.raw`shellScript="echo MARKETING_VERSION = 9.9.9;\nREACT_NATIVE_XCODE=\"$REACT_NATIVE_PATH/scripts/react-native-xcode.sh\"\n";`;
+  put(project, original);
   const login = join(home, '.kivri.json');
   const before = JSON.stringify({ server: 'https://remote.invalid', key: 'unrelated' });
   writeFileSync(login, before, { mode: 0o600 });
@@ -321,6 +393,19 @@ test('two paths install and check a console, SDK, signed push and a reusable sco
   assert(result.checks.includes('signed-config'));
   assert(existsSync(join(result.adminDir, 'admin/dist/index.html')));
   assert(existsSync(app('node_modules/@kivri/react-native-sdk/package.json')));
+  const preflight = await run('console', '--upgrade', '--dry-run');
+  assert.equal(preflight.from, preflight.to);
+  assert(!preflight.needed && preflight.active && preflight.dryRun);
+  assert(!(await run('console', '--upgrade')).needed);
+  await assert.rejects(run('console', '--dry-run'), /--upgrade/);
+  await assert.rejects(run('console', '--upgrade', '--check'), /--upgrade/);
+  await assert.rejects(run('console', '--upgrade=false'), /Omit --upgrade/);
+  const html = join(result.adminDir, 'admin/dist/index.html');
+  const originalHtml = readFileSync(html);
+  writeFileSync(html, 'incomplete files');
+  await assert.rejects(run('console', '--upgrade', '--dry-run'), /files changed/);
+  await assert.rejects(run('console'), /files changed/);
+  writeFileSync(html, originalHtml);
   const config = read('nowpush.config.json');
   const profiles = JSON.parse(config);
   assert.notEqual(profiles.ios.publicKey, profiles.android.publicKey);
@@ -406,12 +491,82 @@ test('two paths install and check a console, SDK, signed push and a reusable sco
   put('index.js', wired + '// user edit\n');
   await assert.rejects(run('init', '--undo'), /changed|edited/);
   put('index.js', wired);
+  const installed = read(project);
+  assert.match(installed, /KIVRI_XCODE/);
+  put(project, installed.replace('bundle-ios.sh', 'my-build.sh'));
+  await assert.rejects(run('init', '--undo'), /changed|edited/);
+  assert.equal(read('index.js'), wired);
+  assert.equal(read('nowpush.config.json'), config);
+  const resources = '\n/* PrivacyInfo.xcprivacy in Resources */\n';
+  put(project, installed + resources);
   await run('init', '--undo');
+  assert.equal(read(project), original + resources);
   assert.equal(read('index.js'), entry);
   assert(!existsSync(app('nowpush.config.json')));
   assert.equal(readFileSync(login, 'utf8'), before);
   assert.equal(readFileSync(result.adminKeyFile, 'utf8').trim(), adminKey);
   assert.equal(root, again.root);
+  const plan = await run('init', '--dry-run');
+  assert(plan.steps.some((step) => step.includes('new runtime')));
+  const detached = await run('console');
+  assert(!detached.connected && detached.checks.includes('signed-config'));
+  assert(!detached.checks.includes('native'));
+  assert(!existsSync(app('nowpush.config.json')));
+  assert.equal(read('index.js'), entry);
+  assert.equal((await run('console', '--upgrade', '--dry-run')).connected, false);
+  await assert.rejects(run('init', '--check'), /No connected/);
+  const reconnected = await run('init');
+  const updated = JSON.parse(read('nowpush.config.json'));
+  for (const { platform, runtime } of reconnected.platforms) {
+    assert.notEqual(runtime, profiles[platform].runtime);
+    assert.equal(updated[platform].runtime, runtime);
+    assert.equal(updated[platform].deploymentKey, profiles[platform].deploymentKey);
+    assert.equal(updated[platform].publicKey, profiles[platform].publicKey);
+  }
+  assert.equal(reconnected.adminUrl, result.adminUrl);
+  assert.equal((await run('init', '--check')).platforms[0].runtime, updated.ios.runtime);
+  await run('init', '--undo');
+  assert.equal(read('index.js'), entry);
+});
+
+// E2E LOCAL-20
+test('a local administrator can replace a revoked CI key without reconnecting or elevating the publisher', async (t) => {
+  const { run, read } = fixture(t);
+  const setup = await run('init', '-p', 'ios');
+  const original = read('nowpush.config.json');
+  const admin = readFileSync(setup.adminKeyFile, 'utf8').trim();
+  const file = join(dirname(setup.adminKeyFile), 'ios.ci');
+  const previous = readFileSync(file, 'utf8').trim();
+  const api = (path, token, method = 'GET', body) =>
+    fetch(setup.adminUrl + '/api/management/' + path, {
+      method,
+      redirect: 'error',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+  const me = await (await api('me', previous)).json();
+  assert.equal(me.role, 'ci');
+  assert((await api('keys/' + me.id, admin, 'DELETE')).ok);
+  await run('console', '--stop');
+  await assert.rejects(run('init'), /revoked ios\.ci/);
+  const opened = await run('console');
+  assert(opened.warnings.some((w) => w.includes('ios.ci')));
+  assert(!JSON.stringify(opened).includes(admin));
+  assert(!JSON.stringify(opened).includes(previous));
+  await assert.rejects(run('console', '--check'), /revoked ios\.ci/);
+  await assert.rejects(run('init', '--check'), /revoked ios\.ci/);
+  assert.equal((await api('me', previous)).status, 401);
+  const issued = await api('keys', admin, 'POST', {
+    name: 'Local renewal',
+    role: 'ci',
+    scope: me.scope,
+  });
+  assert(issued.ok);
+  const { token } = await issued.json();
+  writeFileSync(file, token, { mode: 0o600 });
+  assert((await run('init', '--check')).ok);
+  assert.equal((await api('keys', token)).status, 403);
+  assert.equal(read('nowpush.config.json'), original);
 });
 
 // E2E LOCAL-07
@@ -468,4 +623,55 @@ test('init resumes a fresh console if the requested port is claimed during insta
   assert.equal((await run('init')).adminUrl, result.adminUrl);
   await run('init', '--undo');
   assert.equal(read('index.js'), entry);
+});
+
+// E2E LOCAL-21 LOCAL-22
+test('local Staging never guesses a release version from tests, placeholders, comments or flavor logic', async (t) => {
+  const { home, put, run } = fixture(t);
+  const xcode = 'ios/Wallet.xcodeproj/project.pbxproj';
+  const gradle = 'android/app/build.gradle';
+  const bad = async (platform, file, cases) => {
+    for (const code of cases) {
+      put(file, code);
+      await assert.rejects(run('init', '--dry-run', '-p', platform), /Cannot determine/);
+      const explicit = await run('init', '--dry-run', '-p', platform, '-t', '3.2.1');
+      assert.equal(explicit.platforms[0].version, '3.2.1');
+    }
+  };
+  await bad('ios', xcode, [
+    'MARKETING_VERSION = $(APP_VERSION);\nMARKETING_VERSION = 1.0;',
+    '/* MARKETING_VERSION = 1.1; */',
+    'MARKETING_VERSION = 1.2.3; shellScript="unterminated',
+    'MARKETING_VERSION = 1.2.3;\n"MARKETING_VERSION[sdk=iphoneos*]" = 2.0;',
+    'isa = PBXNativeTarget;\nisa = PBXNativeTarget;\nMARKETING_VERSION = 1.0;',
+  ]);
+  await bad('android', gradle, [
+    'versionName "1.0" + variant.versionSuffix',
+    'versionName "1.2.3"\nversionNameSuffix ".internal"',
+    'versionName = buildVersion()\nversionName = "1.0"',
+    '// versionName "2.0"\nversionName = fromGradleProperty',
+    'productFlavors { internal { versionName "1.0.0" } }',
+    'versionName = "1.0"\n  + buildSuffix',
+    'versionName = "1.0"\n  .replace("0", release)',
+    'ext.versionName = "1.0"',
+    'val sample = """\n  versionName "1.0"\n"""',
+    '/* outer /* nested */\n versionName "1.0"\n*/',
+  ]);
+  const info = 'ios/Wallet/Info.plist';
+  const release =
+    'isa = PBXNativeTarget;\nisa = XCBuildConfiguration;\nINFOPLIST_FILE = Wallet/Info.plist;\nMARKETING_VERSION = "1.0";\nname = Release;';
+  put(xcode, release);
+  put(info, '<key>CFBundleShortVersionString</key><string>1.3.8</string>');
+  await assert.rejects(run('init', '--dry-run', '-p', 'ios'), /Cannot determine/);
+  put(info, '<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>');
+  put(
+    gradle,
+    '/* versionName "1.8" */\nurl = "https://example.org"\nversionName = "1.0" // Release',
+  );
+  const plan = await run('init', '--dry-run');
+  assert.deepEqual(
+    plan.platforms.map((target) => target.version),
+    ['1.0.0', '1.0.0'],
+  );
+  assert(!existsSync(join(home, '.kivri')));
 });

@@ -47,7 +47,11 @@ import { useReportRuntimeFailure } from '@kivri/react-native-sdk/react';
 
 function Checkout() {
   const reportFailure = useReportRuntimeFailure();
-  return <CheckoutBoundary onError={reportFailure}><PaymentScreen /></CheckoutBoundary>;
+  return (
+    <CheckoutBoundary onError={reportFailure}>
+      <PaymentScreen />
+    </CheckoutBoundary>
+  );
 }
 ```
 
@@ -91,50 +95,76 @@ For signed settings, [configure the server key](/docs/access/#pin-configuration-
 
 On the machine that ran `kivri keygen Wallet-iOS`, `init` finds the public release key. Otherwise add `--public-key "$RELEASE_PUBLIC_PEM"` with the public PEM path.
 
-Install [`@kivri/react-native-sdk`](https://www.npmjs.com/package/@kivri/react-native-sdk) from npm. To use the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.3.0), verify `kivri-react-native-sdk-0.3.0.tgz` against `SHA256SUMS` and replace the package name and version in the install command with the path to the archive.
+Use [CLI](/docs/cli/#install-and-log-in) and SDK 1.0.0 together. Rebuild the native app after installation.
 
-When upgrading from 0.1.0, remove the old SDK dependency before installing `@kivri/react-native-sdk`. Update imports, including the `/react` entry point, then reinstall pods on iOS and rebuild each native app. Keep your existing deployment keys and signing keys.
+When upgrading from 0.1.0, remove the old SDK dependency before installing `@kivri/react-native-sdk`. Update imports, including the `/react` entry point, then refresh native dependencies on iOS and rebuild each native app. Keep your existing deployment keys and signing keys.
 
 ```sh
-npm install --ignore-scripts @kivri/react-native-sdk@0.3.0
+npm install --ignore-scripts --save-exact @kivri/react-native-sdk@1.0.0
 kivri init Wallet-iOS Staging -p ios -t 1.0.0 --runtime ios-42 \
   --server https://updates.example.org --deployment-key="$IOS_STAGE_KEY" \
   --config-public-key "$CONFIG_PUBLIC_PEM"
-(cd ios && pod install)
 ```
 
+For iOS, use just the method printed by the CLI. With SwiftPM run `npx --no-install react-native spm update` in the app root. With CocoaPods run `(cd ios && pod install)`. React Native 0.89 can retain a Podfile when SwiftPM is active. The `.spm-injected.json` marker in the Xcode project takes precedence.
+
 Use `--dry-run` to preview changes to `nowpush.config.json` and the Swift or Kotlin host. For Android repeat `init` with `-p android`, its own app, keys and runtime. Review custom loaders manually, run [doctor](/docs/doctor/) and rebuild. Native changes require a new runtime and binary.
+
+### Installed app version [#installed-version]
+
+The 1.0.0 native loader exposes `CFBundleShortVersionString` on iOS and `versionName` on Android. The SDK checks it against `appVersion` before requesting an installation ID. Use a numeric version such as `1.0.0`. A native `1.0` also matches that profile. A missing value or a suffix blocks the connection. Fix the profile or build and use a new runtime.
+
+Each new journal records the exact native value. When replacing an app, a different or unrecorded value in the same runtime directory keeps the app on its embedded bundle. Pending and confirmed downloads stay on disk with their sequence floor. Leave that directory alone. Rebuild with a fresh runtime when moving from 0.3.0 or changing native code, even when the version name stays the same. The version check does not compare build numbers, dependencies or architectures. Existing 0.3.0 binaries retain their original loader. Custom stores without `binaryVersion` skip this check.
+
+[Version from the built app](/docs/fingerprint/#built-version)
 
 ## Connect React 18+
 
 Create one client per JS runtime. Implement `getInstallationId` with a persistent random ID. Supply your own `Screen` and set `healthy` only after the first usable screen has loaded its local data.
 
 ```tsx
-import { useEffect, useState } from 'react'
-import { NativeModules, Platform } from 'react-native'
+import { useEffect, useState } from 'react';
+import { NativeModules, Platform } from 'react-native';
 import {
-  createNativeClient, useOTA, useFeatureFlag, useRemoteConfig,
-} from '@kivri/react-native-sdk/react'
-import config from './nowpush.config.json'
+  createNativeClient,
+  useOTA,
+  useFeatureFlag,
+  useRemoteConfig,
+} from '@kivri/react-native-sdk/react';
+import config from './nowpush.config.json';
 
 const startup = createNativeClient(config, {
   platform: Platform.OS,
   debug: __DEV__,
   module: NativeModules.NowPush,
   installationId: getInstallationId,
-}).catch(() => null)
+}).catch(() => null);
 
 function Home({ healthy }: { healthy: boolean }) {
-  const [client, setClient] = useState<Awaited<typeof startup>>(null)
-  useEffect(() => { void startup.then(setClient) }, [])
-  const updates = useOTA(client, healthy)
-  const enabled = useFeatureFlag(client, 'newHome', false)
-  const title = useRemoteConfig(client, 'welcome', 'Welcome',
-    value => typeof value === 'string' && value.length <= 80)
+  const [client, setClient] = useState<Awaited<typeof startup>>(null);
+  useEffect(() => {
+    void startup.then(setClient);
+  }, []);
+  const updates = useOTA(client, healthy);
+  const enabled = useFeatureFlag(client, 'newHome', false);
+  const title = useRemoteConfig(
+    client,
+    'welcome',
+    'Welcome',
+    (value) => typeof value === 'string' && value.length <= 80,
+  );
 
-  return <Screen title={title} enabled={enabled} retry={updates.sync} />
+  return <Screen title={title} enabled={enabled} retry={updates.sync} />;
 }
 ```
+
+### Device requests [#device-requests]
+
+The server signs settings for five minutes. The SDK rejects expired replies and any expiry more than 330 seconds ahead of device time. If either clock warning appears, check UTC on the device and server, the network delay and [the monitoring rule](/docs/operations/#monitoring). Keep local defaults until the next verified response.
+
+Use the final HTTPS device address. Keep the device origin separate from Console and sign-in pages. `resolve`, `events` and block requests use `credentials: 'omit'` and `redirect: 'error'`. The SDK rejects a reported redirect or a changed final URL before reading the body. Some [React Native transports](https://reactnative.dev/docs/network) can redirect earlier. Reject redirects at every proxy and never rely on a cookie or user access token for delivery.
+
+If the host supplies `fetch` to `createClient` or `createNativeClient`, preserve cancellation, timeouts and the no-credentials and no-redirect policies. Do not inject authorization headers, tracking IDs or session cookies. Check your network instrumentation on both platforms.
 
 ## Launch recovery
 
@@ -149,10 +179,10 @@ For optional delivery on first open, add `--delivery push,startup,foreground` to
 - `foreground` finishes late downloads and checks on activation and every three active minutes. A late patch waits for restart. Without this option, the startup request times out and stops.
 
 ```tsx
-import { useEffect, useState } from 'react'
-import { AppState, NativeModules, Platform } from 'react-native'
-import { createNativeClient, useLaunch, useOTA } from '@kivri/react-native-sdk/react'
-import config from './nowpush.config.json'
+import { useEffect, useState } from 'react';
+import { AppState, NativeModules, Platform } from 'react-native';
+import { createNativeClient, useLaunch, useOTA } from '@kivri/react-native-sdk/react';
+import config from './nowpush.config.json';
 
 const startup = createNativeClient(config, {
   platform: Platform.OS,
@@ -160,25 +190,27 @@ const startup = createNativeClient(config, {
   module: NativeModules.NowPush,
   installationId: getInstallationId,
   onError: recordLocalError,
-}).catch(error => {
-  recordLocalError(error)
-  return null
-})
+}).catch((error) => {
+  recordLocalError(error);
+  return null;
+});
 
 export function Root() {
-  const [client, setClient] = useState<Awaited<typeof startup>>()
-  const [healthy, setHealthy] = useState(false)
-  useEffect(() => { void startup.then(setClient) }, [])
+  const [client, setClient] = useState<Awaited<typeof startup>>();
+  const [healthy, setHealthy] = useState(false);
+  useEffect(() => {
+    void startup.then(setClient);
+  }, []);
 
-  const opened = useLaunch(client, AppState)
-  useOTA(client, opened && healthy, AppState)
-  if (!opened) return null
-  return <App onUsable={() => setHealthy(true)} />
+  const opened = useLaunch(client, AppState);
+  useOTA(client, opened && healthy, AppState);
+  if (!opened) return null;
+  return <App onUsable={() => setHealthy(true)} />;
 }
 
 export async function onPushData(data: unknown) {
-  const client = await startup
-  await client?.handlePush(data)
+  const client = await startup;
+  await client?.handlePush(data);
 }
 ```
 
@@ -203,8 +235,8 @@ After the screen is usable, `delivery` retries up to six pending reports in orde
 Use a [pinned configuration key](/docs/access/#pin-configuration-responses) and a stable random installation ID. This Node example needs no native storage. [Refresh settings](/docs/settings-review/#refresh-on-active-devices) separately from code updates.
 
 ```js
-import { verify } from 'node:crypto'
-import { createClient } from '@kivri/react-native-sdk'
+import { verify } from 'node:crypto';
+import { createClient } from '@kivri/react-native-sdk';
 
 const client = createClient({
   server: 'https://updates.example.org',
@@ -214,11 +246,11 @@ const client = createClient({
   configPublicKey: pinnedPem,
   verifyConfig: async (key, message, signature) =>
     verify('sha256', Buffer.from(message), key, Buffer.from(signature, 'base64')),
-})
+});
 
-await client.refresh({ tier: 'pro' })
-const showPreview = client.flag('routePreview', false)
-await client.flush()
+await client.refresh({ tier: 'pro' });
+const showPreview = client.flag('routePreview', false);
+await client.flush();
 ```
 
 ## Hermes and cold starts
@@ -232,3 +264,14 @@ The SDK compares the patch with the missing blocks in the local cache. If the pa
 For a fast startup update the new host sends the download report after reload. Only `ready` confirms a healthy launch. `bytes` counts patch and block payloads received, including an inline patch. `saved` is the assembled size minus those bytes, with a minimum of zero. These counters exclude protocol overhead.
 
 In a local first-update test we changed the example timer from 25 to 26 minutes. On the iOS simulator the **6,035-byte patch** rebuilt a 1,468,892-byte Hermes bundle. On the Android emulator it took **4,866 bytes** for 1,175,260 bytes. The separate update check returned another 3,696 and 3,354 bytes respectively. Actual sizes depend on the app and build.
+
+## Launch context [#launch-context]
+
+Call `client.getReleaseContext()` after `launch()` permits rendering and again after the visible screen calls `ready()`. The call is optional, local and independent of monitoring providers. A reporter can store the result as JSON. With an existing Sentry integration, attach the tags to the current launch scope. Recreate that scope on reload to avoid mixing launches.
+
+```ts
+const context = await client.getReleaseContext();
+Sentry.setTags(context.tags);
+```
+
+`unknown` means the active code was not established. `embedded` identifies the built-in bundle. `trial` is a first attempt, `starting` a previously accepted bundle before confirmation and `confirmed` a successful OTA startup on this client. A pending download never becomes the active label. Missing identifiers stay absent. Inspect your reporting provider’s other data and consent settings independently. JS cannot record a process that died before it ran. Keep native crash monitoring. [Match a frame locally](/docs/signed-ota/#incident).

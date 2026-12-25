@@ -97,19 +97,18 @@ export function template(dir, example) {
     );
 }
 
-function install(pkg, dir, env) {
+function install(pkg, dir, env, prebuilt) {
   const vendor = join(dir, 'vendor');
   mkdirSync(vendor);
-  const filename = execFileSync(
-    npm,
-    ['pack', '--silent', '--ignore-scripts', '--pack-destination', vendor],
-    {
+  const filename =
+    prebuilt?.filename ??
+    execFileSync(npm, ['pack', '--silent', '--ignore-scripts', '--pack-destination', vendor], {
       cwd: join(root, pkg),
       env,
       encoding: 'utf8',
-    },
-  ).trim();
+    }).trim();
   assert.match(filename, /^(?:kivri-cli|kivri-react-native-sdk)-[\w.-]+\.tgz$/);
+  if (prebuilt) writeFileSync(join(vendor, filename), prebuilt.bytes, { flag: 'wx' });
   const archive = 'vendor/' + filename;
   const options = { cwd: dir, env, stdio: 'inherit' };
   const flags = ['--no-audit', '--no-fund', '--ignore-scripts', '--offline'];
@@ -140,15 +139,15 @@ function install(pkg, dir, env) {
   execFileSync(npm, ['ci', ...flags], options);
 }
 
-export function prepare(dir, platforms, env, { example = false } = {}) {
+export function prepare(dir, platforms, env, { example = false, archives } = {}) {
   const app = join(dir, 'app');
   const tool = join(dir, 'tool');
   mkdirSync(tool);
   mkdirSync(app);
   template(app, example);
   save(join(tool, 'package.json'), { name: 'now-fixture', version: '1.0.0', private: true });
-  install('cli', tool, env);
-  install('sdk', app, env);
+  install('cli', tool, env, archives?.cli);
+  install('sdk', app, env, archives?.sdk);
 
   if (platforms.includes('android')) checkGradle(join(app, 'android'));
   if (platforms.includes('android') && !existsSync(join(app, 'android/app/debug.keystore'))) {

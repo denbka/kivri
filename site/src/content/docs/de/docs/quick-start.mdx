@@ -14,3 +14,14 @@ kivri deployment add MyApp-iOS Staging
 ```
 
 [Registrieren Sie einen Signaturschlüssel](/de/docs/code-signing/), [richten Sie den Client ein](/de/docs/client/) und [veröffentlichen Sie ein ZIP](/de/docs/releasing/). Testen Sie im Release-Build ohne Metro.
+
+## Zu signierten OTA-Updates wechseln [#move-to-signed-ota]
+
+Erfassen Sie pro Plattform und Store-Build den installierten Loader, die Runtime, den Geräte-Endpunkt, die Umgebung, die ID des öffentlichen Signaturschlüssels, das aktive Release, den beobachteten Verkehr und die verantwortliche Person. Erfassen Sie keine Geheimnisse oder vollständigen Umgebungsschlüssel. Eine geänderte Adresse im Quellcode leitet installierte Apps nicht um.
+
+- Belassen Sie bestehende Installationen an ihrem vertrauten Endpunkt. Falls ein separater Kompatibilitätsserver nötig ist, trennen Sie Speicher, Zugänge, Signaturschlüssel und CI. Bei einer fest eingebauten Adresse oder einem Schlüssel erfordert ein Wechsel unter Umständen einen neuen Store-Build.
+- Arbeiten Sie in einer temporären Kopie. Prüfen Sie mit `kivri init --dry-run` die erkannten Loader. Entfernen Sie in der Kopie die bisherige Abhängigkeit, die native Bundle-Auswahl und den JS-Startaufruf. Wiederholen Sie die Vorschau und [verbinden Sie jede Plattform mit einem eigenen strikten Profil](/de/docs/cli/#local-staging). Wählen Sie eine neue Runtime und neue Schlüssel. Erstellen und verteilen Sie einen neuen nativen Build auf dem üblichen Weg.
+- Testen Sie vor der Umstellung beide Versionen gleichzeitig. Der bisherige Client erhält ein signiertes ZIP für seine exakte Version, der neue Build ein [signiertes OTA-Update](/de/docs/signed-ota/). Prüfen Sie die Ablehnung für eine inkompatible Version und die falsche Umgebung. Pausieren Sie die Verteilung für jeden Client einzeln und prüfen Sie die andere. In einer geschützten Umgebung erfordert die erneute Freigabe eine neue Zustimmung.
+- Berücksichtigen Sie auch seltene Starts bei der Beobachtungsdauer. Beenden Sie ZIP erst nach dem Supportende für die verbleibenden Versionen, der Prüfung des vereinbarten Verkehrsgrenzwerts und einem verfügbaren Store-Update. Ein leeres Diagramm erfasst keine Offlinegeräte. Beenden Sie alte CI-Aufträge und Angebote, widerrufen Sie Zugänge und schließen Sie die alten öffentlichen Routen separat. Heruntergeladene Pakete verbleiben auf dem Gerät.
+
+Falls Sie die Umstellung abbrechen, pausieren Sie die neue Auslieferung, erhalten Sie den bisherigen Endpunkt für kompatible Builds und bereiten Sie eine Korrektur oder einen neuen nativen Build vor. Leiten Sie strikte Clients niemals an den ZIP-Server um.

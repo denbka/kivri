@@ -606,12 +606,19 @@ test('KMS release and offline rollback verify digest signatures from the pinned 
   const info = readJson(f.out + '.json');
   const hash = packageHashOfZip(f.out);
   checkProof(info.proof, hash);
-  const http = await management(t, f, () => [{ ...info, label: 'v1' }]);
+  const older = join(f.root, 'older.zip');
+  await f.run(['release-react', ...f.args.slice(0, -1), '1233', '--out', older]);
+  const history = [
+    { ...info, label: 'v2', revision: 1 },
+    { ...readJson(older + '.json'), label: 'v1', revision: 1 },
+  ];
+  const http = await management(t, f, () => history);
   const rollback = join(f.root, 'rollback.jwt');
   await f.run([
     'rollback',
     'Wallet',
     'Stage',
+    '--data-compatible',
     '--target',
     'v1',
     '--sequence',
@@ -625,6 +632,30 @@ test('KMS release and offline rollback verify digest signatures from the pinned 
     [['GET', '/management/apps/Wallet/deployments/Stage/history']],
   );
   assert.ok(!existsSync(read(f.env.MOCK_DIGEST)));
+  // A server summary cannot silently authorize a rollback without signed declarations.
+  history[1].rollbackData = { state: 'compatible' };
+  const before = read(calls);
+  const retry = [
+    'rollback',
+    'Wallet',
+    'Stage',
+    '--target',
+    'v1',
+    '--sequence',
+    '1236',
+    '--out',
+    rollback + '.new',
+  ];
+  assert.match((await f.run(retry, true)).errors[0], /saved data compatibility/);
+  history[0].proof = history[1].proof;
+  assert.match((await f.run(retry, true)).errors[0], /mismatch/);
+  assert(!existsSync(rollback + '.new'));
+  assert.equal(
+    read(calls)
+      .split('\n')
+      .filter((x) => x === 'sign').length,
+    before.split('\n').filter((x) => x === 'sign').length,
+  );
 });
 
 // E2E KMS-03
@@ -1052,13 +1083,247 @@ test('signing errors never print private paths or silently select a different ke
   assert.match(diagnosis.errors.join(' '), /signing key changed/);
 });
 
+async function nativeBuild(f, platform = 'ios') {
+  const pkg = readJson(join(f.project, 'package.json'));
+  pkg.dependencies['react-native'] = '0.89.1';
+  pkg.codegenConfig = { name: 'Wallet', type: 'modules', jsSrcsDir: 'specs' };
+  write(join(f.project, 'package.json'), pkg);
+  write(join(f.project, 'node_modules/react-native/package.json'), {
+    name: 'react-native',
+    version: '0.89.1',
+  });
+  for (const path of [
+    'specs',
+    'node_modules/react-native/React',
+    'node_modules/react-native/ReactAndroid',
+    'node_modules/@kivri/react-native-sdk/ios',
+    'node_modules/@kivri/react-native-sdk/android',
+  ])
+    mkdirSync(join(f.project, path), { recursive: true });
+  const file = join(f.root, platform + '.json');
+  const target = ['--project-dir', f.project, '-p', platform];
+  const create = ['baseline', ...target, '--out', file];
+  const result = await f.run(create);
+  const commit = 'a'.repeat(40);
+  return { file, create, result, commit, args: ['check', ...target, '--baseline', file] };
+}
+
+// E2E CLI-45 CLI-46
+test('native review distinguishes JS, rebuild and missing evidence for both platforms', async (t) => {
+  const f = fixture(t);
+  await f.initialize();
+  f.env.CODEPUSH_PRIVATE_KEY_PATH = join(f.root, 'must-not-be-read');
+  const ios = await nativeBuild(f);
+  const android = await nativeBuild(f, 'android');
+  assert.match(ios.result.id, /^[a-f0-9]{64}$/);
+  assert(!read(ios.file).includes('PUBLIC KEY'));
+  assert(!read(ios.file).includes(f.project));
+  assert.match((await f.run(ios.create, true)).errors[0], /already exists/);
+  const trial = async (target, path, value, decision, category) => {
+    const file = join(f.project, path);
+    const previous = existsSync(file) ? read(file) : undefined;
+    if (value === undefined) rmSync(file);
+    else write(file, value);
+    try {
+      const result = await f.run([...target.args, '--change', 'fix'], decision !== 'ota');
+      assert.equal(result.decision, decision, path);
+      if (category) assert(result.changed.includes(category), JSON.stringify(result));
+      assert(!result.review);
+      assert(!JSON.stringify(result).includes(path));
+    } finally {
+      if (previous !== undefined) write(file, previous);
+      else rmSync(file);
+    }
+  };
+  const eligible = [
+    [ios, 'src/Home.tsx'],
+    [android, 'src/Form.js'],
+    [ios, 'icons/icon.png'],
+    [android, 'locales/de.json'],
+    [ios, 'README.md'],
+    [android, 'specs/format.ts'],
+    [ios, 'android/app/build.gradle'],
+    [android, 'ios/Podfile'],
+    [ios, 'ios/build/Cached.swift'],
+    [android, 'android/app/src/test/Stub.kt'],
+    [ios, '.env'],
+    [android, 'android/local.properties'],
+  ];
+  for (const [target, path] of eligible) await trial(target, path, f.marker, 'ota');
+  for (const [target, path, content, category] of [
+    [ios, 'ios/App/Feature.swift', 'change', 'host'],
+    [android, 'android/app/src/main/java/app/Wallet.kt', 'change', 'host'],
+    [ios, 'ios/Podfile.lock', 'change', 'build'],
+    [android, 'android/gradle.properties', 'hermesEnabled=false', 'build'],
+    [ios, 'specs/NativeCard.ts', 'change', 'codegen'],
+    [android, 'react-native.config.cjs', 'throw Error()', 'linking'],
+    [ios, 'node_modules/@kivri/react-native-sdk/Package.swift', 'change', 'sdk'],
+    [android, 'node_modules/react-native/ReactAndroid/Host.java', 'change', 'dependencies'],
+  ])
+    await trial(target, path, content, 'rebuild', category);
+  await trial(ios, 'node_modules/react-native/package.json', undefined, 'unknown');
+  await trial(android, 'node_modules/@kivri/react-native-sdk/package.json', undefined, 'unknown');
+  await trial(ios, 'nowpush.config.json', undefined, 'unknown');
+  await trial(android, 'package.json', '{', 'unknown');
+  assert.equal((await f.run(ios.args, true)).decision, 'unknown');
+  assert.equal((await f.run([...ios.args, '--change', 'feature'], true)).channel, 'store');
+  assert.equal((await f.run([...ios.args, '--change', 'assets'])).decision, 'ota');
+  assert.equal((await f.run([...ios.args, '--change', 'native'], true)).decision, 'rebuild');
+  const target = [...ios.args, '--change', 'fix'];
+  write(f.swift, read(f.swift).replace('"ios-1"', '"other"'));
+  assert.equal((await f.run(target, true)).decision, 'unknown');
+  rmSync(ios.file);
+  symlinkSync(android.file, ios.file);
+  assert.equal((await f.run(target, true)).decision, 'unknown');
+});
+
+// E2E CLI-47 CLI-48
+test('protected archive binds the exact review and rejects substituted bytes before signing', async (t) => {
+  const f = fixture(t);
+  await f.initialize();
+  const native = await nativeBuild(f);
+  const mapFile = join(f.root, 'private.map');
+  const sourceMap = {
+    version: 3,
+    names: [],
+    mappings: 'AAAA',
+    sources: ['App.tsx'],
+    sourcesContent: ['private-source'],
+  };
+  write(mapFile, sourceMap);
+  const extra = ['--source-map', mapFile, '--data-version', '2', '--reads-data', '1..3'];
+  const decision = [
+    ...native.args,
+    ...extra,
+    '--change',
+    'fix',
+    '--input',
+    f.input,
+    '--commit',
+    native.commit,
+    '--allow-deployments',
+    'Production',
+    '--audience',
+    '{"country":["DE"]}',
+    '--sequence',
+    '900',
+  ];
+  const reviewed = await f.run(decision);
+  assert.equal(
+    (await f.run([...native.args, '--change', 'fix', '--rollout', '10'], true)).decision,
+    'unknown',
+  );
+  assert.match(reviewed.sourceMapHash, /^[a-f0-9]{64}$/);
+  assert.deepEqual(reviewed.data, { min: 1, max: 3, write: 2 });
+  assert.match(reviewed.review, /^[a-f0-9]{64}$/);
+  assert.equal(reviewed.rollout, 10);
+  Object.assign(f.env, {
+    KIVRI_CHANGE: 'fix',
+    KIVRI_BASELINE: native.file,
+    KIVRI_REQUIRE_PREPARED: '1',
+    CI_COMMIT_SHA: native.commit,
+    KIVRI_REVIEW: reviewed.review,
+  });
+  const publish = [
+    'push',
+    'Wallet',
+    '-p',
+    'ios',
+    '--project-dir',
+    f.project,
+    '--input',
+    f.input,
+    '--rollout',
+    '10',
+    '--allow-deployments',
+    'Production',
+    '--audience',
+    '{"country":["DE"]}',
+    '--sequence',
+    '900',
+    ...extra,
+  ];
+  const original = read(f.bundle);
+  write(f.bundle, 'changed');
+  // Unavailable signer: a call to the provider would fail with a different error.
+  const failed = async (args) =>
+    (await f.run([...args, '--kms-key-id', arn, '--dry-run'], true)).errors[0];
+  assert.match(await failed(publish), /KIVRI_REVIEW/);
+  write(f.bundle, original);
+  write(mapFile, { ...sourceMap, sources: ['other.tsx'] });
+  assert.match(await failed(publish), /KIVRI_REVIEW/);
+  write(mapFile, sourceMap);
+  assert.match(await failed(publish.slice(0, -extra.length)), /KIVRI_REVIEW/);
+  for (const changes of [
+    ['1..3', '1..2'],
+    ['2', '3'],
+    ['10', '100'],
+    ['900', '901'],
+    ['Production', 'Canary'],
+    ['{"country":["DE"]}', '{"country":["FR"]}'],
+  ])
+    assert.match(
+      await failed(publish.map((arg) => (arg === changes[0] ? changes[1] : arg))),
+      /KIVRI_REVIEW/,
+    );
+  for (const extra of [['--mandatory'], ['--disabled'], ['--ttl-hours', '72'], ['-t', '^1.2.0']])
+    assert.match(await failed([...publish, ...extra]), /KIVRI_REVIEW|exact reviewed/);
+  f.env.CI_COMMIT_SHA = 'b'.repeat(40);
+  assert.match(await failed(publish), /KIVRI_REVIEW/);
+  f.env.CI_COMMIT_SHA = native.commit;
+  write(join(f.input, 'secret.map'), '{}');
+  assert.match((await f.run(decision, true)).reason, /maps/);
+  rmSync(join(f.input, 'secret.map'));
+  write(f.bundle, original + '\n//# sourceMappingURL=data:application/json;base64,e30=');
+  assert.match((await f.run(decision, true)).reason, /maps/);
+  write(f.bundle, original);
+  const signed = await f.run([...publish, '-k', f.key, '--out', f.out]);
+  const proof = signed.packageInfo.proof;
+  const [header, body, signature] = proof.split('.');
+  assert(
+    verify(
+      'RSA-SHA256',
+      Buffer.from(header + '.' + body),
+      release.publicKey,
+      Buffer.from(signature, 'base64url'),
+    ),
+  );
+  const payload = JSON.parse(Buffer.from(body, 'base64url'));
+  assert.equal(payload.ota.review, reviewed.review);
+  assert.equal(payload.ota.sourceMapHash, reviewed.sourceMapHash);
+  assert.deepEqual(payload.ota.data, reviewed.data);
+  assert(!JSON.stringify(payload).includes('private-source'));
+  assert.deepEqual(payload.ota.deployments, ['Stage', 'Production']);
+  assert.equal(payload.contentHash, reviewed.packageHash);
+  assert.equal(packageHashOfZip(f.out), reviewed.packageHash);
+  assert(!JSON.stringify(payload).includes(native.commit));
+  assert(!JSON.stringify(payload).includes(f.project));
+  write(join(f.project, 'ios/Podfile'), 'change');
+  assert.match(await failed(publish), /Native inputs changed/);
+});
+
 // E2E CLI-29
 test('CI publishing accepts the initialized target and preserves its protected upload defaults', async (t) => {
   const f = fixture(t);
   await f.initialize();
   write(f.config, { ios: readJson(f.config).ios });
+  const native = await nativeBuild(f);
+  const review = [
+    ...native.args,
+    '--change',
+    'fix',
+    '--input',
+    f.input,
+    '--commit',
+    native.commit,
+  ];
+  const approved = await f.run(review);
   const env = {
     ...f.env,
+    KIVRI_BASELINE: native.file,
+    KIVRI_REVIEW: approved.review,
+    KIVRI_CHANGE: 'fix',
+    GITHUB_SHA: native.commit,
     CODEPUSH_SERVER_URL: 'https://127.0.0.1:1',
     CODEPUSH_PRIVATE_KEY_PATH: f.key,
     PROJECT_DIR: f.project,
@@ -1078,13 +1343,52 @@ test('CI publishing accepts the initialized target and preserves its protected u
     }),
     (error) => error.code === 1 && /--input/.test(error.stdout),
   );
+  await assert.rejects(
+    publish({ PROJECT: 'Wallet', KIVRI_REVIEW: '' }),
+    (error) => error.code === 1 && /KIVRI_REVIEW/.test(error.stdout),
+  );
   const quick = await publish({ PROJECT: 'Wallet' });
+  assert.equal(quick.review, approved.review);
+  const { stdout } = await promisify(execFile)(
+    'bash',
+    ['scripts/publish.sh', '--input', f.input],
+    {
+      env: {
+        ...env,
+        PROJECT: 'Wallet',
+        KIVRI_EXPORT: f.out,
+        CODEPUSH_SERVER_URL: '',
+        CODEPUSH_ACCESS_KEY: '',
+      },
+    },
+  );
+  const exported = JSON.parse(stdout);
+  assert(!exported.packageInfo);
+  assert.equal(exported.review, approved.review);
+  assert.match(exported.exportHash, /^[a-f0-9]{64}$/);
+  delete f.env.CODEPUSH_PRIVATE_KEY_PATH;
+  const calls = await management(t, f, () => ({
+    label: 'v1',
+    packageHash: approved.packageHash,
+    signed: true,
+  }));
+  const uploaded = await f.run([
+    'upload',
+    'Wallet',
+    'Stage',
+    f.out,
+    '--expected-export',
+    exported.exportHash,
+  ]);
+  assert.equal(uploaded.packageHash, approved.packageHash);
+  assert.equal(calls.length, 1);
   assert.equal(quick.uploaded, false);
   assert.equal(quick.rollout, 10);
   assert.equal(quick.runtime, 'ios-1');
   assert.equal(quick.appVersion, '1.2.3');
   assert.equal(quick.signed, true);
   const old = await publish({
+    KIVRI_REVIEW: (await f.run([...review, '--rollout', '5'])).review,
     APP: 'Wallet',
     DEPLOYMENT: 'Stage',
     PLATFORM: 'ios',
@@ -1131,4 +1435,56 @@ test('a legacy release cannot ignore options intended for a signed runtime', asy
       (await f.run([...f.build, '--allow-deployments', invalid, '--dry-run'], true)).errors[0],
       /deployment/i,
     );
+});
+
+// E2E CLI-51 CLI-52
+test('only the protected baseline can declare the built version of a dynamic target', async (t) => {
+  const f = fixture(t);
+  await f.initialize();
+  for (const platform of ['ios', 'android']) {
+    await nativeBuild(f, platform);
+    const ios = platform === 'ios';
+    const settings = join(
+      f.project,
+      ios ? 'ios/App.xcodeproj/project.pbxproj' : 'android/app/build.gradle',
+    );
+    const original = read(settings);
+    const file = join(f.root, platform + '-built.json');
+    const target = ['--project-dir', f.project, '-p', platform];
+    const create = ['baseline', ...target, '--out', file];
+    const check = ['check', ...target, '--change', 'fix', '--baseline', file];
+    write(
+      settings,
+      ios ? 'MARKETING_VERSION = $(RELEASE_VERSION);' : 'versionName = versionSource()',
+    );
+    assert.match((await f.run(create, true)).errors[0], /--built-version/);
+    for (const version of ['1.2.4', '1.2', '1.2.3+4', '1.02.3', '$(RELEASE_VERSION)'])
+      assert.match(
+        (await f.run([...create, '--built-version', version], true)).errors[0],
+        /built Release/,
+      );
+    assert(!existsSync(file));
+    write(settings, ios ? 'MARKETING_VERSION = 1.2.4;' : 'versionName "1.2.4"');
+    assert.match(
+      (await f.run([...create, '--built-version', '1.2.3'], true)).errors[0],
+      /differs/,
+    );
+    write(
+      settings,
+      ios ? 'MARKETING_VERSION = $(RELEASE_VERSION);' : 'versionName = versionSource()',
+    );
+    const saved = await f.run([...create, '--built-version', '1.2.3']);
+    assert.equal(saved.builtVersion, '1.2.3');
+    const reviewed = await f.run(check);
+    assert.equal(reviewed.decision, 'ota');
+    assert.equal(reviewed.baseline, saved.id);
+    assert.equal(reviewed.builtVersion, saved.builtVersion);
+    await f.run([...check, '--built-version', '1.2.3'], true);
+    const trusted = readJson(file);
+    write(file, { ...trusted, builtVersion: '1.3.0' });
+    assert.equal((await f.run(check, true)).decision, 'unknown');
+    write(file, trusted);
+    write(settings, original);
+    assert.equal((await f.run(check, true)).decision, 'rebuild');
+  }
 });

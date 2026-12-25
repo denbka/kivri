@@ -5,12 +5,14 @@ description: Connect to the management API and prepare a signed release.
 
 ## Install and log in
 
-The [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli) package provides the `kivri` command. Install it from npm with Node 24. For a local login pipe your key from a secret manager to `kivri login --server https://admin.example.org/api --key-stdin`. The CLI verifies the key and saves only the URL in `~/.kivri.json` (0600). Later commands prompt when needed. For automation, use both environment variables below.
+The [`@kivri/cli`](https://www.npmjs.com/package/@kivri/cli) package provides the `kivri` command. Use Node 24. For an offline installation, verify `artifacts/SHA256SUMS` in the extracted kit. For a local login pipe your key from a secret manager to `kivri login --server https://admin.example.org/api --key-stdin`. The CLI verifies the key and saves only the URL in `~/.kivri.json` (0600). Later commands prompt when needed. For automation, use both environment variables below.
 
 Rotate any key previously saved in `~/.kivri.json`, then repeat `kivri login` to replace the old file. On upgrades from 0.1.0, stop the old local service first and repeat `kivri link`. Preserve signing keys.
 
+For a machine without registry access, follow the [offline CLI instructions](/docs/production/#offline-operator) and skip the global install below.
+
 ```sh
-npm install -g --ignore-scripts @kivri/cli@0.3.0
+npm install -g --ignore-scripts @kivri/cli@1.0.0
 kivri --version --json
 kivri --help
 kivri push --help
@@ -22,7 +24,7 @@ In CI set both `CODEPUSH_SERVER_URL` (private management URL) and `CODEPUSH_ACCE
 
 ## Connect a Console project
 
-Use CLI, Console and server 0.3.0 together for `connect`. For an [existing server](/docs/server/), set `PUBLIC_BASE_URL` to the HTTPS device origin and configure [signed settings](/docs/access/#pin-configuration-responses). Create a project in Console. Use a clean React Native npm checkout with a single registration in `index.js` and a standard Swift or Kotlin host.
+Use CLI, Console and server 1.0.0 together for `connect`. For an [existing server](/docs/server/), set `PUBLIC_BASE_URL` to the HTTPS device origin and configure [signed settings](/docs/access/#pin-configuration-responses). Create a project in Console. Use a clean React Native npm checkout with a single registration in `index.js` and a standard Swift or Kotlin host.
 
 Copy the commands from **Project overview**. The terminal hides your key during login. Check the app names, binary versions, device URL and configuration key ID in the plan against your trusted server settings. The example uses a fresh project at revision 1. Use the actual ID and revision shown by Console. Before applying, verify both URLs, the key ID and the revision independently. The CLI requires all four values and checks them before writing files or registering keys.
 
@@ -37,10 +39,10 @@ The full CLI can install its bundled SDK. It links the visible Staging targets a
 
 ## Local Staging
 
-Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. The npm package includes Console, the server and the SDK. For an offline copy of the package, download `kivri-cli-0.3.0.tgz` from [GitHub Releases](https://github.com/madreir/kivri/releases/tag/v0.3.0) and verify it against `SHA256SUMS`. The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
+Use Node 24 and a disposable copy of a standard React Native npm app with one registration in `index.js`, a Swift or Kotlin host and no existing OTA profile. Install the full CLI via [npm](#install-and-log-in). The CLI and SDK use MIT. The bundled server and Console retain FSL 1.1.
 
 ```sh
-npm install --save-dev --ignore-scripts @kivri/cli@0.3.0
+npm install --save-dev --save-exact --ignore-scripts @kivri/cli@1.0.0
 npx --no-install kivri init --dry-run
 npx --no-install kivri init
 npx --no-install kivri init --check
@@ -52,17 +54,53 @@ When you start the local Console, the CLI checks `local.db` and its `-wal`, `-sh
 
 Each platform has two local keys for its Staging deployment. Uploads use `ios.ci` or `android.ci`. Bundle edits use `ios.operator` or `android.operator`. Before expiry (30 days by default), issue a replacement with the same role and scope in local Console. Store the token in the matching private file beside the displayed `admin.key` (0600), verify access and revoke the old key. For older setups create the operator key before editing. Never copy the administrator key into those files.
 
+If a local CI key has already expired or was revoked, `kivri console` still lets the local administrator open Console on loopback. Replace the missing key for that platform and run `kivri init --check` again. Publishing stays blocked until the correct key is present.
+
 If the port you chose becomes busy during installation, free it and run `init` again. The installer reuses the prepared Console files and keys.
 
-Run `pod install` in `ios/` for the simulator. For an Android emulator run the printed `adb reverse` command. Rebuild in Release, change some JS and use the printed push command for one platform. Choose `-p ios` or `-p android` when both are present. Reopen the app to test the update.
+`init --dry-run` reads the declared package manager, native targets and known OTA dependencies without running project scripts. In a workspace or with pnpm, Yarn or Bun, install the matching SDK in the app first. Automatic installation is limited to standalone npm apps. For a previous OTA client, keep existing binaries on the old service. Remove the old dependency, JS hook and native loader in a clean checkout before rebuilding. Review custom loaders manually. A single `1.0` in the stock template maps to `1.0.0` in the profile. Native version files stay unchanged.
 
-Use `--stop` to pause and repeat `init` to restart. To disconnect, use `--undo` and refresh dependencies. Undo refuses to overwrite edits to managed files. Save those changes first. Both operations preserve the database and keys.
+When multiple native targets, flavors or substitutions make the version ambiguous, verify the [built application](/docs/fingerprint/#built-version). Pass the exact numeric value with `-t 1.0.0` to both the preview and `init`. Choose `-p ios` or `-p android` when configuring only one platform.
+
+Already using CodePush? [Plan the transition](/docs/quick-start/#move-to-signed-ota) before removing the existing loader.
+
+For iOS, use just the method printed by the CLI. With SwiftPM run `npx --no-install react-native spm update` in the app root. With CocoaPods run `(cd ios && pod install)`. React Native 0.89 can retain a Podfile when SwiftPM is active. The `.spm-injected.json` marker in the Xcode project takes precedence.
+
+For the Android emulator use the printed `adb reverse` command. Rebuild in Release, open the app, change JS and run `kivri deploy -p ios` or `kivri deploy -p android`.
+
+`kivri status` reads both profiles independently. `unseen` means no reports for the selected release and period. Check the Release build and the device URL. For `staged`, reopen the app. `confirmed` counts reported launches. It says nothing about silent devices. Use `kivri status v1 -p ios --days 1 --json` for one label. A nonzero exit can still include results from the other platform. `ok` describes the read, not release health.
+
+When the [HTTP Date](https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1) at the management endpoint differs from the local clock by more than 20 whole seconds after allowing for the entire request, `clockWarning` gives a direction and a lower bound. Check UTC on the server, proxy and device. A proxy may have supplied the date. This hint never changes approval or expiry.
+
+`--stop` pauses the service. Run `init` to restart. `--undo` restores unchanged app files. It can remove an intact Kivri hook while keeping unrelated changes to Xcode resources. Save edits to managed files first. The database and keys stay on disk. Refresh dependencies with the original package manager, repeat the native dependency step and rebuild.
 
 ```sh
 npx --no-install kivri init --stop
 npx --no-install kivri init --undo
 npm install --ignore-scripts
 ```
+
+### Upgrade local Staging from 0.3.0 [#upgrade-local-staging]
+
+Run the full 1.0.0 CLI from a separate tools directory. Keep the current app checkout and its installed SDK. From the app directory set `KIVRI` to the absolute path of the new `kivri` executable. Check the version and preview the change.
+
+```sh
+"$KIVRI" --version
+"$KIVRI" console --upgrade --dry-run
+"$KIVRI" console --stop
+```
+
+With Staging stopped, back up the entire private directory from the preview, including keys, and any separate Console directory. Keep the backup encrypted and offline. Then run the switch. It installs the new service next to the previous one, preserves ports and keys, starts the API and checks the signed device responses. It requires the same database schema. It does not update a remote installation.
+
+If the preview shows `connected: false` (`--json`) after `init --undo`, run just `console --upgrade` in the block below. The service stops again after verification. `kivri console` opens it without reconnecting the app. To reconnect, run `kivri init --dry-run` and then `kivri init` in the original app directory with the matching SDK. Each platform gets a new runtime. Earlier releases remain in Staging. Rebuild and then use `init --check` and `status`.
+
+```sh
+"$KIVRI" console --upgrade
+"$KIVRI" init --check
+"$KIVRI" status
+```
+
+Use this CLI for subsequent commands. Keep `npx` pinned to that version before returning to it. To revert before any new writes, stop the service and restore the complete original copy and matching CLI. After new writes, preserve both copies and reconcile changes first. Upgrade the mobile SDK separately with a new native build and runtime.
 
 ## Deploy from the app
 
@@ -109,7 +147,7 @@ After two compatible releases, use [`kivri bundle compare -p ios`](/docs/compari
 Check a signed release from the [connected app](#deploy-from-the-app). Omit the label to use the latest approved signed release on the selected platform.
 
 ```sh
-kivri bundle recovery v1 -p ios
+kivri bundle recovery v1 -p ios --changes
 kivri bundle recovery v1 -p ios --days 7 --group staged --json
 ```
 
@@ -141,7 +179,7 @@ Check with `kivri push Wallet --offline` locally or `kivri push Wallet --preview
 - For scoped CI, offline checks and ZIP exports use the app name or a local link. A link can remember `--rollout 5` and either `--entry-file main.ts` or `--input ./prepared`. Explicit flags apply to that run only. Rebuild any saved input directory before each release.
 - `kivri link` lists targets. Repeat the full link command with `--force` to replace a link. `kivri unlink Wallet -p ios` removes the reference and leaves the files intact. Links are local to the workstation. Review them after changing the checkout, deployment or server.
 
-In a protected CI job, `PROJECT=Wallet-iOS PROJECT_DIR=./mobile bash scripts/publish.sh --input ./prepared` uses the app profile. Supply the HTTPS management URL, scoped access key and PEM path or KMS ARN in the environment. The script retains its own 10% default. Change it with `ROLLOUT`. Build the bundle separately without the signer. The script requires a prepared input directory. Local Metro only inherits basic OS variables. Prepare a bundle separately if your project needs additional variables.
+In CI, follow the [reviewed release guide](/docs/fingerprint/#protected-ci) before running `scripts/publish.sh`. You need a trusted native baseline, a reviewed commit and package, and an isolated signing job.
 
 ## Hermes patches
 
@@ -166,7 +204,7 @@ A missing or mismatched key stops signing. Use one signer per source. Only an ex
 
 Metro runs project code with your account's permissions. For sensitive builds, isolate the signing job and supply a reviewed bundle with `--input`. Check the expected [native fingerprint](/docs/fingerprint/) and package hash in CI.
 
-To replace v2 with the code from v1, set `SOURCE_HASH` to the verified SHA-256 of v1. Use the command from Console with a matching CLI. Confirm the target at the prompt. A changed latest label cancels the request. For CI omit `--interactive` and retain both checks.
+To replace v2 with the code from v1, set `SOURCE_HASH` to the verified SHA-256 of v1. Use the command from Console with a matching CLI. Confirm the target at the prompt. A changed latest label cancels the request. Use an operator account. In an automated operator job omit `--interactive` and retain both checks. [Verify saved data](/docs/signed-ota/#saved-data) before using `--data-compatible` for undeclared formats. [Use trace](/docs/signed-ota/#incident) to find the frame first.
 
 ```sh
 kivri rollback Wallet-iOS Staging --target v1 -p ios --expected-label v2 --expected-hash "$SOURCE_HASH" --interactive

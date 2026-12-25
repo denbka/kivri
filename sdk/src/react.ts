@@ -16,6 +16,7 @@ import {
   type RefreshOptions,
   type ModuleHost,
 } from './index';
+import { assertBinaryVersion } from './verification';
 
 type Client = ReturnType<typeof createClient>;
 type OptionalClient = Client | null | undefined;
@@ -46,7 +47,13 @@ export async function createNativeClient(
     installationId: () => string | Promise<string>;
   } & Pick<
     Options,
-    'attributes' | 'onError' | 'timeoutMs' | 'concurrency' | 'trackSettings' | 'trackModules'
+    | 'attributes'
+    | 'onError'
+    | 'timeoutMs'
+    | 'concurrency'
+    | 'trackSettings'
+    | 'trackModules'
+    | 'fetch'
   >,
 ): Promise<Client | null> {
   const { platform, debug, module, installationId, ...custom } = options;
@@ -59,6 +66,7 @@ export async function createNativeClient(
     !!(profile.moduleContract || profile.delivery),
   );
   try {
+    assertBinaryVersion(profile.appVersion, store.binaryVersion);
     if (
       profile.moduleContract &&
       (await module.call('capabilities', profile.runtime + '/split', '')) !== 'split'
@@ -73,7 +81,7 @@ export async function createNativeClient(
       clientUniqueId: await installationId(),
     });
   } catch (error) {
-    // A missing installation ID must not leave the normal app under the launch cover.
+    // Let the embedded app render even when initialization fails.
     if (profile.delivery) void store.finishLaunch?.().catch(() => {});
     throw error;
   }
@@ -317,7 +325,7 @@ export function withNowPush<P extends object>(
           module.call('installationId', profile.runtime + '/installation', ''),
       }).catch(() => {
         console.warn(
-          'Now CodePush could not start. Check the native module and rebuild the app.',
+          'Kivri could not start. Check appVersion and the native module. Rebuild with a new runtime.',
         );
         return null;
       });

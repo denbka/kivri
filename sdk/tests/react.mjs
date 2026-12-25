@@ -103,6 +103,33 @@ test('native init skips identity and storage when disabled, unsupported or in De
   assert.deepEqual(ops, ['finishLaunch']);
 });
 
+test('native init checks the installed binary before identity, split capability or network', async () => {
+  for (const binaryVersion of ['2.0.0', '1.0.0-dev', '1.0x', '01.0', '', null, {}, 1]) {
+    const calls = [];
+    await assert.rejects(
+      createNativeClient(
+        {
+          android: {
+            runtime: 'android-2',
+            appVersion: '1.0.0',
+            moduleContract: '1.0.0',
+            delivery: { startup: true },
+          },
+        },
+        {
+          debug: false,
+          platform: 'android',
+          module: { binaryVersion, call: async (op) => calls.push(op) },
+          installationId: () => assert.fail('read identity'),
+          fetch: () => assert.fail('contacted server'),
+        },
+      ),
+      /appVersion.*new runtime/,
+    );
+    assert.deepEqual(calls, ['finishLaunch']);
+  }
+});
+
 test('healthy gate, shared startup, retry, disabled state', async () => {
   const calls = [];
   let hook;

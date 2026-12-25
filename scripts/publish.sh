@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # Run in a protected CI job. PROJECT selects a linked name or an initialized app.
 set -euo pipefail
-# Do not run project build tools in the process with access to the release signer.
+# The signer must use trusted CLI code and fixed arguments. Never execute the
+# application's build scripts here. KIVRI_BASELINE is the protected native
+# build record. Set KIVRI_CHANGE and approve KIVRI_REVIEW outside the build.
+# KIVRI_COMMIT defaults to GITHUB_SHA or CI_COMMIT_SHA.
 export KIVRI_REQUIRE_PREPARED=1
-: "${CODEPUSH_SERVER_URL:?}" "${CODEPUSH_ACCESS_KEY:?}"
-[[ "$CODEPUSH_SERVER_URL" == https://* ]] || { echo "CI requires HTTPS" >&2; exit 1; }
+if [[ -n "${KIVRI_EXPORT:-}" ]]; then
+  # The signing job can export without credentials for the management API.
+  unset CODEPUSH_SERVER_URL CODEPUSH_ACCESS_KEY
+else
+  : "${CODEPUSH_SERVER_URL:?}" "${CODEPUSH_ACCESS_KEY:?}"
+  [[ "$CODEPUSH_SERVER_URL" == https://* ]] || { echo "CI requires HTTPS" >&2; exit 1; }
+fi
 if [[ -z "${CODEPUSH_PRIVATE_KEY_PATH:-}" && -z "${CODEPUSH_KMS_KEY_ID:-}" ]]; then
   echo "CI requires a release signer in CODEPUSH_PRIVATE_KEY_PATH or CODEPUSH_KMS_KEY_ID" >&2
   exit 1
@@ -21,6 +29,7 @@ else
 fi
 
 args+=(--rollout "${ROLLOUT:-10}" --json)
+if [[ -n "${KIVRI_EXPORT:-}" ]]; then args+=(--out "$KIVRI_EXPORT"); fi
 if [[ -n "${PROJECT_DIR:-}" ]]; then args+=(--project-dir "$PROJECT_DIR"); fi
 if [[ -n "${PLATFORM:-}" ]]; then args+=(--platform "$PLATFORM"); fi
 if [[ -n "${RUNTIME:-}" ]]; then args+=(--runtime "$RUNTIME"); fi

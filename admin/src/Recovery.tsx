@@ -2,8 +2,15 @@ import { useId, useState } from 'react';
 import { Icon } from './Icon';
 import { api, type Release, type Recovery, type RecoveryRow, type RecoveryGroup } from './api';
 import { useI18n } from './i18n';
-import { useLoad } from './ui';
-import { recoveryPath, recoveryPeriods, type RecoverySelection } from './routes';
+import { Copy, useLoad } from './ui';
+import { quote } from './FirstRelease';
+import {
+  changeLink,
+  screenLink,
+  recoveryPath,
+  recoveryPeriods,
+  type RecoverySelection,
+} from './routes';
 import './recovery.css';
 
 type Props = {
@@ -38,6 +45,7 @@ export function RecoveryReport({
     .sort((a, b) => Number(b.label.slice(1)) - Number(a.label.slice(1)));
   const label =
     (selected ? choices.find((r) => r.label === selected.label) : choices[0])?.label ?? '';
+  const source = choices.find((row) => row.label === label);
   const report = useLoad(
     () => api.recovery(app, dep, label, days, group, page),
     [app, dep, label, days, group, page, refresh],
@@ -98,6 +106,12 @@ export function RecoveryReport({
           <span>{t.refresh}</span>
         </button>
       </div>
+      {source && !error && !historyError && (
+        <LaunchReference key={label} app={app} dep={dep} source={source} />
+      )}
+      {current?.changes && !error && (
+        <IncidentChanges key={label + '/' + days} app={app} dep={dep} changes={current.changes} />
+      )}
       {error ? (
         <p role="alert" className="notice">
           {issue(error)}
@@ -109,7 +123,9 @@ export function RecoveryReport({
       ) : !current ? (
         <p role="status">{t.loadingAnalytics}</p>
       ) : !current.total ? (
-        <p className="muted">{copy.noData}</p>
+        <p className="muted">
+          {copy.noData} {t.noObservations}
+        </p>
       ) : (
         <Results data={current} group={group} page={page} show={show} setPage={setPage} />
       )}
@@ -281,6 +297,90 @@ function Installation({ row }: { row: RecoveryRow }) {
           </li>
         ))}
       </ol>
+    </details>
+  );
+}
+
+function LaunchReference({ source, app, dep }: { source: Release; app: string; dep: string }) {
+  const { t } = useI18n();
+  const { scope, label, packageHash, runtime, revision } = source;
+  if (
+    !scope ||
+    !runtime ||
+    !['ios', 'android'].includes(scope.platform) ||
+    !/^v[1-9]\d{0,12}$/.test(label) ||
+    !/^[a-f0-9]{64}$/.test(packageHash)
+  )
+    return null;
+  const command = [
+    'npx --no-install kivri trace',
+    label,
+    '-p',
+    scope.platform,
+    '--app',
+    quote(app),
+    '--deployment',
+    quote(dep),
+    '--expected-hash',
+    packageHash,
+  ].join(' ');
+  return (
+    <details className="launch-reference">
+      <summary>
+        {t.traceRelease} · {runtime} · {packageHash.slice(0, 12)}
+      </summary>
+      <p>
+        {label} · {t.revision} {revision} · sequence {scope.sequence}
+      </p>
+      <p className="muted">
+        {t.traceGuide} {!scope.sourceMapHash && t.traceMissing}
+      </p>
+      <div className="release-command">
+        <code>{command}</code>
+        <Copy text={command} />
+      </div>
+    </details>
+  );
+}
+
+function IncidentChanges({
+  app,
+  dep,
+  changes,
+}: {
+  app: string;
+  dep: string;
+  changes: NonNullable<Recovery['changes']>;
+}) {
+  const { t, fmt, event } = useI18n();
+  return (
+    <details className="incident-changes">
+      <summary>{t.incidentChanges}</summary>
+      <p className="muted">{t.incidentGuide}</p>
+      {changes.length ? (
+        <ol>
+          {changes.map((row, i) => (
+            <li key={i}>
+              <time dateTime={row.createdAt} title={fmt.date(row.createdAt)}>
+                {fmt.eventTime(row.createdAt, changes[i - 1]?.createdAt)}
+              </time>
+              <span>
+                <strong>{row.subject}</strong> · {event(row.type)}
+                {row.changeId && (
+                  <a className="btn sm" href={changeLink(app, dep, row.changeId)}>
+                    {t.compareChange}
+                  </a>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p>{t.noChanges}</p>
+      )}
+      <p>
+        {t.incidentAction} <a href={screenLink(app, dep, 'flags')}>{t.flagsConfig}</a>
+      </p>
     </details>
   );
 }

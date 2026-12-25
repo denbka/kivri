@@ -3,6 +3,7 @@ import { HELP, helpFor, version } from '../src/help.mjs';
 import { moduleCommand } from '../src/modules.mjs';
 import { init } from '../src/init.mjs';
 import { doctor } from '../src/doctor.mjs';
+import { baseline, checkUpdate } from '../src/review.mjs';
 import { fingerprint, FingerprintError } from '../src/fingerprint.mjs';
 import { localInit, parseArgs, validateArgs } from '../src/options.mjs';
 import { CheckError } from '../src/checks.mjs';
@@ -12,6 +13,8 @@ import { controls, management } from '../src/management.mjs';
 import { upload, releaseReact } from '../src/release.mjs';
 import { push } from '../src/push.mjs';
 import { deploy } from '../src/deploy.mjs';
+import { status } from '../src/status.mjs';
+import { trace } from '../src/trace.mjs';
 import { bundle } from '../src/bundle.mjs';
 import { link } from '../src/links.mjs';
 import {
@@ -29,6 +32,8 @@ import {
 
 const COMMANDS = {
   deploy,
+  status,
+  trace,
   connect: async (pos, flags) => (await import('../src/connect.mjs')).connect(pos, flags),
   bundle,
   console: async (pos, flags, _cmd, json) =>
@@ -37,6 +42,8 @@ const COMMANDS = {
   init,
   doctor,
   fingerprint,
+  baseline,
+  check: checkUpdate,
   compare: controls,
   release: releaseReact,
   push,
@@ -106,7 +113,11 @@ async function main() {
   const release = handler === releaseReact || handler === push || handler === deploy || composing;
   const checking =
     handler === doctor ||
+    handler === status ||
+    handler === trace ||
     handler === fingerprint ||
+    handler === baseline ||
+    handler === checkUpdate ||
     (handler === deploy && Object.hasOwn(flags, 'plan')) ||
     (release &&
       ['dry-run', 'preview', 'devices', 'offline', 'allow-kms-sign', 'strict'].some((name) =>
@@ -116,6 +127,8 @@ async function main() {
   try {
     if (json) console.log = () => {};
     validateArgs(cmd, args);
+    if (handler === rollback && json && flags.interactive)
+      throw new CheckError('Interactive rollback needs a terminal without --json.');
     if (handler === deploy && json && flags.interactive)
       throw new CheckError('Use --interactive without --json.');
     if ((handler === push || handler === deploy) && (flags.preview || flags.offline))
@@ -128,11 +141,12 @@ async function main() {
       Object.hasOwn(flags, 'dry-run') &&
       handler !== init &&
       cmd !== 'connect' &&
+      cmd !== 'console' &&
       handler !== bundle &&
       (!release || !flags['dry-run'])
     )
       throw new CheckError(
-        'Use --dry-run with deploy, push, release, release-react, bundle changes or init.',
+        'Use --dry-run with deploy, push, release, release-react, bundle changes, console --upgrade, connect or init.',
       );
     if (
       ['preview', 'devices', 'offline', 'allow-kms-sign'].some((name) =>
@@ -217,11 +231,19 @@ async function main() {
         json &&
         (local ||
           ['deploy', 'bundle', 'console'].includes(cmd) ||
+          (e instanceof CheckError && e.integration) ||
+          handler === rollback ||
           handler === push ||
           handler === link ||
           handler === keygen)
       )
-        log(JSON.stringify({ ok: false, errors: [message] }));
+        log(
+          JSON.stringify({
+            ok: false,
+            errors: [message],
+            integration: e instanceof CheckError ? e.integration : undefined,
+          }),
+        );
       else console.error('error: ' + message);
     }
     process.exitCode = 1;

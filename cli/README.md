@@ -5,7 +5,7 @@ The CLI is available under the [MIT License](LICENSE). The full distribution inc
 Install the [full CLI](https://www.npmjs.com/package/@kivri/cli) with Node 24. In a disposable checkout of a standard React Native npm app, preview the [local Staging setup](https://madreir.github.io/kivri/docs/cli/#local-staging).
 
 ```sh
-npm install -g --ignore-scripts @kivri/cli@0.3.0
+npm install -g --ignore-scripts @kivri/cli@1.0.0
 kivri init --dry-run
 ```
 
@@ -15,11 +15,23 @@ Keep the local SQLite database and its journals together in `~/.kivri/local/`. T
 
 If a requested port becomes busy during setup, free it and repeat `init`. The installer reuses the prepared admin files and keys.
 
-You can also install the [GitHub archive](https://github.com/madreir/kivri/releases/tag/v0.3.0) with `npm install -g --ignore-scripts ./kivri-cli-0.3.0.tgz` after checking `SHA256SUMS`. Use `kivri --help` for a quick start, `kivri deploy --help` for release options and `kivri help all` for every command.
+Use `kivri --help` for a quick start, `kivri deploy --help` for release options and `kivri help all` for every command.
+
+`init --dry-run` reads the declared package manager, native targets and known OTA dependencies without running project scripts. In a workspace or with pnpm, Yarn or Bun, install the matching SDK in the app first. Automatic installation is limited to standalone npm apps. For a previous OTA client, keep existing binaries on the old service. Remove the old dependency, JS hook and native loader in a clean checkout before rebuilding. Review custom loaders manually. A single `1.0` in the stock template maps to `1.0.0` in the profile. Native version files stay unchanged.
+
+For iOS, use just the method printed by the CLI. With SwiftPM run `npx --no-install react-native spm update` in the app root. With CocoaPods run `(cd ios && pod install)`. React Native 0.89 can retain a Podfile when SwiftPM is active. The `.spm-injected.json` marker in the Xcode project takes precedence.
+
+`kivri status` reads both profiles independently. `unseen` means no reports for the selected release and period. Check the Release build and the device URL. For `staged`, reopen the app. `confirmed` counts reported launches. It says nothing about silent devices. Use `kivri status v1 -p ios --days 1 --json` for one label. A nonzero exit can still include results from the other platform. `ok` describes the read, not release health.
+
+For a connected 0.3.0 local Staging installation run the new CLI from a separate tools directory. Preview `kivri console --upgrade --dry-run`, stop with `kivri console --stop` and back up the entire private directory offline. `kivri console --upgrade` installs the new service alongside the old one and checks signed replies. The app and SDK remain unchanged. Upgrade the SDK with a separate native build and runtime.
+
+If you already ran `init --undo`, the upgrade leaves the app disconnected and the service stopped. Open just the service with `kivri console`. Reconnect explicitly with `kivri init --dry-run` and `kivri init` for fresh runtimes. If a local CI key has expired, replace it in local Console with the same app, Staging scope and CI role. Save it in its private platform file, then run `kivri init --check`.
 
 ## Connect a Console project
 
-Use CLI, Console and server 0.3.0 together for `connect`. In the Console project overview copy the login, preview and connection commands. For a terminal login use `kivri login --server "$MANAGEMENT_URL"` and paste the key at the hidden prompt. In CI inject both environment variables for each command.
+Use CLI, Console and server 1.0.0 together for `connect`. Compare versions with `kivri whoami --json`. A missing server version also requires a manual check. Use `kivri project coverage Wallet --json` to inspect the latest revision per visible deployment, runtime, binary version range and module contract. Seven-day counts include matching installations outside the rollout. Missing reports do not establish failure. Overlapping ranges may count the same installation twice.
+
+In the Console project overview copy the login, preview and connection commands. For a terminal login use `kivri login --server "$MANAGEMENT_URL"` and paste the key at the hidden prompt. In CI inject both environment variables for each command.
 
 `kivri connect "$PROJECT_ID" --dry-run` reads the visible Staging targets and the app's native versions. Verify both URLs, the configuration key ID and the revision independently. Apply with `--server`, `--device-server`, `--config-key-id` and `--revision` from the reviewed Console command. For new, unsigned apps an administrator can use `--register` with the displayed revision. The CLI keeps the independent signing keys under `~/.kivri/keys`. Back them up privately. Rebuild once and use `deploy -p ios -c Staging` or `-p android`. Keep manual `init` for custom hosts, production, module policies and changes to existing profiles.
 
@@ -96,7 +108,31 @@ The version targets the installed binary. Omit it to use `appVersion` from `nowp
 
 ## CI and release controls
 
-The protected helper `bash scripts/publish.sh --input ./prepared` requires a separate build job without signing credentials. Local Metro inherits only standard OS paths, locale and runtime variables. Use a prepared bundle for projects requiring additional variables. A scoped CI key can preview and submit artifacts. For promotion, rollback, rollout changes or settings, use a separate operator. An automatic plan with no explicit `autoLimit` stops expansion at its first step.
+If the project has several targets, flavors or a computed version, supply the verified numeric version to `init` with `-t 1.0.0`. In the protected native job, use the actual [.app version](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) or [APK version name](https://developer.android.com/tools/apkanalyzer). Set `APP` to the Release .app directory and `APK` to the Release APK.
+
+```sh
+KIVRI_IOS_VERSION="$(plutil -extract CFBundleShortVersionString raw -o - "$APP/Info.plist")" &&
+  kivri baseline -p ios --project-dir ./mobile --built-version "$KIVRI_IOS_VERSION" --out "$KIVRI_IOS_BASELINE"
+
+KIVRI_ANDROID_VERSION="$(apkanalyzer manifest version-name "$APK")" &&
+  kivri baseline -p android --project-dir ./mobile --built-version "$KIVRI_ANDROID_VERSION" --out "$KIVRI_ANDROID_BASELINE"
+```
+
+`--built-version` accepts `1.0` as `1.0.0`. It must match `appVersion` and any unambiguous source declaration. This flag resolves only a version warning in `baseline`. It cannot override a PR check or a change to native inputs. Do not remove a flavor suffix to force a match. Keep the matching artifact alongside each protected baseline.
+
+Create a **trusted baseline** after native integration and dependency installation in the verified binary build. Keep the references outside the app checkout. With the same CLI and dependency tree, inspect each PR without keys. Use the actual commit and a separate clean Release bundle directory. Keep source maps outside it.
+
+```sh
+kivri baseline -p ios --project-dir ./mobile --out "$KIVRI_BASELINE"
+kivri check -p ios --project-dir ./mobile --baseline "$KIVRI_BASELINE" \
+  --change fix --commit "$KIVRI_COMMIT" --input ./prepared --rollout 10 --json
+```
+
+Only `ota` exits zero. `rebuild` lists changed native input groups or a change that belongs in the store. `unknown` requires more evidence. Classify `fix`, `assets`, `feature` or `native` after reviewing the diff. The scanner cannot validate custom build inputs, channel eligibility or the provenance of the binary by itself.
+
+Have an independent reviewer check the commit, package, audience and settings. Pin the returned `review` outside the candidate as `KIVRI_REVIEW`. The protected helper requires `KIVRI_BASELINE`, `KIVRI_CHANGE`, a full `KIVRI_COMMIT` (defaults to `GITHUB_SHA` or `CI_COMMIT_SHA`) and a signer. Run trusted CLI code in an isolated job against a read-only app checkout. Set `PROJECT=Wallet-iOS PROJECT_DIR=./mobile KIVRI_EXPORT=update.zip` and run `bash scripts/publish.sh --input ./prepared`. Pass the ZIP and original JSON to a separate uploader. Supply the returned `exportHash` independently to `kivri upload Wallet-iOS Staging update.zip --expected-export "$EXPORT_HASH"`. This checks both files and the first destination. Without `KIVRI_EXPORT` the helper also needs management credentials for direct submission.
+
+The protected workflow applies to ordinary signed bundles. Use the reviewed lock and policy for module releases. Local Metro inherits only standard OS paths, locale and runtime variables. Use a prepared bundle for projects requiring additional variables. A scoped CI key can preview and submit artifacts. For promotion, rollback, rollout changes or settings, use a separate operator. An automatic plan with no explicit `autoLimit` stops expansion at its first step.
 
 Set `CODEPUSH_SERVER_URL` to your HTTPS management URL and inject `CODEPUSH_ACCESS_KEY` from your secret manager. Use a scoped key in CI and keep the release signing job separate from uploads.
 
@@ -118,7 +154,9 @@ Use `--dry-run --offline` to validate a prepared bundle locally. With `--preview
 
 For AWS KMS, supply the dedicated RSA key ARN with `--kms-key-id` and omit the private key path. This requires AWS CLI v2. A dry run only calls KMS when explicitly allowed with `--allow-kms-sign`.
 
-To replace v2 with the code from v1, set `SOURCE_HASH` to the verified SHA-256 of v1. Use the command from Console with a matching CLI. Confirm the target at the prompt. A changed latest label cancels the request. For CI omit `--interactive` and retain both checks.
+To replace v2 with the code from v1, set `SOURCE_HASH` to the verified SHA-256 of v1. Use the command from Console with a matching CLI. Confirm the target at the prompt. A changed latest label cancels the request. Use a separate operator identity. For automation retain both checks, omit `--interactive` and add `--data-compatible` only after manually testing recent saved data if signed declarations are missing. A known mismatch requires a corrective release.
+
+With a prepared bundle, pass `--data-version 2 --reads-data 1..3` only if it writes format 2 and reads 1 through 3. Use `--source-map "$PRIVATE_MAP"` for the final JS map or composed Hermes map from that exact build. Keep the map outside the bundle. Include the same options in review and signing. Run `kivri trace v2 -p ios --expected-hash "$PACKAGE_HASH" --source-map "$PRIVATE_MAP" --offset 129828 --json` for a zero-based Hermes offset. For JS pass one-based `--line 40 --column 7` instead. Use `kivri bundle recovery v2 -p ios --changes` to compare the latest failure with recent flag changes. Timing alone does not establish cause.
 
 ```sh
 kivri rollback Wallet-iOS Staging --target v1 -p ios --expected-label v2 --expected-hash "$SOURCE_HASH" --interactive
