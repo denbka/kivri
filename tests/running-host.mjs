@@ -273,3 +273,51 @@ test('running checks reject unexpected image, environment, state, privileges, mo
     denied(model, docker);
   }
 });
+
+// E2E PROD-28
+test('Mac Desktop bind paths must match the planned path, target and access mode exactly', () => {
+  const { model, docker, container } = fixture();
+  const mount = container.Mounts[0];
+  const entry = '/host_mnt/data dir:/data:rw';
+  const inspect = (...args) => {
+    if (args[0] !== 'info') return docker(...args);
+    assert.deepEqual(args, ['info', '--format', '{{.OperatingSystem}}']);
+    return 'Docker Desktop\n';
+  };
+  mount.Source = '/host_mnt/data dir';
+  container.HostConfig.Binds = [entry];
+  const check = (client = inspect, platform = 'darwin') => checkRunning(model, client, platform);
+  const mismatch = (client, platform) =>
+    assert.throws(() => check(client, platform), ProfileError);
+  assert.deepEqual(check(), { running: 1, healthy: 1 });
+  mismatch(inspect, 'linux');
+  mismatch((...args) => (args[0] === 'info' ? 'Debian GNU/Linux' : docker(...args)));
+  for (const other of [
+    undefined,
+    [],
+    [entry + 'o'],
+    [entry.replace(':rw', ':ro')],
+    [entry.replace(':/data:', ':/other:')],
+    [entry.replace('/host_mnt', '')],
+  ]) {
+    container.HostConfig.Binds = other;
+    mismatch();
+  }
+  for (const other of [
+    '/other/data dir',
+    '/host_mnt/other/data dir',
+    '/host_mnt/data dir-2',
+    '/host_mnt/../data dir',
+    '/host_mnt/host_mnt/data dir',
+  ]) {
+    mount.Source = other;
+    container.HostConfig.Binds = [other + ':/data:rw'];
+    mismatch();
+  }
+  mount.Source = '/host_mnt/data dir';
+  mount.RW = false;
+  container.HostConfig.Binds = ['/host_mnt/data dir:/data:ro'];
+  mismatch();
+  model.services.codepush.volumes[0].read_only = true;
+  assert.deepEqual(check(), { running: 1, healthy: 1 });
+});

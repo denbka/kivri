@@ -158,6 +158,8 @@ Confirm the IDs again before startup. Check private routing, TLS, volumes, backu
 
 ## Check the running host [#running-host]
 
+On macOS, [Docker Desktop runs the daemon in a Linux VM](https://docs.docker.com/engine/storage/bind-mounts/). The host checker in the original v1.0.0 source can reject a correct mount if Docker reports an extra `/host_mnt` prefix. Use the updated host tools from a reviewed checkout for this case. They accept only the exact Desktop path, destination and access mode in both Engine records. Keep the original paths in the profile.
+
 A healthy status can come from the wrong command. `--running` also checks the configured health probes and intervals, restart policy, temporary filesystems and core limits for the prepared services. Compare your Docker settings with the [Compose service reference](https://docs.docker.com/reference/compose-file/services/).
 
 After startup, wait for Docker health checks and the first scheduled backup. Finish temporary jobs first. Keep traffic isolated. For prebuilt images append `--images "$IMAGES" --pin "$IMAGE_PIN"`.

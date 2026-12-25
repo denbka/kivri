@@ -35,7 +35,8 @@ function checkPorts(service, actual) {
   );
 }
 
-function checkMounts(model, service, mounts) {
+function checkMounts(model, service, container, isDesktop) {
+  const { Mounts: mounts, HostConfig: host } = container;
   // Compose may inject the monitoring token directly or mount it read-only.
   // Neither path is a license to ignore arbitrary mounts under /run/secrets.
   const entries = mounts.filter((m) => {
@@ -55,7 +56,15 @@ function checkMounts(model, service, mounts) {
     const m = entries.find((entry) => entry.Destination === volume.target);
     if (!m || m.Type !== volume.type || m.RW !== !volume.read_only) return false;
     if (m.Type === 'volume') return m.Name === model.volumes?.[volume.source]?.name;
-    return m.Source === volume.source;
+    if (m.Source === volume.source) return true;
+    // On macOS, Desktop can return the path inside its Linux VM. Require
+    // both Engine records for this exact translation, never a suffix match.
+    if (volume.type !== 'bind' || !volume.source.startsWith('/')) return false;
+    const source = '/host_mnt' + volume.source;
+    const bind = source + ':' + volume.target + (volume.read_only ? ':ro' : ':rw');
+    return (
+      m.Source === source && Array.isArray(host.Binds) && host.Binds.includes(bind) && isDesktop()
+    );
   });
   requireMatch(
     entries.length === planned.length && matches,
@@ -103,7 +112,7 @@ function checkHealth(expected, actual) {
   );
 }
 
-function checkService(model, service, container, image) {
+function checkService(model, service, container, image, isDesktop) {
   const { State: state, Config: config, HostConfig: host, NetworkSettings: network } = container;
   requireMatch(
     state.Status === 'running' && state.Running && !state.Restarting && !state.Paused,
@@ -151,12 +160,12 @@ function checkService(model, service, container, image) {
   );
   checkPorts(service, host.PortBindings);
   checkPorts(service, network.Ports);
-  checkMounts(model, service, container.Mounts);
+  checkMounts(model, service, container, isDesktop);
 }
 
 // The caller has already checked the project name, resolved profile and
 // (for offline kits) the digest and IDs of every locally loaded image.
-export function checkRunning(model, docker) {
+export function checkRunning(model, docker, platform = process.platform) {
   const { name, services } = model;
   const roles = Object.keys(services);
   const mismatch =
@@ -191,6 +200,12 @@ export function checkRunning(model, docker) {
     const images = JSON.parse(
       docker('image', 'inspect', ...roles.map((role) => services[role].image)),
     );
+    let desktop;
+    const isDesktop = () => {
+      if (platform !== 'darwin') return false;
+      desktop ??= docker('info', '--format', '{{.OperatingSystem}}').trim() === 'Docker Desktop';
+      return desktop;
+    };
     const remaining = new Set(roles);
     const byId = new Map(containers.map((c) => [c.Id, c]));
     let healthy = 0;
@@ -204,7 +219,7 @@ export function checkRunning(model, docker) {
           remaining.delete(role),
         mismatch,
       );
-      checkService(model, services[role], container, images[roles.indexOf(role)]);
+      checkService(model, services[role], container, images[roles.indexOf(role)], isDesktop);
       if (container.State.Health) healthy++;
     }
     requireMatch(!remaining.size && isDeepStrictEqual(listing(), ids), mismatch);

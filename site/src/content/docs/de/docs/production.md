@@ -158,6 +158,8 @@ Prüfen Sie die IDs vor dem Start erneut. Kontrollieren Sie interne Routen, TLS,
 
 ## Laufenden Host prüfen [#running-host]
 
+Unter macOS [läuft der Docker-Desktop-Daemon in einer Linux-VM](https://docs.docker.com/engine/storage/bind-mounts/). Die Hostprüfung im ursprünglichen Quellstand v1.0.0 kann einen korrekten Mount ablehnen, wenn Docker dem Pfad `/host_mnt` voranstellt. Verwenden Sie in diesem Fall die aktualisierten Hostwerkzeuge aus einer geprüften Revision. Diese prüfen bei Desktop-Pfaden Quelle, Ziel und Zugriffsmodus in beiden Engine-Einträgen. Behalten Sie die ursprünglichen Pfade im Profil.
+
 Auch ein falscher Befehl kann einen gesunden Zustand melden. `--running` vergleicht zusätzlich die Prüfkommandos und Intervalle, die Neustartrichtlinie, temporäre Dateisysteme und Grenzen für Speicherabbilder. Prüfen Sie die Docker-Einstellungen anhand der [Compose-Referenz](https://docs.docker.com/reference/compose-file/services/).
 
 Warten Sie nach dem Start auf die Docker-Zustandsprüfungen und die erste geplante Sicherung. Beenden Sie temporäre Aufgaben. Lassen Sie den Zugang gesperrt. Ergänzen Sie bei fertigen Images `--images "$IMAGES" --pin "$IMAGE_PIN"`.
